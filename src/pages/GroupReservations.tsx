@@ -191,6 +191,16 @@ function GroupFinance({groupId,hotelId,checkIn,checkOut,open=false}:{
       <div><span>Charges not yet covered by verified allocations</span><strong>{money(total.unallocatedNetChargesMinor,total.currency)}</strong></div>
      </div>
      <p className="gb-attention-note">Recorded payment evidence of {money(total.recordedPaymentsMinor,total.currency)} is provisional. Only independently verified allocations are reflected in the reviewed outstanding charges. This group overview is not a final balance, bank reconciliation or settlement statement.</p>
+     {total.recordedRoomTax&&total.recordedRoomTax.coveredFolioCount>0&&<details className="workflow-disclosure gb-finance-breakdown"><summary>Recorded room tax breakdown · {total.recordedRoomTax.coveredFolioCount}/{total.pricedFolioCount} priced folios</summary>
+      <dl className="readable-audit-changes">
+       <div><dt>Gross room charges before adjustments</dt><dd>{money(total.recordedRoomTax.grossMinor,total.currency)}</dd></div>
+       <div><dt>Net room charges before adjustments</dt><dd>{money(total.recordedRoomTax.netMinor,total.currency)}</dd></div>
+       <div><dt>VAT included in recorded charges</dt><dd>{money(total.recordedRoomTax.vatMinor,total.currency)}</dd></div>
+      </dl>
+      <p className="desk-muted">Only folios with complete recorded evidence are included. This is not posted VAT, current liability or an additional group charge. Cancellations, credits, payments and corrections are separate.</p>
+      {data.rooms.map(row=>row.priced&&row.currency===total.currency&&row.recordedRoomTax?.status==='recorded'?<div key={row.bookingId} className="rb-summary-row"><span>{row.reference} · VAT included</span><strong>{money(row.recordedRoomTax.vatMinor,total.currency)}</strong></div>:null)}
+     </details>}
+     {!!total.recordedRoomTax?.reviewFolioCount&&<p role="alert" className="gb-attention-note">{total.recordedRoomTax.reviewFolioCount} folio(s) need tax evidence review and are excluded from this breakdown.</p>}
      <details className="workflow-disclosure gb-finance-breakdown"><summary>View detailed financial evidence and refund stages</summary>
      <dl className="readable-audit-changes">
       <div><dt>Room charges recorded</dt><dd>{money(total.netRecordedChargesMinor,total.currency)}</dd></div>

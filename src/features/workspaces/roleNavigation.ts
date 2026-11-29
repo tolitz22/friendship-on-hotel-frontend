@@ -4,10 +4,10 @@ export type HotelRole='admin'|'front_desk'|'housekeeping'|'maintenance';
 export type WorkspacePath='/messages'|'/'|'/front-desk'|'/reservations'|'/room-calendar'|
  '/rooms'|'/group-reservations'|'/guests'|'/housekeeping'|'/lost-found'|'/maintenance'|'/billing'|'/cashier-shifts'|
  '/rate-calendar'|'/my-expense-claims'|'/expenses'|'/reports'|'/operational-exceptions'|'/manager-approvals'|'/settings'|'/staff'|
- '/occupancy-verification'|'/occupancy-coverage'|'/night-audit'|'/tax-policies'|'/folio-night-accounting'|'/change-password'|'/reservation-demand'|'/reservation-policy'|'/reservation-simulation';
+ '/occupancy-verification'|'/occupancy-coverage'|'/night-audit'|'/tax-policies'|'/tax-reports'|'/folio-night-accounting'|'/change-password'|'/reservation-demand'|'/reservation-policy'|'/reservation-simulation';
 
 const allDaily:WorkspacePath[]=['/','/front-desk','/reservations','/group-reservations','/room-calendar','/rooms','/guests','/housekeeping','/lost-found','/maintenance','/billing','/cashier-shifts','/occupancy-verification','/occupancy-coverage'];
-const allManagement:WorkspacePath[]=['/rate-calendar','/expenses','/night-audit','/tax-policies','/folio-night-accounting','/reports','/operational-exceptions','/manager-approvals','/settings','/staff','/change-password'];
+const allManagement:WorkspacePath[]=['/rate-calendar','/expenses','/night-audit','/tax-policies','/tax-reports','/folio-night-accounting','/reports','/operational-exceptions','/manager-approvals','/settings','/staff','/change-password'];
 const allAdvanced:WorkspacePath[]=['/reservation-demand','/reservation-policy','/reservation-simulation'];
 const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}>={
  admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},

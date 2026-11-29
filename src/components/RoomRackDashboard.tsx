@@ -11,6 +11,7 @@ import {useRoomRack,type RackRoom} from '../api/roomRack';
 import type {LiveRoom} from '../api/liveCatalog';
 import {useLiveCatalogSummary,useLiveRoomTypes} from '../api/liveCatalogQueries';
 import {RoomReadinessPanel} from './RoomReadinessPanel';
+import {RoomHousekeepingActions} from './RoomHousekeepingActions';
 import {RoomInventoryBlockManager} from './RoomInventoryBlockManager';
 import {QueryFeedback} from './QueryFeedback';
 import {readableDate,readableDateTime} from '../lib/format';
@@ -117,12 +118,13 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
       <div><span>Inspection</span><strong>{room.advisoryReady?'Current':'Not verified'}</strong></div>
       <div><span>Restrictions</span><strong>{room.blockers.activeInventoryBlockToday||room.blockers.activeRoomImpactMaintenance?'Active':'None reported'}</strong></div>
      </section>
+     {onEditRoom&&<RoomHousekeepingActions room={room} hotelId={hotelId} onChanged={onBlockChanged}/>}
      {(stay||upcoming)?<section className="rack-detail-summary"><h3>Guest stay</h3>
       {stay&&<div className="rack-stay"><strong>{stay.guestName??'Guest name unavailable'}</strong><span>In house · {readableDate(stay.checkIn)} – {readableDate(stay.checkOut)}</span><Link to="/reservations" search={{booking:stay.bookingId}}>Open booking <ArrowRight size={15}/></Link></div>}
       {upcoming&&<div className="rack-stay"><strong>{upcoming.guestName??'Guest name unavailable'}</strong><span>Confirmed · {readableDate(upcoming.checkIn)} – {readableDate(upcoming.checkOut)}</span><Link to="/reservations" search={{booking:upcoming.bookingId}}>Review upcoming booking <ArrowRight size={15}/></Link></div>}
      </section>:<p className="rack-detail-empty-stay"><Users size={16} aria-hidden="true"/> No current or upcoming guest stay in this snapshot.</p>}
-     {(room.openHousekeepingTaskId||room.activeMaintenanceOrderId||room.activeInventoryBlockId)&&<section className="rack-detail-summary"><h3>Related tasks</h3><div className="rack-drawer-links">
-      {room.openHousekeepingTaskId&&<Link to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>Housekeeping task <ArrowRight size={14}/></Link>}
+     {((!onEditRoom&&room.openHousekeepingTaskId)||room.activeMaintenanceOrderId||room.activeInventoryBlockId)&&<section className="rack-detail-summary"><h3>Related tasks</h3><div className="rack-drawer-links">
+      {!onEditRoom&&room.openHousekeepingTaskId&&<Link to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>Housekeeping task <ArrowRight size={14}/></Link>}
       {room.activeMaintenanceOrderId&&<Link to="/maintenance" search={{order:room.activeMaintenanceOrderId}}>Maintenance order <ArrowRight size={14}/></Link>}
       {room.activeInventoryBlockId&&<Link to="/room-calendar" search={{date:undefined,room:room.roomNumber}}>Inventory block <ArrowRight size={14}/></Link>}
      </div></section>}

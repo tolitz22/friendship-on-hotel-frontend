@@ -7,6 +7,7 @@ import {
  Clock3,FileCheck2,RefreshCw,ShieldCheck,X,ArrowRight,ArrowLeft,
 } from 'lucide-react';
 import {getJson,requestJson} from '../api/http';
+import {useLiveRatePlans,useLiveRoomTypes} from '../api/liveReservations';
 import {hotelPath,readSession} from '../api/session';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Heading,Panel} from '../components/ui';
@@ -86,6 +87,10 @@ export function TaxPolicies(){
  const [showHistory,setShowHistory]=useState(false);
  const [showDraft,setShowDraft]=useState(false);
  const [step,setStep]=useState(0);
+ const [samplePlanId,setSamplePlanId]=useState('');
+ const [sampleAmount,setSampleAmount]=useState('2500.00');
+ const ratePlans=useLiveRatePlans();
+ const roomTypes=useLiveRoomTypes();
  const draftDialog=useRef<HTMLDialogElement>(null),reviewDialog=useRef<HTMLDialogElement>(null);
  useEffect(()=>{const d=draftDialog.current;if(showDraft&&d&&!d.open)d.showModal();else if(!showDraft&&d?.open)d.close();},[showDraft]);
  useEffect(()=>{const d=reviewDialog.current;if(approveId!==null&&d&&!d.open)d.showModal();else if(approveId===null&&d?.open)d.close();},[approveId]);
@@ -96,6 +101,7 @@ export function TaxPolicies(){
   setFrom('');setUntil('');setNote('');setBusy(false);setApproveId(null);
   setAck(false);setDraftError('');setDraftSuccess('');setApprovalError('');setApprovalSuccess('');
   setPreviewError('');setPreview(null);setPreviewDate('');setPreviewAmount('');
+  setSamplePlanId('');setSampleAmount('2500.00');
   setShowHistory(false);setShowDraft(false);setTouched({rate:false,from:false,until:false,note:false});
  },[hotelId]);
 
@@ -174,10 +180,14 @@ export function TaxPolicies(){
   <Heading title="Tax configuration" description="Hotel administrator access required."/>
   <Panel title="Restricted"><p>Only active hotel administrators can review tax policies.</p></Panel>
  </>;
- const sample=priceMode==='inclusive'?112000:100000;
- const sampleTax=rateBps===null?null:priceMode==='inclusive'?
-  Math.round(sample*rateBps/(10000+rateBps)):
-  Math.round(sample*rateBps/10000);
+ const samplePlans=(ratePlans.data?.data??[]).filter(p=>p.active&&p.currency==='PHP');
+ const samplePlan=samplePlans.find(p=>p.id===samplePlanId);
+ const enteredMinor=samplePlanId?(samplePlan?.nightlyMinor??null):pesosToMinor(sampleAmount);
+ const sample=enteredMinor!==null&&Number.isSafeInteger(enteredMinor)&&enteredMinor>=0&&enteredMinor<=1_000_000_000_000?enteredMinor:null;
+ // Work in integer centavos; split the division to keep intermediate products safe.
+ const denominator=priceMode==='inclusive'?10000+(rateBps??0):10000;
+ const sampleTax=sample===null||rateBps===null?null:
+  Math.floor(sample/denominator)*rateBps+Math.round((sample%denominator)*rateBps/denominator);
  const treatment=classifications.find(x=>x.value===classification);
  const approved=policies.some(p=>p.status==='approved');
  const hasDraft=policies.some(p=>p.status==='draft');
@@ -243,14 +253,34 @@ export function TaxPolicies(){
      <label><input type="radio" name="tax-price-method" checked={priceMode==='inclusive'} onChange={()=>setPriceMode('inclusive')}/><span><strong>Tax inclusive</strong><small>Tax is already included in the entered price.</small></span></label>
      <label><input type="radio" name="tax-price-method" checked={priceMode==='exclusive'} onChange={()=>setPriceMode('exclusive')}/><span><strong>Tax exclusive</strong><small>Tax is added to the entered price.</small></span></label>
     </fieldset>
-    <div className="tax-example" aria-live="polite">
-     <strong>Example guest price</strong>
-     {sampleTax===null||rateError?<p>Enter a valid tax rate to see a breakdown.</p>:<dl className="tax-price-breakdown">
-      <div><dt>Net room price</dt><dd>{peso(priceMode==='inclusive'?sample-sampleTax:sample)}</dd></div>
-      <div><dt>Tax amount ({percent}%)</dt><dd>{peso(sampleTax)}</dd></div>
-      <div><dt>Guest total</dt><dd>{peso(priceMode==='inclusive'?sample:sample+sampleTax)}</dd></div>
-     </dl>}
-     <small>Illustration only. Tax treatment is not legally verified and may involve rounding rules.</small>
+    <div className="tax-example">
+     <strong>Simulate a room price</strong>
+     <p className="desk-muted">Try an existing base nightly rate or enter your own amount. Switching pricing methods keeps the entered amount unchanged.</p>
+     <div className="tax-form-grid tax-sample-inputs">
+      <label>Room type &amp; rate plan
+       <select className="wizard-input" value={samplePlanId} onChange={e=>setSamplePlanId(e.target.value)}>
+        <option value="">Custom amount</option>
+        {samplePlanId&&!samplePlan&&<option value={samplePlanId} disabled>Selected rate unavailable</option>}
+        {samplePlans.map(p=><option key={p.id} value={p.id}>{roomTypes.data?.data.find(t=>t.id===p.roomTypeId)?.name??'Room type '+p.roomTypeId} · {p.name} — {peso(p.nightlyMinor)}</option>)}
+       </select>
+      </label>
+      <label>Entered nightly price (PHP)
+       <span className="tax-input-unit"><span>₱</span><input type="text" inputMode="decimal" className="wizard-input" value={samplePlanId?(samplePlan?(samplePlan.nightlyMinor/100).toFixed(2):''):sampleAmount} readOnly={!!samplePlanId} onChange={e=>setSampleAmount(e.target.value)}/></span>
+       <small>{samplePlanId?'Base rate from the selected plan. Choose Custom amount to edit.':'Example only; enter pesos and centavos.'}</small>
+      </label>
+     </div>
+     {ratePlans.isPending&&<small role="status">Loading hotel rate plans… Custom amount is available.</small>}
+     {ratePlans.isError&&<p role="status">Room rates unavailable. Use a custom amount. <button type="button" className="btn-inline" onClick={()=>void ratePlans.refetch()}>Retry</button></p>}
+     {ratePlans.isSuccess&&!samplePlans.length&&<small>No active PHP rate plans. Use a custom amount.</small>}
+     <div aria-live="polite">
+      {sample===null?<p className="tax-field-error">Choose an available rate or enter a valid amount with up to two decimal places.</p>:sampleTax===null||rateError?<p>Enter a valid tax rate to see a breakdown.</p>:<dl className="tax-price-breakdown">
+       <div><dt>Entered room rate</dt><dd>{peso(sample)}</dd></div>
+       <div><dt>Room revenue before tax</dt><dd>{peso(priceMode==='inclusive'?sample-sampleTax:sample)}</dd></div>
+       <div><dt>{priceMode==='inclusive'?'Tax included':'Tax added'} ({percent}%)</dt><dd>{peso(sampleTax)}</dd></div>
+       <div><dt>Total guest payment / night</dt><dd>{peso(priceMode==='inclusive'?sample:sample+sampleTax)}</dd></div>
+      </dl>}
+     </div>
+     <small>Preview only. Base rates exclude date-specific adjustments, discounts and other charges. No bookings or accounting records are changed.</small>
     </div>
 
     </>}

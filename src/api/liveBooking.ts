@@ -13,10 +13,10 @@ const responseSchema=z.object({data:z.object({
 export type ConfirmedBooking=z.infer<typeof responseSchema>['data'];
 export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string};
 export type ReviewedPricing={dynamicQuoteToken:string;corporateCode?:string;promoCode?:string};
-export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing};
+export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing;taxReviewToken?:string};
 export type BookingPayload={
  idempotencyKey:string;guestId:number;roomTypeId:number;ratePlanId:number;
- checkIn:string;checkOut:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;
+ checkIn:string;checkOut:string;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;
 };
 
 function numericId(value:string):number{
@@ -27,7 +27,8 @@ function numericId(value:string):number{
 }
 
 export function buildBookingPayload(submission:BookingSubmission):BookingPayload{
- const {selection,key,pricing}=submission;
+ const {selection,key,pricing,taxReviewToken}=submission;
+ if(taxReviewToken!==undefined&&!/^[a-f0-9]{64}$/.test(taxReviewToken))throw new Error('Invalid tax review token. Request a new quote.');
  if(pricing&&(!/^[a-f0-9]{64}$/.test(pricing.dynamicQuoteToken)||(pricing.corporateCode&&pricing.promoCode)||[pricing.corporateCode,pricing.promoCode].some(code=>code!==undefined&&!/^[A-Z0-9_-]{1,40}$/.test(code))))throw new Error('Invalid reviewed pricing. Request a new quote.');
  numericId(submission.hotelId);
  if(!validLiveStay(selection))throw new Error('Choose a valid stay from 1 to 31 nights.');
@@ -40,6 +41,7 @@ export function buildBookingPayload(submission:BookingSubmission):BookingPayload
   checkIn:selection.checkIn,
   checkOut:selection.checkOut,
   ...(pricing?{...pricing}:{}),
+  ...(taxReviewToken?{taxReviewToken}:{}),
  };
 }
 
@@ -64,6 +66,6 @@ export async function createLiveBooking(submission:BookingSubmission):Promise<Co
  return parseBookingResult(result,submission);
 }
 
-export function makeBookingSubmission(hotelId:string,selection:BookingSelection,key:string,pricing?:ReviewedPricing):BookingSubmission{
- return {hotelId,selection:{...selection},key,...(pricing?{pricing:{...pricing}}:{})};
+export function makeBookingSubmission(hotelId:string,selection:BookingSelection,key:string,pricing?:ReviewedPricing,taxReviewToken?:string):BookingSubmission{
+ return {hotelId,selection:{...selection},key,...(pricing?{pricing:{...pricing}}:{}),...(taxReviewToken?{taxReviewToken}:{})};
 }

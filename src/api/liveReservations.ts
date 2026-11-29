@@ -1,4 +1,4 @@
-import {verifiedTaxPreview} from './bookingTaxPreview';
+import {verifiedTaxPreview,parseTaxChargeState} from './bookingTaxPreview';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 import {getJson} from './http';
@@ -66,7 +66,7 @@ const quoteSchema=z.object({
  data:z.object({
   ratePlanId:id,roomTypeId:id,currency:z.string().regex(/^[A-Z]{3}$/),
   nightlyMinor:natural,nights:z.array(day),
-  roomSubtotalMinor:natural,taxPreview:z.unknown().optional(),
+  roomSubtotalMinor:natural,taxPreview:z.unknown().optional(),taxChargePlan:z.unknown().optional(),
   taxesCalculated:z.literal(false),feesCalculated:z.literal(false),
   depositCalculated:z.literal(false),isFinalPayableTotal:z.literal(false),
  }),
@@ -110,7 +110,8 @@ export function parseQuote(value:unknown,stay:LiveStay,ratePlanId:string){
  if(!safeNumber(result.data.nightlyMinor)||!safeNumber(result.data.roomSubtotalMinor)
   ||result.data.nights.length!==((Date.parse(stay.checkOut+'T00:00:00Z')-Date.parse(stay.checkIn+'T00:00:00Z'))/86400000))
   throw new Error('The server returned inconsistent quote amounts or stay nights.');
- return {...result,data:{...result.data,taxPreview:verifiedTaxPreview(result.data.taxPreview,result.data.nights.map(date=>({date,amountMinor:result.data.nightlyMinor})),result.data.currency)}};
+ const taxPreview=verifiedTaxPreview(result.data.taxPreview,result.data.nights.map(date=>({date,amountMinor:result.data.nightlyMinor})),result.data.currency);
+ return {...result,data:{...result.data,taxPreview,taxChargePlan:parseTaxChargeState(result.data.taxChargePlan,taxPreview,result.data.roomSubtotalMinor)}};
 }
 
 export type ReservationListFilter='all'|'needs_room'|'arrivals'|'in_house'|'completed'|'checked_out'|'cancelled'|'no_show';

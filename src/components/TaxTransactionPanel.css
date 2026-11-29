@@ -1,0 +1,9 @@
+dialog.tax-transaction-dialog{position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;width:min(1120px,calc(100% - 32px));max-width:none;max-height:calc(100dvh - 40px);height:fit-content;overflow:auto;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:inherit;box-shadow:0 20px 64px #0005}
+dialog.tax-transaction-dialog:not([open]){display:none}
+dialog.tax-transaction-dialog::backdrop{background:rgba(15,23,42,.55)}
+body:has(dialog.tax-transaction-dialog[open]){overflow:hidden}
+.tax-transaction-dialog>section{margin:0}
+.tax-transaction-dialog .overflow-x-auto{max-width:100%}
+.tax-transaction-dialog details{padding:10px 0;border-bottom:1px solid var(--border)}
+.tax-transaction-dialog summary{cursor:pointer}
+@media(max-width:640px){dialog.tax-transaction-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 16px);border-radius:12px}}

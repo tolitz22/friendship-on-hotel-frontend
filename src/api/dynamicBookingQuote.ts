@@ -1,3 +1,4 @@
+import {verifiedTaxPreview} from './bookingTaxPreview';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 import {requestJson} from './http';
@@ -10,7 +11,7 @@ const amount=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const kind=z.enum(['none','fixed','first_night','full','percent']);
 const schema=z.object({data:z.object({
  hotelId:z.string(),roomTypeId:z.string(),ratePlanId:z.string(),checkIn:z.iso.date(),checkOut:z.iso.date(),
- currency:z.string().regex(/^[A-Z]{3}$/),roomSubtotalMinor:amount,
+ currency:z.string().regex(/^[A-Z]{3}$/),roomSubtotalMinor:amount,taxPreview:z.unknown().optional(),
  nightlyRates:z.array(z.object({date:z.iso.date(),amountMinor:amount,source:z.string(),ruleId:z.string().nullable()})),
  quoteToken:z.string().regex(/^[a-f0-9]{64}$/),corporateCode:z.string().nullable(),promoCode:z.string().nullable(),
  policyTerms:z.object({version:z.number().int().positive(),depositKind:kind,depositValue:amount,
@@ -25,7 +26,7 @@ export function parseDynamicQuote(value:unknown,hotelId:string,stay:BookingSelec
  q.nightlyRates.length!==nights||q.nightlyRates.some((night,i)=>Date.parse(night.date+'T00:00:00Z')!==Date.parse(stay.checkIn+'T00:00:00Z')+i*86400000)||
  q.nightlyRates.reduce((sum,n)=>sum+n.amountMinor,0)!==q.roomSubtotalMinor)
  throw new Error('The returned quote does not match the selected stay or pricing. Review again.');
- return q;
+ return {...q,taxPreview:verifiedTaxPreview(q.taxPreview,q.nightlyRates,q.currency)};
 }
 export function useDynamicBookingQuote(stay:BookingSelection|null,codes:Eligibility,reviewVersion=0){
  const {hotelId}=readSession();
@@ -33,7 +34,7 @@ export function useDynamicBookingQuote(stay:BookingSelection|null,codes:Eligibil
  queryKey:['live','dynamic-booking-quote',hotelId,stay,codes,reviewVersion],
  enabled:dynamicBookingEnabled&&!!hotelId&&!!stay&&validLiveStay(stay)&&!!stay.ratePlanId,
  queryFn:async()=>parseDynamicQuote(await requestJson(hotelPath('/dynamic-room-quote'),{method:'POST',body:{
- roomTypeId:Number(stay!.roomTypeId),ratePlanId:Number(stay!.ratePlanId),checkIn:stay!.checkIn,checkOut:stay!.checkOut,...codes,
+ roomTypeId:Number(stay!.roomTypeId),ratePlanId:Number(stay!.ratePlanId),checkIn:stay!.checkIn,checkOut:stay!.checkOut,includeTaxPreview:true,...codes,
  }}),hotelId!,stay!,codes),retry:false,staleTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false,
  });
 }

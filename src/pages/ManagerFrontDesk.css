@@ -67,3 +67,24 @@
  .mdesk-row-actions{justify-items:stretch}
  .mdesk-quick-body>.mdesk-new-booking{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:88px;z-index:30;min-height:48px;justify-content:center;font-size:14px;box-shadow:0 4px 16px #0003}
 }
+
+/* Touch-first cards: keep the existing manifest and guarded booking actions. */
+@media(max-width:767px){
+ .mdesk .mdesk-metric{min-height:54px}
+ .mdesk .mdesk-table tbody{gap:8px;padding-top:8px}
+ .mdesk .mdesk-table tr.mdesk-guest{border:1px solid var(--border);border-radius:10px;padding:10px;gap:6px 10px;background:var(--canvas)}
+ .mdesk .mdesk-table td:first-child{font-size:14px}
+ .mdesk .mdesk-table td{font-size:12px;line-height:1.4}
+ .mdesk .mdesk-table td:last-child{border-top:1px solid var(--border);padding-top:8px}
+ .mdesk .mdesk-row-actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+ .mdesk .mdesk-row-actions>.mdesk-action,.mdesk .mdesk-row-actions>.mdesk-text-button{flex:1 1 110px;min-width:0;white-space:normal;font-size:12px;border:1px solid var(--border);border-radius:8px;padding:6px}
+ .mdesk .mdesk-followup{flex:1 0 100%;max-width:none}
+ .mdesk .mdesk-quick-body{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .mdesk .mdesk-quick-body>.mdesk-action:not(.mdesk-new-booking){white-space:normal;min-width:0;min-height:44px;line-height:1.3}
+ .mdesk .mdesk-quick-body>.mdesk-action>svg{flex:none}
+ .mdesk .mdesk-search{max-width:none}
+ .mdesk .mdesk-search-row{padding:8px}
+ .mdesk .mdesk-panel-head h3{font-size:14px}
+ .mdesk .mdesk-status{font-size:11px}
+ .mdesk .mdesk-room-warning{font-size:12px}
+}

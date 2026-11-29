@@ -59,6 +59,7 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
     {'bookingId' in detail.data.row&&<><p>Booking #{detail.data.row.bookingId} · Folio entry #{detail.data.row.folioEntryId} · Policy #{detail.data.row.taxPolicyId}</p>
      <p>{taxLabels[detail.data.row.classification]} · {detail.data.row.priceMode??'Unknown pricing'} · {detail.data.row.rateBps===null?'Unknown rate':detail.data.row.rateBps/100+'%'} · Benefit {detail.data.row.benefitKind}</p>
      <p>Gross {peso(detail.data.row.grossMinor)} · Benefit credit {peso(detail.data.row.benefitCreditMinor)} · Net {peso(detail.data.row.netMinor)} · VAT {peso(detail.data.row.vatMinor)}</p></>}
+    {filter.kind==='ledger'&&detail.data.linkedAssessment&&<p>Linked assessment #{detail.data.linkedAssessment.id} · {detail.data.linkedAssessment.reference??'Booking #'+detail.data.linkedAssessment.bookingId} · Stay {readableDate(detail.data.linkedAssessment.stayDate)} · Policy #{detail.data.linkedAssessment.taxPolicyId}</p>}
     <h4>Journal entries</h4>
     {detail.data.journals.length===0&&<p>No matching journal records.</p>}
     {detail.data.journals.map(j=><details key={j.id}><summary>Journal #{j.id} · {j.sourceType.replaceAll('_',' ')} · {readableDate(j.businessDate)}</summary>

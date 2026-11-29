@@ -50,3 +50,10 @@ body:has(.tax-wizard-dialog[open]) { overflow: hidden; }
  .tax-wizard-body .tax-form-grid,.tax-price-options { grid-template-columns: minmax(0,1fr); }
  .tax-wizard-footer button { flex: 1; }
 }
+
+.tax-wizard-body .tax-sample-inputs{margin:12px 0;align-items:start}
+.tax-sample-inputs label,.tax-sample-inputs select,.tax-sample-inputs .tax-input-unit{min-width:0;max-width:100%}
+.tax-sample-inputs select{width:100%;text-overflow:ellipsis}
+.tax-sample-inputs input[readonly]{opacity:0.8;cursor:default}
+.tax-price-breakdown dt{min-width:0}
+.tax-price-breakdown dd{white-space:nowrap}

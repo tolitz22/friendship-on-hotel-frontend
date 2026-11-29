@@ -50,15 +50,17 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
   if(!hotelId||busy)return;
   setBusy(true);setError('');setResult('');
   try{
+   let message='Manager review recorded.';
    if(action==='close'){
     if(!validMoney(count))throw new Error('Enter a cash count with up to two decimal places.');
     if(!ownShift||shift.status!=='open'||!countConfirmed)throw new Error('Count and confirm the cash before submitting your shift.');
-    await submitCashCount(hotelId,shift.id,minor(count),note);
+    const closed=await submitCashCount(hotelId,shift.id,minor(count),note);
+    message=closed.status==='reconciled'?'Shift closed and automatically reconciled.':'Cash count submitted. Another manager will review your shift.';
    }else{
     if(note.trim().length<5)throw new Error('Provide a manager review note of at least five characters.');
     await reconcileCashShift(hotelId,shift.id,action,note.trim());
    }
-   if(readSession().hotelId===hotelId){setResult(action==='close'?'Cash count submitted. Another manager will review your shift.':'Manager review recorded.');setClosingOpen(false);setCountConfirmed(false);onChange();}
+   if(readSession().hotelId===hotelId){setResult(message);setClosingOpen(false);setCountConfirmed(false);onChange();}
   }catch(e){setError(e instanceof Error?e.message:'Outcome unclear; refresh before retrying.');}
   finally{setBusy(false);}
  }
@@ -114,7 +116,7 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
    <button type="button" className="cash-shift-close-toggle cash-shift-end-action"
     aria-expanded={closingOpen} onClick={()=>{setClosingOpen(true);setCountConfirmed(false);}}>
     <span><strong>End cashier shift</strong>
-     <small>Count cash and submit for manager review when your shift is finished</small></span>
+     <small>{manager?'Count cash to close your shift. Balanced, fully reviewed shifts reconcile automatically.':'Count cash and submit for manager review when your shift is finished'}</small></span>
     <ArrowRight size={17}/>
    </button>
    {closingOpen&&<div className="billing-modal-backdrop">
@@ -175,7 +177,7 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
    </div>
   </div>}
   {ownShift&&shift.status==='submitted'&&<p className="cash-shift-alert"><Clock3 size={15}/> This shift is awaiting review by another manager. A new shift cannot start until this is resolved.</p>}
-  {shift.managerNote&&<p><strong>Manager review:</strong> {shift.managerNote}</p>}
+  {shift.managerNote&&<p><strong>Reconciliation note:</strong> {shift.managerNote}</p>}
   <button type="button" className="cash-shift-history-toggle" onClick={()=>setHistoryOpen(v=>!v)}
    aria-expanded={historyOpen}><History size={15}/>{historyOpen?'Hide':'View'} shift activity</button>
   {historyOpen&&<div><QueryFeedback loading={log.isPending} error={log.error}/>
@@ -268,7 +270,7 @@ export function CashierShifts(){
     ?active.receiptCount+' linked cash receipt'+(active.receiptCount===1?'':'s')
     :'Collect cash through Guest Billing'}</small></div>
    <div><span>3</span><strong>Count & submit</strong><small>Hide expected cash until you submit your physical count</small></div>
-   <div><span>4</span><strong>Independent review</strong><small>A different manager reconciles or flags the shift</small></div>
+   <div><span>4</span><strong>Reconciliation</strong><small>{manager?'Balanced manager shifts reconcile automatically; exceptions require review':'A different manager reconciles or flags the shift'}</small></div>
   </section>}
   {(!context.shift||linkedShift.data?.id===active?.id)&&<section className="cashier-drawer-panel" aria-label="My cash drawer"><div className="cashier-panel-heading">
    <div><h2>My cash drawer</h2><p>One shift per cashier. Opening cash is the money already in your drawer for giving change.</p></div>
@@ -304,7 +306,7 @@ export function CashierShifts(){
     <span className="rr-eyebrow">OWNER / MANAGER OVERSIGHT</span>
     <h2>Cash control overview</h2>
     <p>Routine cash collection does not require per-payment approval in simplified mode.
-     Independent shift reconciliation and discrepancy investigation remain mandatory.</p>
+     Balanced manager-owned shifts reconcile automatically. Staff shifts and discrepancies require independent review.</p>
    </div><button type="button" className="rr-secondary-action"
     disabled={managerReviewQueue.isFetching||flaggedShifts.isFetching||reconciledShifts.isFetching}
     onClick={()=>{void managerReviewQueue.refetch();void flaggedShifts.refetch();

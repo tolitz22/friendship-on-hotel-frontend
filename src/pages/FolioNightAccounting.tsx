@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react';
+import {VerifiedNightBatchPanel} from '../components/VerifiedNightBatchPanel';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {AlertTriangle,Calculator,CheckCircle2,LockKeyhole,RefreshCw} from 'lucide-react';
@@ -167,6 +168,7 @@ export function FolioNightAccounting(){
   </Panel>}
   {success&&<p className="stay-feedback-success" role="status">{success}</p>}
   {error&&<p className="stay-feedback-error" role="alert">{error}</p>}
+  {hotelId&&<VerifiedNightBatchPanel key={hotelId} hotelId={hotelId} onCompleted={refresh}/>}
   <Panel title="Choose a booking">
    {validBooking&&<div className="desk-tools"><strong>{bookingDetail.data?.guestName??'Booking'} · {bookingDetail.data?.reference??'#'+booking}</strong>
     {bookingDetail.data&&<span>{readableDate(bookingDetail.data.checkIn)} – {readableDate(bookingDetail.data.checkOut)} · Room {bookingDetail.data.assignedRoomNumber??'Not assigned'}</span>}

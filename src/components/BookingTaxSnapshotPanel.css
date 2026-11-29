@@ -1,0 +1,19 @@
+.booking-tax-snapshot{border:1px solid var(--border);border-radius:12px;background:var(--surface);min-width:0;overflow:hidden}
+.booking-tax-snapshot>summary{display:flex;align-items:center;gap:12px;padding:14px;cursor:pointer;list-style:none;min-height:52px}
+.booking-tax-snapshot>summary::-webkit-details-marker{display:none}
+.booking-tax-snapshot>summary>svg{flex:none;color:var(--muted)}
+.booking-tax-snapshot>summary>span{display:grid;gap:4px;min-width:0;flex:1}
+.booking-tax-snapshot>summary small,.booking-tax-snapshot-body small{color:var(--muted);font-size:12px}
+.booking-tax-snapshot[open]>summary>svg:last-child{transform:rotate(180deg)}
+.booking-tax-snapshot-body{border-top:1px solid var(--border);padding:14px;display:grid;gap:12px}
+.booking-tax-snapshot-body p{margin:0;font-size:13px;line-height:1.5}
+.booking-tax-snapshot-totals,.booking-tax-night-list dl{margin:0;display:grid;gap:8px}
+.booking-tax-snapshot-totals>div,.booking-tax-night-list dl>div{display:flex;justify-content:space-between;gap:12px;align-items:start}
+.booking-tax-snapshot-totals dt,.booking-tax-night-list dt{color:var(--muted);font-size:13px;min-width:0}
+.booking-tax-snapshot-totals dd,.booking-tax-night-list dd{margin:0;font-weight:650;white-space:nowrap;font-variant-numeric:tabular-nums}
+.booking-tax-snapshot-totals>div:last-child{padding-top:10px;border-top:1px solid var(--border)}
+.booking-tax-snapshot-note{padding:10px;border-radius:8px;background:var(--canvas,var(--surface));border:1px solid var(--border)}
+.booking-tax-night-details>summary{cursor:pointer;padding:10px 0;font-size:13px;font-weight:650}
+.booking-tax-night-list{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.booking-tax-night-list article{padding:12px;border:1px solid var(--border);border-radius:10px;display:grid;gap:8px;min-width:0}
+@media print{.booking-tax-snapshot{display:none!important}}

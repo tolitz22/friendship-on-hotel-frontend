@@ -1,3 +1,4 @@
+import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -631,6 +632,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      </div>}
      <div className="stay-facts-item"><small>Reservation reference</small><strong>{record.reference}</strong></div>
     </section>
+    {canDo('finance.read')&&<BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/>}
     <div className="stay-side-tip"><ShieldCheck size={17}/>
      <p>All reservation changes are checked against hotel rules and recorded in the activity history.</p>
     </div>

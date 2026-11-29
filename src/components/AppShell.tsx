@@ -259,7 +259,7 @@ export function AppShell(){
       </select>
      </label>}
      {adminLive&&<form className="admin-top-search" role="search" onSubmit={event=>{event.preventDefault();const q=bookingSearch.trim();if(q)void navigate({to:'/reservations',search:{q}});}}><Search size={17} aria-hidden="true"/><input aria-label="Search bookings" placeholder="Search guest, booking, room…" maxLength={120} value={bookingSearch} onChange={event=>setBookingSearch(event.target.value)}/><button type="submit" aria-label="Submit booking search" disabled={!bookingSearch.trim()}>Search</button></form>}
-     <span className="demo-pill" role="status">{experienceForPath(pathname,dataMode)}</span>
+     {experienceForPath(pathname,dataMode)!=='LIVE HOTEL DATA'&&<span className="demo-pill" role="status">{experienceForPath(pathname,dataMode)}</span>}
      <button className="icon-btn topbar-action-theme" type="button" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} onClick={toggle}>
       {theme==='light'?<Moon size={19}/>:<Sun size={19}/>}
      </button>

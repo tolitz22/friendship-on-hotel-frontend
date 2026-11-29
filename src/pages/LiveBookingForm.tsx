@@ -54,6 +54,7 @@ export function LiveBookingForm(){
  const [code,setCode]=useState('');
  const [reviewVersion,setReviewVersion]=useState(0);
  const [acceptedToken,setAcceptedToken]=useState('');
+ const [acceptedTaxToken,setAcceptedTaxToken]=useState('');
  const [checked,setChecked]=useState<BookingSelection|null>(null);
  const [pending,setPending]=useState<BookingSubmission|null>(null);
  const [result,setResult]=useState<ConfirmedBooking|null>(null);
@@ -93,9 +94,11 @@ export function LiveBookingForm(){
  const validCode=!dynamicBookingEnabled||codeKind==='none'||/^[A-Z0-9_-]{1,40}$/.test(code.trim().toUpperCase());
  const policy=reviewed?.policyTerms;
  const taxPreview=dynamicBookingEnabled?reviewed?.taxPreview:quote.data?.data.taxPreview;
+ const taxCharge=dynamicBookingEnabled?reviewed?.taxChargePlan:quote.data?.data.taxChargePlan;
+ const taxReady=!taxCharge?.requiresReview||(taxCharge.writesEnabled&&!!taxCharge.reviewToken&&acceptedTaxToken===taxCharge.reviewToken);
 
  useEffect(()=>{
-  setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');
+  setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
   // Retain an uncertain booking request when switching away and back to its
   // hotel. Replaying the original key is safer than generating a duplicate.
   setPending(hotelId?pendingByHotel.current.get(hotelId)??null:null);
@@ -126,7 +129,7 @@ export function LiveBookingForm(){
  const samePreview=checked!==null&&checked.guestId===selection.guestId
   &&checked.roomTypeId===selection.roomTypeId&&checked.ratePlanId===selection.ratePlanId
   &&checked.checkIn===selection.checkIn&&checked.checkOut===selection.checkOut;
- const ready=canBook&&valid&&samePreview
+ const ready=canBook&&valid&&samePreview&&taxReady
   &&availability.isSuccess&&availability.data.data.canBook
   &&(dynamicBookingEnabled?dynamicQuote.isSuccess&&!dynamicQuote.isFetching&&!!reviewed&&acceptedToken===reviewed.quoteToken:
   quote.isSuccess&&quote.data.data.roomTypeId===selection.roomTypeId&&quote.data.data.ratePlanId===selection.ratePlanId)&&!pending&&!result&&!busy;
@@ -150,7 +153,7 @@ export function LiveBookingForm(){
   event.preventDefault();
   if(!valid||!canBook||locked)return;
   setError(null);
-  setAcceptedToken('');setReviewVersion(v=>v+1);setChecked({...selection});
+  setAcceptedToken('');setAcceptedTaxToken('');setReviewVersion(v=>v+1);setChecked({...selection});
  };
 
  async function send(submission:BookingSubmission){
@@ -189,7 +192,7 @@ export function LiveBookingForm(){
  }
  const submit=()=>{
   if(!ready||!hotelId)return;
-  const submission=makeBookingSubmission(hotelId,selection,crypto.randomUUID(),dynamicBookingEnabled&&reviewed?{dynamicQuoteToken:reviewed.quoteToken,...codes}:undefined);
+  const submission=makeBookingSubmission(hotelId,selection,crypto.randomUUID(),dynamicBookingEnabled&&reviewed?{dynamicQuoteToken:reviewed.quoteToken,...codes}:undefined,taxCharge?.writesEnabled?taxCharge.reviewToken:undefined);
   try{buildBookingPayload(submission);}catch(cause){
    setError(cause instanceof Error?cause:new Error('Invalid booking inputs.'));return;
   }
@@ -201,7 +204,7 @@ export function LiveBookingForm(){
  const reset=()=>{
   if(busy)return;
   if(hotelId)pendingByHotel.current.delete(hotelId);
-  setPending(null);setResult(null);setError(null);setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');
+  setPending(null);setResult(null);setError(null);setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
   setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));
  };
  return <section className="reservation-booking-panel" aria-label="Create booking">
@@ -279,8 +282,8 @@ export function LiveBookingForm(){
           </select></div>
         </div>
         {dynamicBookingEnabled&&<div className="rb-grid" style={{marginTop:12}}>
-         <div><label className="rb-label" htmlFor="booking-code-kind">Rate eligibility (optional)</label><select id="booking-code-kind" className="wizard-input" value={codeKind} onChange={event=>{setCodeKind(event.target.value as typeof codeKind);setCode('');setChecked(null);setAcceptedToken('');}}><option value="none">Standard rate</option><option value="corporate">Corporate code</option><option value="promotion">Promo code</option></select></div>
-         {codeKind!=='none'&&<div><label className="rb-label" htmlFor="booking-code">Eligibility code</label><input id="booking-code" className="wizard-input" value={code} required maxLength={40} pattern="[A-Za-z0-9_\\-]+" onChange={event=>{setCode(event.target.value.toUpperCase());setChecked(null);setAcceptedToken('');}}/></div>}
+         <div><label className="rb-label" htmlFor="booking-code-kind">Rate eligibility (optional)</label><select id="booking-code-kind" className="wizard-input" value={codeKind} onChange={event=>{setCodeKind(event.target.value as typeof codeKind);setCode('');setChecked(null);setAcceptedToken('');setAcceptedTaxToken('');}}><option value="none">Standard rate</option><option value="corporate">Corporate code</option><option value="promotion">Promo code</option></select></div>
+         {codeKind!=='none'&&<div><label className="rb-label" htmlFor="booking-code">Eligibility code</label><input id="booking-code" className="wizard-input" value={code} required maxLength={40} pattern="[A-Za-z0-9_\\-]+" onChange={event=>{setCode(event.target.value.toUpperCase());setChecked(null);setAcceptedToken('');setAcceptedTaxToken('');}}/></div>}
         </div>}
        </div>
       </fieldset>
@@ -314,7 +317,7 @@ export function LiveBookingForm(){
      <span className={'rb-availability '+(availability.isSuccess&&availability.data.data.canBook?'available':'')}>
       {availability.isPending?'Checking…':availability.isSuccess?(availability.data.data.canBook?'Available':'Unavailable'):'Not verified'}
      </span></div>
-    <QueryFeedback loading={availability.isPending||(dynamicBookingEnabled?dynamicQuote.isPending:quote.isPending)} error={availability.error??(dynamicBookingEnabled?dynamicQuote.error:quote.error)} onRetry={()=>{setAcceptedToken('');void availability.refetch();if(dynamicBookingEnabled)void dynamicQuote.refetch();else void quote.refetch();}}/>
+    <QueryFeedback loading={availability.isPending||(dynamicBookingEnabled?dynamicQuote.isPending:quote.isPending)} error={availability.error??(dynamicBookingEnabled?dynamicQuote.error:quote.error)} onRetry={()=>{setAcceptedToken('');setAcceptedTaxToken('');void availability.refetch();if(dynamicBookingEnabled)void dynamicQuote.refetch();else void quote.refetch();}}/>
     <div className="rb-review-grid">
      <div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div>
      <div><small>Stay</small><strong>{selection.checkIn} → {selection.checkOut}</strong></div>
@@ -334,14 +337,15 @@ export function LiveBookingForm(){
      <label className="stay-confirm-check"><input type="checkbox" disabled={locked||dynamicQuote.isFetching} checked={acceptedToken===reviewed.quoteToken} onChange={event=>setAcceptedToken(event.target.checked?reviewed.quoteToken:'')}/> <span>I reviewed the nightly prices and booking terms.</span></label>
     </div>}
     {(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<div className="rb-section" style={{marginTop:16}} aria-label="Estimated tax breakdown">
-     <h4>Tax estimate <small> · Preview only</small></h4>
+     <h4>{taxCharge?.writesEnabled?'Reviewed tax charges':'Tax estimate'} <small> · {taxCharge?.writesEnabled?'Included in saved booking':'Preview only'}</small></h4>
      {taxPreview?.status==='available'?<>
       <div className="rb-summary-row"><span>Room revenue before tax</span><strong>{displayMoney(taxPreview.baseMinor,taxPreview.currency)}</strong></div>
       <div className="rb-summary-row"><span>Estimated tax</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>
       <div className="rb-summary-total"><small>Estimated total with tax</small><strong>{displayMoney(taxPreview.totalMinor,taxPreview.currency)}</strong></div>
       <details><summary>Nightly tax details</summary>{taxPreview.nights.map(n=><div key={n.date} className="rb-summary-row"><span>{n.date} · {n.rateBps/100}% {n.priceMode}</span><strong>{displayMoney(n.taxMinor,taxPreview.currency)}</strong></div>)}</details>
-      <p className="rb-hint">This is an estimate only. The saved booking uses the room subtotal above; tax is not posted to the folio or added to the actual amount due.</p>
+      {taxCharge?.writesEnabled?<label className="stay-confirm-check"><input type="checkbox" disabled={locked||quote.isFetching||dynamicQuote.isFetching} checked={acceptedTaxToken===taxCharge.reviewToken} onChange={event=>setAcceptedTaxToken(event.target.checked?taxCharge.reviewToken??'':'')}/><span>I reviewed the gross room charges of {displayMoney(taxPreview.totalMinor,taxPreview.currency)}. These will be recorded in the folio; VAT journals are separate.</span></label>:<p className="rb-hint">Estimate only. Tax is not added to actual booking charges.</p>}
      </>:<p className="rb-hint" role="status">{taxPreview?.status==='unavailable'&&taxPreview.reason==='missing_policy'?'No approved tax policy covers '+(taxPreview.date??'the entire stay')+'.':taxPreview?.status==='unavailable'&&taxPreview.reason==='overlapping_policies'?'Multiple approved policies cover a stay date. Ask an administrator to resolve the overlap.':'Tax estimate unavailable.'} Booking charges remain unchanged.</p>}
+     {taxCharge?.requiresReview&&!taxCharge.writesEnabled&&<p className="rb-unavailable" role="alert">Tax charging is configured but not ready for this stay. Contact your administrator before confirming.</p>}
     </div>}
     {availability.isSuccess&&!availability.data.data.canBook&&<p className="rb-unavailable" role="alert">No rooms are available for every night of this stay. Change the dates or room type.</p>}
     <div className="rb-review-actions"><button type="button" className="btn-inline" disabled={locked} onClick={()=>setChecked(null)}><ArrowLeft size={15}/> Edit details</button>

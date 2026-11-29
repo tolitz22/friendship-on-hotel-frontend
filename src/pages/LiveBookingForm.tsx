@@ -1,4 +1,6 @@
 import {useLiveProperty} from '../api/liveCatalogQueries';
+import {readableDate} from '../lib/format';
+import './LiveBookingForm.css';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useSearch} from '@tanstack/react-router';
 import type {FormEvent} from 'react';
@@ -142,6 +144,9 @@ export function LiveBookingForm(){
  const stayLength=(Date.parse(selection.checkOut+'T00:00:00Z')-Date.parse(selection.checkIn+'T00:00:00Z'))/86400000;
  const nights=stayLength>=1&&stayLength<=31?stayLength:0;
  const canReview=valid&&!locked;
+ const subtotal=dynamicBookingEnabled?(reviewed?displayMoney(reviewed.roomSubtotalMinor,reviewed.currency):'—'):quote.isSuccess?displayMoney(quote.data.data.roomSubtotalMinor,quote.data.data.currency):'—';
+ const grossReviewed=taxCharge?.writesEnabled&&taxPreview?.status==='available';
+ const confirmHint=busy?'Saving your booking…':pending?'Resolve the existing booking request first.':!availability.isSuccess||!availability.data.data.canBook?'Confirm availability before continuing.':dynamicBookingEnabled&&(!reviewed||acceptedToken!==reviewed.quoteToken||dynamicQuote.isFetching)?'Review the nightly prices and booking terms.':!taxReady?'Review the required tax charges.':!ready?'Waiting for a verified quote and valid booking details.':'Room assignment and payment follow confirmation.';
  const estimate=rate&&nights>0?rate.nightlyMinor*nights:null;
 
  const edit=(field:keyof BookingSelection,value:string)=>{
@@ -207,16 +212,16 @@ export function LiveBookingForm(){
   setPending(null);setResult(null);setError(null);setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
   setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));
  };
- return <section className="reservation-booking-panel" aria-label="Create booking">
+ return <section className="reservation-booking-panel rb-flow" aria-label="Create booking">
   <div className="rb-top">
-   <div><span className="rb-eyebrow">FRONT DESK · NEW BOOKING</span><h3>New booking</h3>
-    <p>Guest, dates, and rate. Review the details before saving.</p></div>
+   <div><h3>New booking</h3>
+    <p>Choose a guest and stay, review charges, then confirm.</p></div>
    <Link className="rb-calendar-link" to="/room-calendar"><CalendarDays size={16}/> Room calendar</Link>
   </div>
   <nav className="rb-steps" aria-label="Booking progress">
-   <span className={stage==='details'?'rb-step active':'rb-step done'}><b>1</b> Stay details</span>
-   <span className={stage==='review'?'rb-step active':stage==='complete'?'rb-step done':'rb-step'}><b>2</b> Review</span>
-   <span className={stage==='complete'?'rb-step active':'rb-step'}><b>3</b> Done</span>
+   <span aria-current={stage==='details'?'step':undefined} className={stage==='details'?'rb-step active':'rb-step done'}><b>{stage==='details'?1:<CheckCircle2 size={17}/>}</b> Stay details</span>
+   <span aria-current={stage==='review'?'step':undefined} className={stage==='review'?'rb-step active':stage==='complete'?'rb-step done':'rb-step'}><b>{stage==='complete'?<CheckCircle2 size={17}/>:2}</b> Review & confirm</span>
+   <span aria-current={stage==='complete'?'step':undefined} className={stage==='complete'?'rb-step active':'rb-step'}><b>3</b> Confirmed</span>
   </nav>
   {requestedRoomId&&<div className="rb-calendar-context" role="status">
    <BedDouble size={18}/><div>
@@ -304,7 +309,7 @@ export function LiveBookingForm(){
     <aside className="rb-summary" aria-label="Booking summary">
      <h4>Stay summary</h4>
      <div className="rb-summary-row"><span>Guest</span><strong>{guest?guest.firstName+' '+guest.lastName:'Not selected'}</strong></div>
-     <div className="rb-summary-row"><span>Dates</span><strong>{selection.checkIn} – {selection.checkOut}</strong></div>
+     <div className="rb-summary-row"><span>Dates</span><strong>{readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</strong></div>
      <div className="rb-summary-row"><span>Duration</span><strong>{nights?`${nights} ${nights===1?'night':'nights'}`:'—'}</strong></div>
      <div className="rb-summary-row"><span>Room</span><strong>{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?'Preferred '+suggestedRoom.number:types.data.data.find(item=>item.id===selection.roomTypeId)?.name??'Not selected'}</strong></div>
      <div className="rb-summary-total"><small>Estimated room subtotal</small><strong>{estimate!==null&&rate?displayMoney(estimate,rate.currency):'—'}</strong></div>
@@ -312,46 +317,59 @@ export function LiveBookingForm(){
     </aside>
    </div>}
    {checked&&samePreview&&!result&&<section className="rb-review" aria-label="Review and confirm reservation" aria-live="polite">
-    <div className="rb-review-heading"><div><span className="rb-eyebrow">STEP 2 OF 3</span><h4 ref={reviewHeadingRef} tabIndex={-1}>Review booking</h4>
-     <p>Confirm the guest and stay before creating the booking.</p></div>
+    <div className="rb-review-heading"><div><h4 ref={reviewHeadingRef} tabIndex={-1}>Review booking</h4>
+     <p>Verify the stay and charges before confirming.</p></div>
      <span className={'rb-availability '+(availability.isSuccess&&availability.data.data.canBook?'available':'')}>
       {availability.isPending?'Checking…':availability.isSuccess?(availability.data.data.canBook?'Available':'Unavailable'):'Not verified'}
      </span></div>
     <QueryFeedback loading={availability.isPending||(dynamicBookingEnabled?dynamicQuote.isPending:quote.isPending)} error={availability.error??(dynamicBookingEnabled?dynamicQuote.error:quote.error)} onRetry={()=>{setAcceptedToken('');setAcceptedTaxToken('');void availability.refetch();if(dynamicBookingEnabled)void dynamicQuote.refetch();else void quote.refetch();}}/>
-    <div className="rb-review-grid">
-     <div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div>
-     <div><small>Stay</small><strong>{selection.checkIn} → {selection.checkOut}</strong></div>
-     <div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong></div>
-     <div><small>Room subtotal</small><strong>{dynamicBookingEnabled?(reviewed?displayMoney(reviewed.roomSubtotalMinor,reviewed.currency):'Not verified'):quote.isSuccess?displayMoney(quote.data.data.roomSubtotalMinor,quote.data.data.currency):'Checking…'}</strong></div>
-    </div>
-    {dynamicBookingEnabled&&reviewed&&<div className="rb-section" style={{marginTop:16}}>
-     <h4>Nightly rate breakdown</h4>
-     {reviewed.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{night.date} · {night.source.replaceAll('_',' ')}</span><strong>{displayMoney(night.amountMinor,reviewed.currency)}</strong></div>)}
-     {policy?<><h4 style={{marginTop:16}}>Booking policy · version {policy.version}</h4>
+    <div className="rb-review-layout">
+     <div className="rb-review-content">
+      <section className="rb-review-card">
+       <div className="rb-review-card-head"><h4>Guest & stay</h4><button type="button" className="btn-inline" disabled={locked} onClick={()=>setChecked(null)}>Edit details</button></div>
+       <div className="rb-guest-line"><span className="rb-review-symbol"><UserPlus size={19} aria-hidden="true"/></span><div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div></div>
+       <div className="rb-stay-dates"><div><small>Check-in</small><strong>{readableDate(selection.checkIn)}</strong></div><div className="rb-stay-duration"><CalendarDays size={16} aria-hidden="true"/><span>{nights} {nights===1?'night':'nights'}</span></div><div><small>Check-out</small><strong>{readableDate(selection.checkOut)}</strong></div></div>
+       <div className="rb-review-room"><BedDouble size={19} aria-hidden="true"/><div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong><small>{rate?.name??'Selected rate'}{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?' · Preferred room '+suggestedRoom.number:''}</small></div></div>
+      </section>
+    {dynamicBookingEnabled&&reviewed&&<section className="rb-review-card rb-review-prices">
+     <div className="rb-review-card-head"><h4>Nightly rates</h4><small>{nights} {nights===1?'night':'nights'}</small></div>
+     {reviewed.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{readableDate(night.date)} <small>· {night.source.replaceAll('_',' ')}</small></span><strong>{displayMoney(night.amountMinor,reviewed.currency)}</strong></div>)}
+     <div className="rb-review-subtotal"><span>Room subtotal</span><strong>{subtotal}</strong></div>
+    </section>}
+    {dynamicBookingEnabled&&reviewed&&<section className="rb-review-card rb-review-policy"><div className="rb-review-card-head"><h4>Booking terms</h4>{policy&&<small>Version {policy.version}</small>}</div>
+     {policy?<>
       <div className="rb-summary-row"><span>Deposit requirement</span><strong>{describePolicy(policy.depositKind,policy.depositValue,reviewed.currency)}</strong></div>
       <div className="rb-summary-row"><span>Free cancellation</span><strong>{Math.max(1,policy.freeCancelDays)} day(s) before arrival</strong></div>
       <div className="rb-summary-row"><span>Late cancellation</span><strong>{describePolicy(policy.lateCancelKind,policy.lateCancelValue,reviewed.currency)}</strong></div>
       <div className="rb-summary-row"><span>No-show</span><strong>{describePolicy(policy.noShowKind,policy.noShowValue,reviewed.currency)}</strong></div>
-     </>:<p>No rate-specific policy has been configured.</p>}
-     <p className="rb-hint">Tax estimates are separate from booked charges. Policy terms are saved with the booking; no deposit or penalty is automatically collected.</p>
-     <label className="stay-confirm-check"><input type="checkbox" disabled={locked||dynamicQuote.isFetching} checked={acceptedToken===reviewed.quoteToken} onChange={event=>setAcceptedToken(event.target.checked?reviewed.quoteToken:'')}/> <span>I reviewed the nightly prices and booking terms.</span></label>
-    </div>}
-    {(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<div className="rb-section" style={{marginTop:16}} aria-label="Estimated tax breakdown">
-     <h4>{taxCharge?.writesEnabled?'Reviewed tax charges':'Tax estimate'} <small> · {taxCharge?.writesEnabled?'Included in saved booking':'Preview only'}</small></h4>
+     </>:<p className="rb-hint">No rate-specific policy has been configured.</p>}
+     <p className="rb-hint">Policy terms are saved with the booking. No deposit or penalty is automatically collected.</p>
+    </section>}
+    {(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<section className="rb-review-card rb-review-tax" aria-label="Estimated tax breakdown">
+     <div className="rb-review-card-head"><h4>{taxCharge?.writesEnabled?'Reviewed tax charges':'Tax estimate'}</h4><small>{taxCharge?.writesEnabled?'Included in saved booking':'Preview only'}</small></div>
      {taxPreview?.status==='available'?<>
       <div className="rb-summary-row"><span>Room revenue before tax</span><strong>{displayMoney(taxPreview.baseMinor,taxPreview.currency)}</strong></div>
       <div className="rb-summary-row"><span>Estimated tax</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>
       <div className="rb-summary-total"><small>Estimated total with tax</small><strong>{displayMoney(taxPreview.totalMinor,taxPreview.currency)}</strong></div>
-      <details><summary>Nightly tax details</summary>{taxPreview.nights.map(n=><div key={n.date} className="rb-summary-row"><span>{n.date} · {n.rateBps/100}% {n.priceMode}</span><strong>{displayMoney(n.taxMinor,taxPreview.currency)}</strong></div>)}</details>
+      <details><summary>Nightly tax details</summary>{taxPreview.nights.map(n=><div key={n.date} className="rb-summary-row"><span>{readableDate(n.date)} · {n.rateBps/100}% {n.priceMode}</span><strong>{displayMoney(n.taxMinor,taxPreview.currency)}</strong></div>)}</details>
       {taxCharge?.writesEnabled?<label className="stay-confirm-check"><input type="checkbox" disabled={locked||quote.isFetching||dynamicQuote.isFetching} checked={acceptedTaxToken===taxCharge.reviewToken} onChange={event=>setAcceptedTaxToken(event.target.checked?taxCharge.reviewToken??'':'')}/><span>I reviewed the gross room charges of {displayMoney(taxPreview.totalMinor,taxPreview.currency)}. These will be recorded in the folio; VAT journals are separate.</span></label>:<p className="rb-hint">Estimate only. Tax is not added to actual booking charges.</p>}
-     </>:<p className="rb-hint" role="status">{taxPreview?.status==='unavailable'&&taxPreview.reason==='missing_policy'?'No approved tax policy covers '+(taxPreview.date??'the entire stay')+'.':taxPreview?.status==='unavailable'&&taxPreview.reason==='overlapping_policies'?'Multiple approved policies cover a stay date. Ask an administrator to resolve the overlap.':'Tax estimate unavailable.'} Booking charges remain unchanged.</p>}
+     </>:<p className="rb-hint" role="status">{taxPreview?.status==='unavailable'&&taxPreview.reason==='missing_policy'?'No approved tax policy covers '+(taxPreview.date?readableDate(taxPreview.date):'the entire stay')+'.':taxPreview?.status==='unavailable'&&taxPreview.reason==='overlapping_policies'?'Multiple approved policies cover a stay date. Ask an administrator to resolve the overlap.':'Tax estimate unavailable.'} Booking charges remain unchanged.</p>}
      {taxCharge?.requiresReview&&!taxCharge.writesEnabled&&<p className="rb-unavailable" role="alert">Tax charging is configured but not ready for this stay. Contact your administrator before confirming.</p>}
-    </div>}
+    </section>}
     {availability.isSuccess&&!availability.data.data.canBook&&<p className="rb-unavailable" role="alert">No rooms are available for every night of this stay. Change the dates or room type.</p>}
-    <div className="rb-review-actions"><button type="button" className="btn-inline" disabled={locked} onClick={()=>setChecked(null)}><ArrowLeft size={15}/> Edit details</button>
-     <button type="button" className="btn-primary rb-main-action" disabled={!ready} onClick={submit}>
-      {busy?'Creating booking…':'Confirm booking'} <ArrowRight size={16}/></button></div>
-    <p className="rb-review-footnote"><AlertTriangle size={14}/> Room assignment, identity checks and payments happen separately. {dynamicBookingEnabled?'The server revalidates the reviewed price and terms before saving.':'The quote is provisional.'}</p>
+     </div>
+     <aside className="rb-review-confirm" aria-label="Booking charges and confirmation">
+      <h4>Booking summary</h4>
+      <div className="rb-summary-row"><span>Stay duration</span><strong>{nights} {nights===1?'night':'nights'}</strong></div>
+      <div className="rb-summary-row"><span>Room subtotal</span><strong>{subtotal}</strong></div>
+      {taxPreview?.status==='available'&&<div className="rb-summary-row"><span>{grossReviewed?'Reviewed tax':'Tax estimate (preview)'}</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>}
+      <div className="rb-review-grand"><small>{grossReviewed?'Reviewed gross room charges':'Room subtotal'}</small><strong>{grossReviewed&&taxPreview?.status==='available'?displayMoney(taxPreview.totalMinor,taxPreview.currency):subtotal}</strong><span>{grossReviewed?'Reviewed charges will be recorded in the folio.':'Tax previews are not added to booked charges.'}</span></div>
+      {dynamicBookingEnabled&&reviewed&&<label className="stay-confirm-check rb-review-check"><input type="checkbox" disabled={locked||dynamicQuote.isFetching} checked={acceptedToken===reviewed.quoteToken} onChange={event=>setAcceptedToken(event.target.checked?reviewed.quoteToken:'')}/> <span>I reviewed the nightly prices and booking terms.</span></label>}
+      <div className="rb-review-actions"><button type="button" className="btn-primary rb-main-action" disabled={!ready} onClick={submit}>{busy?'Creating booking…':'Confirm booking'} <ArrowRight size={16}/></button><button type="button" className="btn-inline" disabled={locked} onClick={()=>setChecked(null)}><ArrowLeft size={15}/> Edit details</button></div>
+      <p className="rb-confirm-hint" role="status">{confirmHint}</p>
+      <p className="rb-review-footnote"><ShieldCheck size={17}/> Room assignment, identity checks and payments happen separately. {dynamicBookingEnabled?'The server revalidates the reviewed price and terms before saving.':'The quote is provisional.'}</p>
+     </aside>
+    </div>
    </section>}
    {error&&<div role="alert" className="auth-error rb-booking-error">
     {error instanceof ApiError&&error.status===409?'Availability changed. Review your stay and try again. '+error.message:
@@ -371,7 +389,7 @@ export function LiveBookingForm(){
    </div></div>}
    {result&&<section className="rb-complete" role="status">
     <CheckCircle2 size={36}/><span className="rb-eyebrow">BOOKING CREATED</span>
-    <h4 ref={completeHeadingRef} tabIndex={-1}>Reservation confirmed</h4><p><strong>{result.reference}</strong> · {result.checkIn} to {result.checkOut}</p>
+    <h4 ref={completeHeadingRef} tabIndex={-1}>Reservation confirmed</h4><p><strong>{result.reference}</strong> · {readableDate(result.checkIn)} to {readableDate(result.checkOut)}</p>
     <p>Next, assign a physical room and complete the arrival process.</p>
     <div className="rb-complete-actions">
      <Link className="btn-primary" to="/reservations" search={{booking:result.id,...(suggestedRoom&&result.roomTypeId===suggestedRoom.roomTypeId?{room:suggestedRoom.id,roomNumber:suggestedRoom.number}:{})}}>Manage booking · Assign room <ArrowRight size={16}/></Link>

@@ -2,15 +2,36 @@ import {useEffect,useId,useRef,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {ArrowRight,X} from 'lucide-react';
 import {requestJson} from '../api/http';
+import {z} from 'zod';
 import type {LiveRecord} from '../api/liveReservations';
 import {hotelPath,readSession} from '../api/session';
 import {addDays} from '../features/reservations/calendarDate';
 import {dateLabel} from '../lib/format';
 
+const amount=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const taxChargeSchema=z.object({
+ activationStatus:z.literal('active'),writesEnabled:z.literal(true),requiresReview:z.literal(true),
+ reviewToken:z.string().regex(/^[a-f0-9]{64}$/),
+ plan:z.object({currency:z.string(),originalRoomSubtotalMinor:amount,netMinor:amount,vatMinor:amount,grossMinor:amount,
+ roomNightCharges:z.array(z.object({date:z.iso.date(),enteredMinor:amount,baseMinor:amount,taxMinor:amount,amountMinor:amount}))}),
+});
 type ExtensionQuote = {
  checkOut:string;nights:number;nightlyMinor:number;subtotalMinor:number;currency:string;saved:boolean;
+ taxChargePlan?:z.infer<typeof taxChargeSchema>;
  quoteToken?:string;nightlyRates?:{date:string;amountMinor:number;source:string;ruleId:string|null}[];
 };
+
+export function validateExtensionTaxQuote(quote:ExtensionQuote,departure:string){
+ if(quote.taxChargePlan===undefined)return;
+ const tax=taxChargeSchema.parse(quote.taxChargePlan);
+ const p=tax.plan;
+ const sum=(key:'enteredMinor'|'baseMinor'|'taxMinor'|'amountMinor')=>p.roomNightCharges.reduce((total,n)=>total+n[key],0);
+ if(p.currency!==quote.currency||p.grossMinor!==quote.subtotalMinor||p.netMinor+p.vatMinor!==p.grossMinor||
+ p.roomNightCharges.length!==quote.nights||p.roomNightCharges.some((n,i)=>n.date!==addDays(departure,i)||
+ n.amountMinor!==n.baseMinor+n.taxMinor||n.enteredMinor!==(quote.nightlyRates?quote.nightlyRates[i]?.amountMinor:quote.nightlyMinor))||
+ sum('enteredMinor')!==p.originalRoomSubtotalMinor||sum('baseMinor')!==p.netMinor||sum('taxMinor')!==p.vatMinor||sum('amountMinor')!==p.grossMinor)
+ throw new Error('The extension tax totals could not be verified. Review again.');
+}
 
 export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disabled=false,hideTrigger=false,onDismiss,onSaved}:{
  hotelId:string;record:Pick<LiveRecord,'id'|'reference'|'checkOut'>;today:string;
@@ -46,6 +67,7 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
     method:'POST',body:{
      expectedCheckOut:record.checkOut,checkOut:date,
      ...(save?(quote!.quoteToken?{expectedQuoteToken:quote!.quoteToken}:{expectedNightlyMinor:quote!.nightlyMinor}):{}),
+     ...(save&&quote?.taxChargePlan?{taxReviewToken:quote.taxChargePlan.reviewToken}:{}),
     },
    });
    if(readSession().hotelId!==hotelId)return;
@@ -66,6 +88,8 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
      ]).catch(()=>{});
     }
    }else{
+    if(result.data.checkOut!==date)throw new Error('The extension dates changed. Review again.');
+    validateExtensionTaxQuote(result.data,record.checkOut);
     quoteDeparture.current=record.checkOut;setQuote(result.data);
    }
   }catch(cause){
@@ -96,8 +120,11 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
      onChange={event=>{setDate(event.target.value);setQuote(null);setError('');setMessage('');}}/>
    </label>
    {canConfirm&&<section aria-label="Extension price review"><h4>Added nights · {quote.nights}</h4>
+    {quote.taxChargePlan?<p className="desk-muted">Entered rates are shown below; the reviewed total includes applicable tax.</p>:null}
     {quote.nightlyRates?quote.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{dateLabel(night.date)} · {night.source.replaceAll('_',' ')}</span><strong>{currency.format(night.amountMinor/100)}</strong></div>):<p>{quote.nights} × {currency.format(quote.nightlyMinor/100)}</p>}
-    <div className="rb-summary-row"><span>Additional room charges</span><strong>{currency.format(quote.subtotalMinor/100)}</strong></div><p className="desk-muted">Original room charges and recorded payments remain unchanged. Added room charges are saved only after confirmation.</p></section>}
+    {quote.taxChargePlan&&<><div className="rb-summary-row"><span>Net room revenue</span><strong>{currency.format(quote.taxChargePlan.plan.netMinor/100)}</strong></div>
+    <div className="rb-summary-row"><span>VAT</span><strong>{currency.format(quote.taxChargePlan.plan.vatMinor/100)}</strong></div></>}
+    <div className="rb-summary-row"><span>{quote.taxChargePlan?'Additional charges including tax':'Additional room charges'}</span><strong>{currency.format(quote.subtotalMinor/100)}</strong></div><p className="desk-muted">Original room charges and recorded payments remain unchanged. Added room charges are saved only after confirmation.</p></section>}
    <button type="submit" className="btn-primary" disabled={busy||date<minimum}>
     {busy?'Working…':canConfirm?'Confirm extension':'Check availability and rate'}
    </button>

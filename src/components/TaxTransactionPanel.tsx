@@ -1,4 +1,5 @@
-import {useState,useRef} from 'react';
+import {useState,useRef,useEffect} from 'react';
+import './TaxTransactionPanel.css';
 import {useQuery} from '@tanstack/react-query';
 import {Download,ChevronRight} from 'lucide-react';
 import {fetchTaxTransactions,fetchTaxTransactionDetail,transactionCsv,type TaxTransactionFilter} from '../api/taxTransactions';
@@ -15,6 +16,8 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
  const [exporting,setExporting]=useState(false);
  const [error,setError]=useState('');
  const inFlight=useRef(false);
+ const dialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const d=dialog.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
  const query=useQuery({queryKey:['live','tax-transactions',hotelId,filter,after],queryFn:({signal})=>fetchTaxTransactions(hotelId,filter,after,false,signal),retry:false});
  const detail=useQuery({queryKey:['live','tax-transaction-detail',hotelId,filter,entry],queryFn:({signal})=>fetchTaxTransactionDetail(hotelId,filter,entry,signal),enabled:!!entry,retry:false});
  const rows=query.data?.rows??[];
@@ -30,7 +33,7 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
   }catch(e){setError(e instanceof Error?e.message:'Unable to export transactions.');}
   finally{inFlight.current=false;setExporting(false);}
  }
- return <Panel title={filter.kind==='sales'?'Room-night assessment register':'VAT journal register'}>
+ return <dialog ref={dialog} className="tax-transaction-dialog" aria-label="Tax transaction drill-down" onCancel={e=>{e.preventDefault();onClose();}}><Panel title={filter.kind==='sales'?'Room-night assessment register':'VAT journal register'}>
   <div className="desk-tools"><p className="desk-muted">{readableDate(filter.from)} – {readableDate(filter.to)} · {filter.classification?taxLabels[filter.classification]:filter.sourceType??filter.date??'All matching transactions'}</p>
    <button type="button" className="btn-inline" disabled={exporting||query.isError||query.isPending} onClick={()=>void download()}><Download size={15}/>{exporting?'Exporting…':'Export matching transactions'}</button>
    <button type="button" className="btn-inline" onClick={onClose}>Close register</button></div>
@@ -69,5 +72,5 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
     {detail.data.correctionsTruncated&&<p role="alert">Only the first 100 approved corrections are displayed. Consult the accounting ledger for the rest.</p>}
    </>}
   </section>}
- </Panel>;
+ </Panel></dialog>;
 }

@@ -4,7 +4,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {
  AlertTriangle,BadgePercent,Calculator,CheckCircle2,ClipboardCheck,
- Clock3,FileCheck2,RefreshCw,ShieldCheck,
+ Clock3,FileCheck2,RefreshCw,ShieldCheck,X,ArrowRight,ArrowLeft,
 } from 'lucide-react';
 import {getJson,requestJson} from '../api/http';
 import {hotelPath,readSession} from '../api/session';
@@ -211,29 +211,23 @@ export function TaxPolicies(){
     </div>
    </div>
    <button type="button" className="btn-primary tax-overview-action" aria-expanded={showDraft} aria-controls="tax-draft-panel" disabled={!query.isSuccess||busy} onClick={()=>{setStep(0);setDraftError('');setShowDraft(true);}}>
-    <ClipboardCheck size={16}/> {showDraft?'Close draft editor':'Prepare draft policy'}
+    <ClipboardCheck size={16}/> Prepare draft policy
    </button>
   </Panel>
   </section>
 
   {draftSuccess&&<p className="stay-feedback-success" role="status">{draftSuccess}</p>}
   <dialog ref={draftDialog} id="tax-draft-panel" className="tax-wizard-dialog" aria-labelledby="tax-wizard-title" onCancel={e=>{e.preventDefault();if(!busy)setShowDraft(false);}}>
-   <header className="tax-wizard-header"><div><small>Step {step+1} of 4</small><h2 id="tax-wizard-title">Prepare tax policy</h2></div><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowDraft(false)} aria-label="Close tax wizard">Close</button></header>
-   <ol className="tax-wizard-progress">{["Treatment","Dates","Evidence","Review"].map((label,i)=><li key={label} aria-current={step===i?"step":undefined} className={i<=step?"reached":""}><span>{i+1}</span>{label}</li>)}</ol>
+   <header className="tax-wizard-header"><div><small>Step {step+1} of 4</small><h2 id="tax-wizard-title">Prepare tax policy</h2></div><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowDraft(false)} aria-label="Close tax wizard"><X size={20}/></button></header>
+   <ol className="tax-wizard-progress">{["Treatment","Dates","Evidence","Review"].map((label,i)=><li key={label} aria-current={step===i?"step":undefined} className={i<=step?"reached":""}><span>{i<step?<CheckCircle2 size={16}/>:i+1}</span>{label}</li>)}</ol>
    <div className="tax-wizard-body" key={step}>
    {step===0&&<>
-    <h3 id="tax-draft-heading" className="tax-section-heading">1. Tax treatment</h3>
+    <h3 id="tax-draft-heading" className="tax-section-heading">How does your hotel charge tax?</h3>
     <div className="tax-form-grid">
      <label>Classification
       <select className="wizard-input" value={classification} onChange={e=>{
        const value=e.target.value;setClassification(value);setPercent(value==='vat_standard'?'12.00':'0.00');
       }}>{classifications.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select>
-     </label>
-     <label>Pricing method
-      <select className="wizard-input" value={priceMode} onChange={e=>setPriceMode(e.target.value)}>
-       <option value="inclusive">VAT inclusive — already in entered price</option>
-       <option value="exclusive">VAT exclusive — added to entered price</option>
-      </select>
      </label>
      <label>Tax rate (%)
       <span className="tax-input-unit"><input className="wizard-input" type="text" inputMode="decimal"
@@ -245,11 +239,17 @@ export function TaxPolicies(){
      </label>
     </div>
     <p className="desk-muted">{treatment?.help}</p>
+    <fieldset className="tax-price-options"><legend>Pricing method</legend>
+     <label><input type="radio" name="tax-price-method" checked={priceMode==='inclusive'} onChange={()=>setPriceMode('inclusive')}/><span><strong>Tax inclusive</strong><small>Tax is already included in the entered price.</small></span></label>
+     <label><input type="radio" name="tax-price-method" checked={priceMode==='exclusive'} onChange={()=>setPriceMode('exclusive')}/><span><strong>Tax exclusive</strong><small>Tax is added to the entered price.</small></span></label>
+    </fieldset>
     <div className="tax-example" aria-live="polite">
-     <strong>{priceMode==='inclusive'?'Example · Price includes tax':'Example · Tax added to price'}</strong>
-     <p>{sampleTax===null?'Enter a valid percentage to see an example.':
-      priceMode==='inclusive'?'A '+peso(sample)+' entered price contains approximately '+peso(sampleTax)+' of tax; the entered total remains '+peso(sample)+'.':
-      'A '+peso(sample)+' entered price adds approximately '+peso(sampleTax)+' of tax, totaling '+peso(sample+sampleTax)+'.'}</p>
+     <strong>Example guest price</strong>
+     {sampleTax===null||rateError?<p>Enter a valid tax rate to see a breakdown.</p>:<dl className="tax-price-breakdown">
+      <div><dt>Net room price</dt><dd>{peso(priceMode==='inclusive'?sample-sampleTax:sample)}</dd></div>
+      <div><dt>Tax amount ({percent}%)</dt><dd>{peso(sampleTax)}</dd></div>
+      <div><dt>Guest total</dt><dd>{peso(priceMode==='inclusive'?sample:sample+sampleTax)}</dd></div>
+     </dl>}
      <small>Illustration only. Tax treatment is not legally verified and may involve rounding rules.</small>
     </div>
 
@@ -311,8 +311,8 @@ export function TaxPolicies(){
     </>}
     </div>
     <footer className="tax-wizard-footer">
-     <button type="button" className="btn-inline" disabled={busy} onClick={()=>step===0?setShowDraft(false):setStep(v=>v-1)}>{step===0?'Cancel':'Back'}</button>
-     {step<3?<button type="button" className="btn-primary" disabled={busy} onClick={()=>{if(step===0){setTouched(v=>({...v,rate:true}));if(rateError)return;}if(step===1){setTouched(v=>({...v,from:true,until:true}));if(fromError||untilError||conflicts.length)return;}if(step===2){setTouched(v=>({...v,note:true}));if(noteError)return;}setStep(v=>v+1);}}>Next</button>:<button type="button" className="btn-primary" disabled={!canDraft} onClick={()=>void createDraft()}><ClipboardCheck size={16}/>{busy?'Saving…':'Save draft policy'}</button>}
+     <button type="button" className="btn-inline" disabled={busy} onClick={()=>step===0?setShowDraft(false):setStep(v=>v-1)}>{step===0?'Cancel':<><ArrowLeft size={16}/> Back</>}</button>
+     {step<3?<button type="button" className="btn-primary" disabled={busy} onClick={()=>{if(step===0){setTouched(v=>({...v,rate:true}));if(rateError)return;}if(step===1){setTouched(v=>({...v,from:true,until:true}));if(fromError||untilError||conflicts.length)return;}if(step===2){setTouched(v=>({...v,note:true}));if(noteError)return;}setStep(v=>v+1);}}>Next <ArrowRight size={16}/></button>:<button type="button" className="btn-primary" disabled={!canDraft} onClick={()=>void createDraft()}><ClipboardCheck size={16}/>{busy?'Saving…':'Save draft policy'}</button>}
     </footer>
   </dialog>
 

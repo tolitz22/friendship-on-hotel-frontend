@@ -23,7 +23,7 @@ export type HousekeepingList=CollectionResponse<LiveHousekeepingTask>&{
  meta:CollectionResponse<LiveHousekeepingTask>['meta']&{determinesRoomReadiness:false;pastDueCount?:number;pendingInspectionCount?:number;summary?:HousekeepingSummary;floors?:number[];assignees?:{id:string;name:string}[]};
 };
 export interface CreateHousekeepingInput{
- roomId:string;type:HousekeepingType;assignedTo:string|null;assignedUserId?:string|null;dueAt:string|null;note?:string|null;
+ roomId:string;type:HousekeepingType;assignedTo:string|null;assignedUserId?:string|null;dueAt:string|null;note?:string|null;roomQuickRequest?:boolean;
 }
 export interface UpdateHousekeepingInput{
  expectedRevision:number;status?:HousekeepingStatus;checkedItems?:string[];

@@ -26,6 +26,7 @@ import {OccupancyVerification} from './pages/OccupancyVerification';
 const OccupancyCoverageReport=React.lazy(async()=>({default:(await import('./pages/OccupancyCoverageReport')).OccupancyCoverageReport}));
 const NightAuditPreview=React.lazy(async()=>({default:(await import('./pages/NightAuditPreview')).NightAuditPreview}));
 const TaxPolicies=React.lazy(async()=>({default:(await import('./pages/TaxPolicies')).TaxPolicies}));
+const TaxSummaryReport=React.lazy(async()=>({default:(await import('./pages/TaxSummaryReport')).TaxSummaryReport}));
 const FolioNightAccounting=React.lazy(async()=>({default:(await import('./pages/FolioNightAccounting')).FolioNightAccounting}));
 import {RateCalendar} from './pages/RateCalendar';
 import {LiveSettings} from './pages/LiveSettings';
@@ -145,6 +146,7 @@ const functionalRoutes=[
  createRoute({getParentRoute:()=>root,path:'/rate-calendar',component:RateCalendar}),
  createRoute({getParentRoute:()=>root,path:'/tax-policies',component:TaxPolicies}),
  createRoute({getParentRoute:()=>root,path:'/folio-night-accounting',component:FolioNightAccounting}),
+ createRoute({getParentRoute:()=>root,path:'/tax-reports',component:TaxSummaryReport}),
  createRoute({getParentRoute:()=>root,path:'/reservation-demand',component:LiveReservationDemand}),
  createRoute({getParentRoute:()=>root,path:'/reservation-policy',component:LiveReservationPolicy}),
  createRoute({getParentRoute:()=>root,path:'/reservation-simulation',component:LiveReservationSimulation}),

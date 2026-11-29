@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
+import './RoomRackDashboard.css';
 import {Link} from '@tanstack/react-router';
 import {
  AlertTriangle,ArrowRight,BedDouble,CalendarClock,CheckCircle2,ChevronLeft,
@@ -47,12 +48,13 @@ const stateIcon=(tone:ReturnType<typeof roomTone>)=>({
  attention:ClipboardCheck,blocked:ShieldAlert,unknown:Info,
 })[tone];
 
-function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFocus,onBlockChanged}:{
+function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFocus,onBlockChanged,inline=false}:{
  room:RackRoom;hotelId:string;today:string;canInspect:boolean;onEditRoom?: (room:LiveRoom)=>void;
- onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;
+ onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;inline?:boolean;
 }){
  const dialog=useRef<HTMLElement|null>(null);
  useEffect(()=>{
+  if(inline){dialog.current?.focus({preventScroll:true});return ()=>restoreFocus();}
   const previous=document.body.style.overflow;
   document.body.style.overflow='hidden';
   dialog.current?.focus();
@@ -67,17 +69,14 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
   };
   window.addEventListener('keydown',keydown);
   return ()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',keydown);restoreFocus();};
- },[onClose,restoreFocus]);
+ },[onClose,restoreFocus,inline]);
  const tone=roomTone(room);
  const problem=roomProblem(room);
  const Symbol=stateIcon(tone);
  const liveRoom={id:room.roomId,hotelId,number:room.roomNumber,
   floor:room.floor,roomTypeId:room.roomTypeId,
   roomTypeName:room.roomTypeName,maxOccupancy:room.maxOccupancy};
- return createPortal(<div className="rack-drawer-overlay" onMouseDown={event=>{
-   if(event.currentTarget===event.target)onClose();
-  }}>
-  <section ref={dialog} className="rack-drawer" role="dialog" aria-modal="true" aria-label={'Room '+room.roomNumber+' details'} tabIndex={-1}>
+ const panel=<section ref={dialog} className={'rack-drawer rack-redesign-detail'+(inline?' rack-detail-inline':'')} role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label={'Room '+room.roomNumber+' details'} tabIndex={-1}>
    <div className="rack-drawer-head">
     <div><small>ROOM DETAILS · FLOOR {room.floor??'—'}</small>
      <h2>Room {room.roomNumber}</h2>
@@ -135,7 +134,10 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
     </details>
    </div>
   </section>
- </div>,document.body);
+ ;
+ return inline?panel:createPortal(<div className="rack-drawer-overlay" onMouseDown={event=>{
+  if(event.currentTarget===event.target)onClose();
+ }}>{panel}</div>,document.body);
 }
 
 export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:string;
@@ -147,6 +149,9 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  const [filter,setFilter]=useState<Filters>(emptyFilters);
  const [listView,setListView]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 760px)').matches);
  const [filtersOpen,setFiltersOpen]=useState(false);
+ const [groupBy,setGroupBy]=useState<'floor'|'priority'>('floor');
+ const [wide,setWide]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(min-width: 1440px)').matches);
+ useEffect(()=>{const media=window.matchMedia('(min-width: 1440px)');const update=()=>setWide(media.matches);update();media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
  const [selected,setSelected]=useState<RackRoom|null>(null);
  const trigger=useRef<HTMLButtonElement|null>(null);
  const rack=useRoomRack(page,perPage,7);
@@ -158,6 +163,12 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  const visible=useMemo(()=>data?sortRackRooms(data.rooms.filter(room=>
   matchRackQuick(room,quick,data.hotelDate,arrivals)&&matchDetails(room,filter,true)),arrivals,data.hotelDate):[],
  [data,arrivals,quick,filter]);
+ const groups=useMemo(()=>{
+  if(groupBy==='priority'||listView)return [{key:'all',label:'',rooms:visible}];
+  const floors=new Map<string,RackRoom[]>();
+  for(const room of visible){const key=String(room.floor??'unassigned');const rooms=floors.get(key)??[];rooms.push(room);floors.set(key,rooms);}
+  return [...floors.entries()].sort(([a],[b])=>a==='unassigned'?1:b==='unassigned'?-1:a.localeCompare(b,undefined,{numeric:true})).map(([key,rooms])=>({key,label:key==='unassigned'?'Unassigned floor':'Floor '+key,rooms:rooms.sort((a,b)=>a.roomNumber.localeCompare(b.roomNumber,undefined,{numeric:true}))}));
+ },[visible,groupBy,listView]);
  const unassigned=arrivals.filter(a=>a.checkIn===data?.hotelDate&&a.risk==='unassigned_room');
  const chips=([
   ['Floor',filter.floor,'floor'],['Room type',filter.type,'type'],
@@ -179,10 +190,11 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
   if(target){openedDeepLink.current=key;setSelected(target);}
  },[focusRoomNumber,data,hotelId]);
  const summary=data?.summary;
- return <section className="rack-dashboard" aria-label="Live hotel room rack">
+ const inline=wide&&!!selected&&!!summary;
+ const detail=selected&&<RackDrawer key={hotelId+'-'+selected.roomId} room={data?.rooms.find(current=>current.roomId===selected.roomId)??selected} hotelId={hotelId} today={data?.hotelDate??new Date().toISOString().slice(0,10)} canInspect={data?.allowedActions.completeInspection??false} onEditRoom={onEditRoom} onClose={close} restoreFocus={restore} onBlockChanged={()=>{void rack.refetch();}} inline={inline}/>;
+ return <section className="rack-dashboard rack-redesign" aria-label="Live hotel room rack">
   <div className="rack-heading">
-   <div><span className="rr-eyebrow">LIVE PMS ROOM RACK</span>
-    <h2>Room status</h2></div>
+   <div><h2>Room status</h2><p>Occupancy, readiness and arrivals at a glance.</p></div>
    <button className="rr-secondary-action" disabled={rack.isFetching} type="button" onClick={()=>void rack.refetch()}>
     <RefreshCw size={16}/>{rack.isFetching?'Refreshing…':'Refresh'}</button>
   </div>
@@ -292,14 +304,16 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
     {meta&&meta.totalPages>1&&<span>· Page {page} of {meta.totalPages}</span>}
     {meta&&meta.totalPages>1&&<small> Filters/search apply to the loaded page. Change pages to check other rooms.</small>}
    </div>
-   {visible.length>0?
-    listView?<div className="rack-list" role="list">{visible.map(room=><RoomTile key={room.roomId} room={room}
-     arrivals={arrivals} today={data!.hotelDate} list canInspect={data!.allowedActions.completeInspection} onSelect={select}/>)}</div>:
-    <div className={'rack-grid'+(visible.length<=4?' rack-grid-small rack-grid-count-'+visible.length:'')}>{visible.map(room=><RoomTile key={room.roomId} room={room}
-     arrivals={arrivals} today={data!.hotelDate} canInspect={data!.allowedActions.completeInspection} onSelect={select}/>)}</div>:
-    <div className="rack-empty" role="status"><Info size={22}/><strong>No matching rooms on this page</strong>
-     <p>Adjust filters, or navigate to another room page.</p>
-     <button type="button" className="btn-inline" onClick={clear}>Clear filters</button></div>}
+   <div className={'rack-workspace'+(inline?' rack-workspace-detail':'')}>
+    <div className="rack-room-groups">
+     {!listView&&<div className="rack-group-controls"><span>Room layout</span><div className="rack-view-switch" aria-label="Room grouping"><button type="button" aria-pressed={groupBy==='floor'} onClick={()=>setGroupBy('floor')}>By floor</button><button type="button" aria-pressed={groupBy==='priority'} onClick={()=>setGroupBy('priority')}>Priority</button></div></div>}
+     {visible.length>0?groups.map(group=><section className="rack-floor-group" key={group.key} aria-label={group.label||'Matching rooms'}>
+      {group.label&&<h3><BedDouble size={17} aria-hidden="true"/>{group.label}<small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small></h3>}
+      <div className={listView?'rack-list':'rack-grid'}>{group.rooms.map(room=><RoomTile key={room.roomId} room={room} arrivals={arrivals} today={data!.hotelDate} list={listView} canInspect={data!.allowedActions.completeInspection} onSelect={select} selected={selected?.roomId===room.roomId}/>)}</div>
+     </section>):<div className="rack-empty" role="status"><Info size={22}/><strong>No matching rooms on this page</strong><p>Adjust filters, or navigate to another room page.</p><button type="button" className="btn-inline" onClick={clear}>Clear filters</button></div>}
+    </div>
+    {inline&&detail}
+   </div>
    {meta&&meta.totalPages>1&&<div className="rack-pagination">
     <span>Page {meta.page} of {meta.totalPages}</span>
     <div><button type="button" disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ChevronLeft size={16}/> Previous</button>
@@ -312,17 +326,12 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
     <p>Vacant in PMS is not bookable inventory. A room may have future reservations, holds, maintenance, cleaning, or other restrictions. Physical occupancy is not independently verified; room readiness is advisory unless the hotel enables enforcement. Guest identity and financial settlement remain separate checks.</p>
    </details>
   </>}
-  {selected&&<RackDrawer key={hotelId+'-'+selected.roomId}
-   room={data?.rooms.find(current=>current.roomId===selected.roomId)??selected} hotelId={hotelId}
-   today={data?.hotelDate??new Date().toISOString().slice(0,10)}
-   canInspect={data?.allowedActions.completeInspection??false}
-   onEditRoom={onEditRoom} onClose={close} restoreFocus={restore}
-   onBlockChanged={()=>{void rack.refetch();}}/>}
+  {!inline&&detail}
  </section>;
 }
 
-export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelect}:{
- room:RackRoom;arrivals:RoomRackDataArrivals;today:string;list?:boolean;canInspect?:boolean;
+export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelect,selected=false}:{
+ room:RackRoom;arrivals:RoomRackDataArrivals;today:string;list?:boolean;canInspect?:boolean;selected?:boolean;
  onSelect:(room:RackRoom,button:HTMLButtonElement)=>void;
 }){
  const tone=roomTone(room);
@@ -335,7 +344,7 @@ export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelec
  const tooltip='Room '+room.roomNumber+' · '+stateLabel(tone)+' · '+(problem??'No current readiness blocker')+
   ' · Next: '+next;
  return <button type="button" title={tooltip} aria-label={tooltip}
-  className={'rack-tile rack-tone-'+tone+(list?' rack-tile-list':'')}
+  aria-expanded={selected} className={'rack-tile rack-tone-'+tone+(list?' rack-tile-list':'')+(selected?' rack-tile-selected':'')}
   onClick={e=>onSelect(room,e.currentTarget)}>
   <span className="rack-tile-head">
    <strong className="rack-tile-number">{room.roomNumber}</strong>
@@ -343,7 +352,7 @@ export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelec
   </span>
   <span className="rack-tile-type">{room.roomTypeName} · {room.floor===null?'Floor —':'Floor '+room.floor}</span>
   <span className="rack-tile-occupancy">
-   {room.occupancy==='vacant'?'Vacant in PMS':room.occupancy==='due_for_checkout'?'Departure due':'In house · PMS'}
+   {room.occupancy==='vacant'?'Vacant in PMS':room.occupancy==='due_for_checkout'?'Departure due':'Occupied'}
   </span>
   {stay&&<span className="rack-tile-stay">
    <strong>{stay.guestName??'Guest name unavailable'}</strong>
@@ -351,6 +360,7 @@ export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelec
   </span>}
   {(arrival||departure)&&<span className="rack-tile-event">
    {arrival?'Arrival today':''}{arrival&&departure?' · ':''}{departure?'Departure today':''}</span>}
+  {problem&&tone!=='occupied'&&<span className="rack-tile-problem" title={problem}><AlertTriangle size={12} aria-hidden="true"/>{problem}</span>}
   <span className="rack-tile-bottom">
    <span className="rack-tile-quick-icons">
     <span aria-label={'PMS occupancy: '+room.occupancy} title={'PMS occupancy: '+room.occupancy}>
@@ -361,10 +371,9 @@ export function RoomTile({room,arrivals,today,list=false,canInspect=true,onSelec
      title={'Inspection: '+(room.advisoryReady?'Current approved':'Not verified')}>
      {tone==='blocked'?<ShieldAlert size={13}/>:room.advisoryReady?<CheckCircle2 size={13}/>:<Info size={13}/>}</span>
    </span>
-   <span className="rack-tile-next">Next: {next} <ArrowRight size={12} aria-hidden="true"/></span>
+   <span className="rack-tile-next">{next} <ArrowRight size={12} aria-hidden="true"/></span>
   </span>
   <span className="rack-tile-readable-status"><span>Cleaning: {room.cleaning.replaceAll('_',' ')}</span><span>Inspection: {room.advisoryReady?'Current':'Not verified'}</span></span>
-  {problem&&<span className="rack-tile-problem" title={problem}><AlertTriangle size={12} aria-hidden="true"/>{problem}</span>}
  </button>;
 }
 type RoomRackDataArrivals=NonNullable<ReturnType<typeof useRoomRack>['data']>['data']['arrivals'];

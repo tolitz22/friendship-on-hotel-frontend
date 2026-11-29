@@ -93,3 +93,25 @@
 .rack-action-detail .rack-detail-view .rr-compact-type{display:none}
 @media(max-width:760px){.rack-action-detail .rack-drawer-head{padding:12px}.rack-action-detail .rack-drawer-scroll{padding:12px}.rack-action-detail .rack-detail-status{padding:10px 12px}}
 @media(min-width:1200px) and (max-width:1439px){.rack-redesign .rack-workspace-detail{grid-template-columns:minmax(0,1fr) minmax(320px,360px)}}
+
+/* Inline room housekeeping requests and assignment. */
+.rack-action-detail .rack-housekeeping{gap:9px}
+.rack-action-detail .rack-housekeeping h3{margin:0}
+.rack-action-detail .rack-housekeeping>p{margin:0;font-size:12px;line-height:1.5}
+.rack-action-detail .rack-housekeeping .rack-hk-success{color:#16804a}
+.rack-action-detail .rack-hk-task{display:grid;gap:7px;border:1px solid var(--border);border-radius:9px;padding:10px}
+.rack-action-detail .rack-hk-task>strong{font-size:13px}
+.rack-action-detail .rack-hk-task>span{color:var(--muted);font-size:12px}
+.rack-action-detail .rack-hk-buttons{display:flex;flex-wrap:wrap;gap:7px}
+.rack-action-detail .rack-hk-buttons>a,.rack-action-detail .rack-hk-buttons>button,.rack-action-detail .rack-housekeeping>a{display:inline-flex;justify-content:center;align-items:center;gap:6px;min-height:40px}
+.rack-action-detail .rack-hk-request{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:13px;font-weight:700}
+.rack-action-detail .rack-hk-request:hover{border-color:var(--accent)}
+.rack-action-detail .rack-hk-form{display:grid;gap:10px;border-top:1px solid var(--border);padding-top:10px}
+.rack-action-detail .rack-hk-form>strong{font-size:13px}
+.rack-action-detail .rack-hk-form label{display:grid;gap:5px;color:var(--muted);font-size:12px}
+.rack-action-detail .rack-hk-form select,.rack-action-detail .rack-hk-form textarea{width:100%;min-height:42px;border:1px solid var(--border);border-radius:8px;padding:9px;background:var(--surface);color:var(--text);font:inherit}
+.rack-action-detail .rack-hk-history{border-top:1px solid var(--border);padding-top:7px;font-size:12px}
+.rack-action-detail .rack-hk-history summary{cursor:pointer;padding:8px 0;color:var(--muted)}
+.rack-action-detail .rack-hk-history a{display:flex;align-items:center;gap:7px;padding:10px 0;border-top:1px solid var(--border)}
+.rack-action-detail .rack-hk-history a>span{display:grid;flex:1;gap:3px}
+.rack-action-detail .rack-hk-history small{font-size:11px;color:var(--muted)}

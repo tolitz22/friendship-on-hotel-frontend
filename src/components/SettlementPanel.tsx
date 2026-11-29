@@ -1,3 +1,4 @@
+import {BookingTaxSnapshotPanel} from './BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -582,6 +583,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     <p className="desk-muted">This records the operational guest checkout.
      It is not a bank verification, final cashier reconciliation, or tax invoice.</p>
    </details>}
+   <BookingTaxSnapshotPanel key={hotelId+'-tax-'+bookingId} hotelId={hotelId} bookingId={bookingId} checkIn={data.checkIn} checkOut={data.checkOut}/>
    <details className="billing-figures-details">
     <summary>How are these payment amounts calculated?</summary>
     <div className="billing-account-totals">

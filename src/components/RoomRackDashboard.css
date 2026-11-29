@@ -57,3 +57,39 @@
  .rack-redesign .rack-list .rack-tile-readable-status{display:flex}
 }
 @media(prefers-reduced-motion:reduce){.rack-redesign .rack-grid .rack-tile:hover{transform:none}}
+
+/* Task-first selected room inspector. No management forms on the overview. */
+.rack-redesign .rack-workspace-detail{grid-template-columns:minmax(0,1fr) minmax(350px,410px)}
+.rack-redesign .rack-workspace-detail .rack-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr))}
+.rack-redesign .rack-workspace-detail .rack-grid .rack-tile{max-width:none}
+.rack-action-detail .rack-drawer-head{padding:16px;align-items:center}
+.rack-action-detail .rack-detail-identity{display:flex;align-items:center;gap:11px;min-width:0}
+.rack-action-detail .rack-detail-room-icon{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:11px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent)}
+.rack-action-detail .rack-drawer-head h2{font-size:22px;font-weight:750;margin:0 0 4px;line-height:1.2}
+.rack-action-detail .rack-drawer-head p{font-size:12px;line-height:1.4}
+.rack-action-detail .rack-detail-status{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:12px 16px;background:var(--surface);font-size:12px;color:var(--muted)}
+.rack-action-detail .rack-detail-badge{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border-radius:999px;font-size:11px;font-weight:700}
+.rack-action-detail .rack-detail-nav{display:flex;flex:none;gap:5px;padding:0 12px;background:var(--surface);border-bottom:1px solid var(--border)}
+.rack-action-detail .rack-detail-nav button{flex:1;min-height:44px;background:transparent;border:0;border-bottom:2px solid transparent;font-size:13px;color:var(--muted);font-weight:600}
+.rack-action-detail .rack-detail-nav button[aria-pressed=true]{color:var(--text);border-bottom-color:var(--accent);font-weight:750}
+.rack-action-detail .rack-drawer-scroll{display:block;flex:1;min-height:0;padding:14px;background:var(--canvas)}
+.rack-action-detail .rack-detail-view{display:grid;gap:12px;min-width:0}
+.rack-action-detail .rack-detail-view[hidden]{display:none!important}
+.rack-action-detail .rack-detail-action-box{display:grid;gap:12px;padding:14px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--border));border-radius:12px;background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+.rack-action-detail .rack-detail-action-box>div{display:grid;gap:4px}
+.rack-action-detail .rack-detail-kicker{font-size:11px;font-weight:600;color:var(--muted)}
+.rack-action-detail .rack-detail-action-box strong{font-size:15px;line-height:1.4}
+.rack-action-detail .rack-detail-primary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:44px;padding:11px 13px;border:0;border-radius:8px;background:var(--accent);color:#222326;font-size:13px;font-weight:750;text-align:left}
+.rack-action-detail .rack-detail-summary{display:grid;gap:0;border:1px solid var(--border);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.rack-action-detail .rack-detail-summary h3{font-size:14px;font-weight:750;margin:0 0 9px}
+.rack-action-detail .rack-detail-summary>div:not(.rack-stay):not(.rack-drawer-links){display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid var(--border);font-size:12px}
+.rack-action-detail .rack-detail-summary>div>span{color:var(--muted)}
+.rack-action-detail .rack-detail-summary>div>strong{text-align:right;text-transform:none;overflow-wrap:anywhere}
+.rack-action-detail .rack-detail-summary>.rack-stay+.rack-stay{margin-top:8px}
+.rack-action-detail .rack-detail-empty-stay{display:flex;align-items:center;gap:8px;margin:0;padding:4px 2px;color:var(--muted);font-size:12px;line-height:1.5}
+.rack-action-detail .rack-detail-empty-stay svg{flex:none}
+.rack-action-detail .rack-detail-help{margin-top:12px;padding:0 12px;background:transparent;border:0;color:var(--muted)}
+.rack-action-detail .rack-detail-help summary{font-weight:500}
+.rack-action-detail .rack-detail-view .rr-compact-type{display:none}
+@media(max-width:760px){.rack-action-detail .rack-drawer-head{padding:12px}.rack-action-detail .rack-drawer-scroll{padding:12px}.rack-action-detail .rack-detail-status{padding:10px 12px}}
+@media(min-width:1200px) and (max-width:1439px){.rack-redesign .rack-workspace-detail{grid-template-columns:minmax(0,1fr) minmax(320px,360px)}}

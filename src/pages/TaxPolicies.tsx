@@ -1,4 +1,5 @@
-import {useEffect,useState} from 'react';
+import './TaxPolicyWizard.css';
+import {useEffect,useRef,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 import {
@@ -84,6 +85,10 @@ export function TaxPolicies(){
  const [preview,setPreview]=useState<Preview|null>(null);
  const [showHistory,setShowHistory]=useState(false);
  const [showDraft,setShowDraft]=useState(false);
+ const [step,setStep]=useState(0);
+ const draftDialog=useRef<HTMLDialogElement>(null),reviewDialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const d=draftDialog.current;if(showDraft&&d&&!d.open)d.showModal();else if(!showDraft&&d?.open)d.close();},[showDraft]);
+ useEffect(()=>{const d=reviewDialog.current;if(approveId!==null&&d&&!d.open)d.showModal();else if(approveId===null&&d?.open)d.close();},[approveId]);
  const [touched,setTouched]=useState({rate:false,from:false,until:false,note:false});
 
  useEffect(()=>{
@@ -205,15 +210,18 @@ export function TaxPolicies(){
      <span>3</span><div><strong>Preview approved</strong><small>No folio or journal posting</small></div>
     </div>
    </div>
-   <button type="button" className="btn-primary tax-overview-action" aria-expanded={showDraft} aria-controls="tax-draft-panel" disabled={!query.isSuccess||busy} onClick={()=>setShowDraft(v=>!v)}>
+   <button type="button" className="btn-primary tax-overview-action" aria-expanded={showDraft} aria-controls="tax-draft-panel" disabled={!query.isSuccess||busy} onClick={()=>{setStep(0);setDraftError('');setShowDraft(true);}}>
     <ClipboardCheck size={16}/> {showDraft?'Close draft editor':'Prepare draft policy'}
    </button>
   </Panel>
   </section>
 
   {draftSuccess&&<p className="stay-feedback-success" role="status">{draftSuccess}</p>}
-  {showDraft&&<section id="tax-draft-panel" className="tax-form-panel tax-main-card" aria-labelledby="tax-draft-heading">
-   <Panel title="Prepare a tax policy draft">
+  <dialog ref={draftDialog} id="tax-draft-panel" className="tax-wizard-dialog" aria-labelledby="tax-wizard-title" onCancel={e=>{e.preventDefault();if(!busy)setShowDraft(false);}}>
+   <header className="tax-wizard-header"><div><small>Step {step+1} of 4</small><h2 id="tax-wizard-title">Prepare tax policy</h2></div><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowDraft(false)} aria-label="Close tax wizard">Close</button></header>
+   <ol className="tax-wizard-progress">{["Treatment","Dates","Evidence","Review"].map((label,i)=><li key={label} aria-current={step===i?"step":undefined} className={i<=step?"reached":""}><span>{i+1}</span>{label}</li>)}</ol>
+   <div className="tax-wizard-body" key={step}>
+   {step===0&&<>
     <h3 id="tax-draft-heading" className="tax-section-heading">1. Tax treatment</h3>
     <div className="tax-form-grid">
      <label>Classification
@@ -245,6 +253,8 @@ export function TaxPolicies(){
      <small>Illustration only. Tax treatment is not legally verified and may involve rounding rules.</small>
     </div>
 
+    </>}
+    {step===1&&<>
     <h3 className="tax-section-heading">2. Effective period</h3>
     <div className="tax-form-grid">
      <label>Effective from
@@ -265,6 +275,8 @@ export function TaxPolicies(){
     {conflicts.length>0&&<p className="tax-field-error" role="alert">
      Your draft overlaps an approved policy ({conflicts.map(p=>'#'+p.id).join(', ')}). Adjust the effective dates before saving. The server will check again on approval.
     </p>}
+    </>}
+    {step===2&&<>
     <h3 className="tax-section-heading">3. Finance review evidence</h3>
     <label className="tax-note-field">Finance review note
      <textarea className="wizard-input" rows={3} maxLength={2000} value={note}
@@ -274,10 +286,14 @@ export function TaxPolicies(){
       placeholder="Document registration, rate treatment, effective dates, and evidence for independent review."/>
      {touched.note&&noteError&&<small id="tax-note-error" className="tax-field-error">{noteError}</small>}
     </label>
+    <small>{note.trim().length} / 15 minimum characters</small>
+    </>}
+    {step===3&&<>
     <div className="tax-draft-summary">
      <strong>Draft summary</strong>
      <p>{treatment?.label} · {percent||'—'}% · {priceMode==='inclusive'?'Prices include tax':'Tax added to prices'}</p>
      <p>{validDate(from)?fmt(from):'Start date required'} {until?'through '+(validDate(until)?fmt(until):'invalid end date'):'onward (open-ended)'}</p>
+     <p><strong>Finance review note:</strong> {note}</p>
      <small>Saving creates a draft only. It does not approve a policy, post journals, change guest folios, or establish tax eligibility.</small>
     </div>
     {!canDraft&&<div className="tax-prerequisites" role="status">
@@ -292,14 +308,13 @@ export function TaxPolicies(){
     </div>}
     {draftError&&<p className="stay-feedback-error" role="alert">{draftError}</p>}
 
-    <button type="button" className="btn-primary tax-primary-action" disabled={!canDraft}
-     aria-describedby={!canDraft?'tax-save-help':undefined} onClick={()=>void createDraft()}>
-     <ClipboardCheck size={16}/>{busy?'Saving…':'Save draft policy'}
-    </button>
-    <small id="tax-save-help">Requires complete, valid inputs and no known overlap with approved periods.</small>
-    <button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowDraft(false)}>Close editor (keep inputs)</button>
-   </Panel>
-  </section>}
+    </>}
+    </div>
+    <footer className="tax-wizard-footer">
+     <button type="button" className="btn-inline" disabled={busy} onClick={()=>step===0?setShowDraft(false):setStep(v=>v-1)}>{step===0?'Cancel':'Back'}</button>
+     {step<3?<button type="button" className="btn-primary" disabled={busy} onClick={()=>{if(step===0){setTouched(v=>({...v,rate:true}));if(rateError)return;}if(step===1){setTouched(v=>({...v,from:true,until:true}));if(fromError||untilError||conflicts.length)return;}if(step===2){setTouched(v=>({...v,note:true}));if(noteError)return;}setStep(v=>v+1);}}>Next</button>:<button type="button" className="btn-primary" disabled={!canDraft} onClick={()=>void createDraft()}><ClipboardCheck size={16}/>{busy?'Saving…':'Save draft policy'}</button>}
+    </footer>
+  </dialog>
 
   <div className="tax-support-grid">
   <div className="tax-support-card tax-review-card">
@@ -320,7 +335,8 @@ export function TaxPolicies(){
      <ShieldCheck size={15}/> Review draft
     </button>
    </article>)}
-   {reviewPolicy&&<div className="night-review-panel" aria-label="Independent tax policy approval">
+   <dialog ref={reviewDialog} className="tax-wizard-dialog" aria-label="Independent tax policy approval" onCancel={e=>{e.preventDefault();if(!busy){setApproveId(null);setAck(false);}}}>
+   {reviewPolicy&&<div className="tax-wizard-body">
     <h3>Review draft #{reviewPolicy.id}</h3>
     <p>{policyLabel(reviewPolicy)} · {fmt(reviewPolicy.effective_from)} – {reviewPolicy.effective_until?fmt(reviewPolicy.effective_until):'open-ended'}</p>
     <p>Creator: {reviewPolicy.created_by_name??'Unknown'} · Reviewer: {user?.name??'Current administrator'}</p>
@@ -339,6 +355,7 @@ export function TaxPolicies(){
      <button type="button" className="btn-inline" disabled={busy} onClick={()=>{setApproveId(null);setAck(false);}}>Cancel review</button>
     </div>
    </div>}
+   </dialog>
    {approvalSuccess&&<p className="stay-feedback-success" role="status">{approvalSuccess}</p>}
   </Panel>
   </div>

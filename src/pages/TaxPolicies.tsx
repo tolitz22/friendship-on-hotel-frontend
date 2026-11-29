@@ -68,6 +68,7 @@ export function TaxPolicies(){
  const admin=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const client=useQueryClient();
  const [classification,setClassification]=useState('vat_standard');
+ const [advancedTax,setAdvancedTax]=useState(false);
  const [priceMode,setPriceMode]=useState('inclusive');
  const [percent,setPercent]=useState('12.00');
  const [from,setFrom]=useState('');
@@ -97,7 +98,7 @@ export function TaxPolicies(){
  const [touched,setTouched]=useState({rate:false,from:false,until:false,note:false});
 
  useEffect(()=>{
-  setClassification('vat_standard');setPriceMode('inclusive');setPercent('12.00');
+  setAdvancedTax(false);setClassification('vat_standard');setPriceMode('inclusive');setPercent('12.00');
   setFrom('');setUntil('');setNote('');setBusy(false);setApproveId(null);
   setAck(false);setDraftError('');setDraftSuccess('');setApprovalError('');setApprovalSuccess('');
   setPreviewError('');setPreview(null);setPreviewDate('');setPreviewAmount('');
@@ -119,6 +120,7 @@ export function TaxPolicies(){
  const selectedPolicy=previewDate?policies.filter(p=>effectiveOn(p,previewDate)):[];
  const rateBps=percentToBps(percent);
  const rateError=rateBps===null?'Enter a valid percentage between 0 and 100 with at most two decimal places.':
+  classification==='vat_standard'&&rateBps===0?'Standard VAT requires a positive rate.':
   classification!=='vat_standard'&&rateBps!==0?'This classification requires a 0.00% rate.':'';
  const fromError=!validDate(from)?'Select a valid effective start date.':'';
  const untilError=until&&(!validDate(until)||until<from)?'The end date must be on or after the start date.':'';
@@ -186,8 +188,9 @@ export function TaxPolicies(){
  const sample=enteredMinor!==null&&Number.isSafeInteger(enteredMinor)&&enteredMinor>=0&&enteredMinor<=1_000_000_000_000?enteredMinor:null;
  // Work in integer centavos; split the division to keep intermediate products safe.
  const denominator=priceMode==='inclusive'?10000+(rateBps??0):10000;
- const sampleTax=sample===null||rateBps===null?null:
-  Math.floor(sample/denominator)*rateBps+Math.round((sample%denominator)*rateBps/denominator);
+ const factor=priceMode==='inclusive'?10000:(rateBps??0);
+ const rounded=sample===null||rateBps===null?null:Math.floor(sample/denominator)*factor+Math.round((sample%denominator)*factor/denominator);
+ const sampleTax=rounded===null||sample===null?null:priceMode==='inclusive'?sample-rounded:rounded;
  const treatment=classifications.find(x=>x.value===classification);
  const approved=policies.some(p=>p.status==='approved');
  const hasDraft=policies.some(p=>p.status==='draft');
@@ -233,21 +236,15 @@ export function TaxPolicies(){
    <div className="tax-wizard-body" key={step}>
    {step===0&&<>
     <h3 id="tax-draft-heading" className="tax-section-heading">How does your hotel charge tax?</h3>
-    <div className="tax-form-grid">
-     <label>Classification
-      <select className="wizard-input" value={classification} onChange={e=>{
-       const value=e.target.value;setClassification(value);setPercent(value==='vat_standard'?'12.00':'0.00');
-      }}>{classifications.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select>
-     </label>
-     <label>Tax rate (%)
-      <span className="tax-input-unit"><input className="wizard-input" type="text" inputMode="decimal"
-       aria-describedby={touched.rate&&rateError?'tax-rate-help tax-rate-error':'tax-rate-help'} value={percent}
-       onBlur={()=>setTouched(value=>({...value,rate:true}))}
-       onChange={e=>setPercent(e.target.value)} placeholder="12.00"/><span>%</span></span>
-      <small id="tax-rate-help">Enter the percentage, not basis points.</small>
-      {touched.rate&&rateError&&<small id="tax-rate-error" className="tax-field-error">{rateError}</small>}
-     </label>
-    </div>
+    <fieldset className="tax-price-options"><legend>Hotel tax registration / treatment</legend>
+     {([{value:'vat_standard',title:'VAT registered',description:'Standard VAT treatment'},{value:'non_vat',title:'Non-VAT registered',description:'No VAT charged in this preview'}]).map(option=><label key={option.value}><input type="radio" name="basic-tax-classification" checked={classification===option.value} onChange={()=>{setClassification(option.value);setPercent(option.value==='vat_standard'?'12.00':'0.00');}}/><span><strong>{option.title}</strong><small>{option.description}</small></span></label>)}
+    </fieldset>
+    <button type="button" className="btn-inline" aria-expanded={advancedTax} onClick={()=>setAdvancedTax(v=>!v)}>{advancedTax?'Hide advanced tax settings':'Advanced tax settings'}</button>
+    {advancedTax&&<div className="tax-form-grid">
+     <label>Tax classification<select className="wizard-input" value={classification} onChange={e=>{const value=e.target.value;setClassification(value);setPercent(value==='vat_standard'?'12.00':'0.00');}}>{classifications.map(x=><option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+     <label>Tax rate (%)<span className="tax-input-unit"><input className="wizard-input" inputMode="decimal" value={percent} onChange={e=>setPercent(e.target.value)}/><span>%</span></span></label>
+    </div>}
+    <div className="tax-draft-summary"><strong>Selected treatment: {treatment?.label} · {percent}%</strong>{rateError&&<p role="alert" className="tax-field-error">{rateError}</p>}</div>
     <p className="desk-muted">{treatment?.help}</p>
     <fieldset className="tax-price-options"><legend>Pricing method</legend>
      <label><input type="radio" name="tax-price-method" checked={priceMode==='inclusive'} onChange={()=>setPriceMode('inclusive')}/><span><strong>Tax inclusive</strong><small>Tax is already included in the entered price.</small></span></label>
@@ -286,6 +283,7 @@ export function TaxPolicies(){
     </>}
     {step===1&&<>
     <h3 className="tax-section-heading">2. Effective period</h3>
+    <button type="button" className="btn-inline" onClick={()=>setFrom(today)}>Use today ({fmt(today)})</button>
     <div className="tax-form-grid">
      <label>Effective from
       <input className="wizard-input" type="date" value={from}

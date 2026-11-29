@@ -14,7 +14,11 @@ import {auditActorName} from '../components/ReadableAuditEvent';
 import {readableDate} from '../lib/format';
 
 const id=z.string().regex(/^[1-9]\d*$/);
-const night=z.object({id,stayDate:z.string(),amountMinor:z.number().int().nonnegative()});
+const minor=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const night=z.object({id,stayDate:z.string(),amountMinor:minor,
+ verifiedPreparationAvailable:z.boolean().default(false),
+ recordedTaxEvidence:z.object({taxPolicyId:id,baseMinor:minor,vatMinor:minor,grossMinor:minor}).nullable().optional(),
+}).refine(n=>!n.recordedTaxEvidence||(n.recordedTaxEvidence.grossMinor===n.amountMinor&&n.recordedTaxEvidence.baseMinor+n.recordedTaxEvidence.vatMinor===n.amountMinor),'Recorded tax evidence does not reconcile.');
 const assessment=z.object({
  id,hotelId:id,folioId:id,folioEntryId:id,taxPolicyId:id,stayDate:z.string(),
  status:z.string(),grossMinor:z.number(),benefitKind:z.string(),
@@ -62,13 +66,14 @@ export function FolioNightAccounting(){
  const [reference,setReference]=useState('');
  const [reason,setReason]=useState('');
  const [ack,setAck]=useState(false);
+ const [standardAck,setStandardAck]=useState(false);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [success,setSuccess]=useState('');
  useEffect(()=>{
   setDraftBooking('');setBooking('');setEntryId('');setPolicyId('');
   setAssessmentId('');setBenefitKind('none');setEligibleMinor('0');
-  setReference('');setReason('');setAck(false);setBusy(false);
+  setReference('');setReason('');setAck(false);setStandardAck(false);setBusy(false);
   setError('');setSuccess('');setSearch('');setSearchPage(1);setShowPicker(true);setShowCorrection(false);setCorrectionAck(null);
  },[hotelId]);
  const validBooking=/^[1-9]\d*$/.test(booking);
@@ -118,7 +123,7 @@ export function FolioNightAccounting(){
  const selectedChargeAssessment=assessments.data?.find(a=>a.folioEntryId===entryId);
  const eligibleAmount=pesosToMinor(eligibleMinor);
  const assessmentStatus=(status:string|undefined)=>status==='approved'?'Approved':status==='pending'?'Awaiting review':status??'Needs assessment';
- function resetInputs(){setBenefitKind('none');setEligibleMinor('0');setReference('');setReason('');setAck(false);setCorrectionAck(null);setShowCorrection(false);}
+ function resetInputs(){setBenefitKind('none');setEligibleMinor('0');setReference('');setReason('');setAck(false);setStandardAck(false);setCorrectionAck(null);setShowCorrection(false);}
  function chooseBooking(next:string){setChargeFilter('all');setBooking(next);setDraftBooking(next);setEntryId('');setAssessmentId('');setPolicyId('');setError('');setSuccess('');resetInputs();setShowPicker(false);}
  function selectCharge(n:z.infer<typeof night>){setEntryId(n.id);setAssessmentId(assessments.data?.find(a=>a.folioEntryId===n.id)?.id??'');setPolicyId('');setError('');setSuccess('');resetInputs();}
  function active(){return !!hotelId&&readSession().hotelId===hotelId;}
@@ -139,7 +144,7 @@ export function FolioNightAccounting(){
   try{
    await requestJson<unknown>(hotelPath(path),{method:'POST',body});
    if(!active())return;
-   setAck(false);setCorrectionAck(null);setShowCorrection(false);setSuccess(successMessage);
+   setAck(false);setStandardAck(false);setCorrectionAck(null);setShowCorrection(false);setSuccess(successMessage);
    await refresh();
   }catch(e){
    if(active())setError(e instanceof Error?e.message:'Unable to record accounting action.');
@@ -238,7 +243,21 @@ export function FolioNightAccounting(){
   {currentNight&&!selectedChargeAssessment&&assessments.isSuccess&&<Panel title={'Review tax treatment · '+readableDate(currentNight.stayDate)}>
    <p className="desk-muted">Existing folio charge: <strong>{peso(currentNight.amountMinor)}</strong>.
     Approval does not add another nightly room charge. VAT is posted as a separate liability.</p>
-   <>
+   {currentNight.recordedTaxEvidence&&<div className="ex-record">
+    <strong>Recorded booking tax evidence</strong>
+    <div className="night-audit-metrics">
+     <div className="night-audit-metric"><small>Net room revenue</small><strong>{peso(currentNight.recordedTaxEvidence.baseMinor)}</strong></div>
+     <div className="night-audit-metric"><small>VAT</small><strong>{peso(currentNight.recordedTaxEvidence.vatMinor)}</strong></div>
+     <div className="night-audit-metric"><small>Gross charge</small><strong>{peso(currentNight.recordedTaxEvidence.grossMinor)}</strong></div>
+    </div>
+    {currentNight.verifiedPreparationAvailable&&benefitKind==='none'?<>
+     <label className="night-review-ack"><input type="checkbox" checked={standardAck} disabled={busy} onChange={e=>setStandardAck(e.target.checked)}/>
+      <span>I verified that no statutory benefit applies to this room night.</span></label>
+     <button type="button" className="btn-primary" disabled={busy||!enabled||!standardAck} onClick={()=>void send(root+'/folio-night-assessments/prepare-verified',{folioEntryId:Number(entryId),standardTreatmentAcknowledged:true},'Assessment prepared from recorded tax evidence. A different administrator must approve.')}>Prepare from recorded tax evidence</button>
+    </>:<p className="desk-muted">Automatic preparation is available only for eligible current business nights when activated. Statutory benefits require the reviewed workflow below.</p>}
+    <p className="desk-muted">Preparation does not post a journal or change guest charges.</p>
+   </div>}
+   <details open={!currentNight.recordedTaxEvidence}><summary>Manual policy and benefit review</summary>
      <QueryFeedback loading={policies.isPending} error={policies.error} onRetry={()=>void policies.refetch()}/>
      {policies.isSuccess&&availablePolicies.length===0&&<p role="status">No approved tax policy covers this stay date. Review Tax Configuration first.</p>}
      <div className="desk-tools">
@@ -279,7 +298,7 @@ export function FolioNightAccounting(){
       },'Assessment prepared. A DIFFERENT hotel administrator must review and approve.')}>
       Prepare assessment for independent review
      </button>
-    </>
+    </details>
   </Panel>}
   {selectedChargeAssessment&&<Panel title="Accounting details">
    {[selectedChargeAssessment].map(a=><article key={a.id} className="ex-record">

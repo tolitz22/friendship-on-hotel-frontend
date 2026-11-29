@@ -1,0 +1,57 @@
+/* Live booking wizard only. The quote and submission gates are unchanged. */
+.rb-flow{max-width:1240px;margin-inline:auto;overflow:visible}
+.rb-flow .rb-top{border-radius:16px 16px 0 0;padding:20px 24px}
+.rb-flow .rb-top h3{margin:0 0 5px}
+.rb-flow .rb-steps{padding:14px 24px;gap:16px}
+.rb-flow .rb-step{font-size:13px;gap:9px}
+.rb-flow .rb-step b{width:32px;height:32px;font-size:12px}
+.rb-flow .rb-step.done b{background:color-mix(in srgb,#16834b 12%,var(--surface));border-color:transparent;color:#16834b}
+.rb-flow .rb-step:not(:last-child)::after{content:"";height:1px;background:var(--border);flex:1;margin-left:4px}
+.rb-flow .rb-layout{grid-template-columns:minmax(0,1fr) minmax(260px,340px);gap:20px;padding:24px;background:var(--canvas);border-radius:0 0 16px 16px}
+.rb-flow .rb-main{background:var(--surface);border:1px solid var(--border);border-radius:13px;padding:20px}
+.rb-flow .rb-summary{background:var(--surface);padding:18px}
+.rb-flow .rb-summary-row{font-size:13px;margin:0 0 12px;align-items:baseline}
+.rb-flow .rb-summary-row span{flex-shrink:1;min-width:0;overflow-wrap:anywhere}
+.rb-flow .rb-summary-row strong{flex-shrink:0;font-variant-numeric:tabular-nums;max-width:55%}
+.rb-flow .rb-review{margin:0;padding:24px;border:0;border-radius:0 0 16px 16px;background:var(--canvas)}
+.rb-flow .rb-review-heading{align-items:center;margin-bottom:18px}
+.rb-flow .rb-review-heading h4{font-size:22px;font-weight:750;margin:0 0 5px;scroll-margin-top:20px}
+.rb-flow .rb-availability{white-space:nowrap}
+.rb-flow .rb-review-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,340px);gap:18px;align-items:start}
+.rb-flow .rb-review-content{display:grid;gap:14px;min-width:0}
+.rb-flow .rb-review-card,.rb-flow .rb-review-confirm{min-width:0;padding:18px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.rb-flow .rb-review-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.rb-flow .rb-review-card-head h4,.rb-flow .rb-review-confirm h4{font-size:15px;font-weight:750;margin:0}
+.rb-flow .rb-review-card-head small{font-size:11px;color:var(--muted)}
+.rb-flow .rb-guest-line,.rb-flow .rb-review-room{display:flex;align-items:center;gap:11px}
+.rb-flow .rb-review-symbol{display:grid;place-items:center;width:40px;height:40px;flex:none;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);border-radius:10px}
+.rb-flow .rb-guest-line>div,.rb-flow .rb-review-room>div,.rb-flow .rb-stay-dates>div{display:grid;gap:4px;min-width:0}
+.rb-flow .rb-guest-line small,.rb-flow .rb-review-room small,.rb-flow .rb-stay-dates small{font-size:11px;color:var(--muted)}
+.rb-flow .rb-guest-line strong,.rb-flow .rb-review-room strong,.rb-flow .rb-stay-dates strong{font-size:14px;overflow-wrap:anywhere}
+.rb-flow .rb-stay-dates{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:16px 0;padding:14px;background:var(--canvas);border:1px solid var(--border);border-radius:9px}
+.rb-flow .rb-stay-dates>div:last-child{text-align:right}
+.rb-flow .rb-stay-duration{justify-items:center;color:var(--muted);font-size:11px;white-space:nowrap}
+.rb-flow .rb-review-room>svg{color:var(--muted);flex:none}
+.rb-flow .rb-review-prices .rb-summary-row,.rb-flow .rb-review-policy .rb-summary-row{border-bottom:1px solid var(--border);padding:10px 0;margin:0}
+.rb-flow .rb-review-prices .rb-summary-row small{font-size:11px}
+.rb-flow .rb-review-subtotal{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:13px;font-size:14px}
+.rb-flow .rb-review-card .rb-hint{font-size:12px;line-height:1.6;margin:8px 0 0}
+.rb-flow .rb-review-tax details{font-size:12px;margin:10px 0}
+.rb-flow .rb-review-confirm{position:sticky;top:16px;display:grid;gap:12px}
+.rb-flow .rb-review-confirm h4{margin-bottom:5px}
+.rb-flow .rb-review-confirm .rb-summary-row{margin:0}
+.rb-flow .rb-review-grand{display:grid;gap:6px;border-top:1px solid var(--border);padding-top:14px}
+.rb-flow .rb-review-grand>small{font-size:12px;color:var(--muted)}
+.rb-flow .rb-review-grand>strong{font-size:29px;line-height:1.2;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.rb-flow .rb-review-grand>span,.rb-flow .rb-confirm-hint{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
+.rb-flow .rb-review-check{margin:2px 0 0;padding:12px;align-items:flex-start;font-size:13px;line-height:1.5}
+.rb-flow .rb-review-check input{flex:none;margin-top:2px}
+.rb-flow .rb-review-actions{display:grid;gap:8px;margin:0}
+.rb-flow .rb-review-actions>*{width:100%;justify-content:center;min-height:44px}
+.rb-flow .rb-review-actions .btn-inline{font-size:13px}
+.rb-flow .rb-review-footnote{margin:0;border-top:1px solid var(--border);padding-top:12px;align-items:flex-start;font-size:11px}
+.rb-flow .rb-review-footnote svg{flex:none;color:var(--muted)}
+.rb-flow .rb-complete{max-width:680px;margin:24px auto;padding:32px 20px}
+.rb-flow .rb-complete>svg{margin-inline:auto;display:block;margin-bottom:10px}
+@media(max-width:1050px){.rb-flow .rb-layout,.rb-flow .rb-review-layout{grid-template-columns:minmax(0,1fr)}.rb-flow .rb-review-confirm,.rb-flow .rb-summary{position:static}}
+@media(max-width:660px){.rb-flow .rb-top,.rb-flow .rb-layout,.rb-flow .rb-review{padding:12px}.rb-flow .rb-main,.rb-flow .rb-review-card,.rb-flow .rb-review-confirm{padding:13px}.rb-flow .rb-steps{padding:12px;gap:7px;flex-wrap:nowrap}.rb-flow .rb-step{font-size:10px;gap:4px}.rb-flow .rb-step b{width:25px;height:25px}.rb-flow .rb-step:not(:last-child)::after{display:none}.rb-flow .rb-review-heading h4{font-size:19px}.rb-flow .rb-stay-dates{padding:10px;gap:5px}.rb-flow .rb-stay-dates strong{font-size:12px}.rb-flow .rb-review-grand>strong{font-size:26px}.rb-flow .rb-complete{margin:12px}}

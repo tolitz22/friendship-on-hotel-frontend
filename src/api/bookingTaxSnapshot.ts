@@ -11,7 +11,7 @@ const storedNight=z.object({classification,enteredMinor:amount});
 const schema=z.object({data:z.object({
  status:z.enum(['available','unavailable']),capturedAt:z.string(),
  snapshot:z.object({
-  version:z.literal(1),scope:z.literal('original_booking'),postingStatus:z.literal('not_posted'),
+  version:z.literal(1),scope:z.literal('original_booking'),postingStatus:z.literal('not_posted'),chargeStatus:z.literal('gross_recorded').optional(),
   currency:z.string().regex(/^[A-Z]{3}$/),ratePlanId:z.string(),originalRoomSubtotalMinor:amount,
   originalNightlyRates:z.array(nightlyRate).min(1),
   taxEstimate:bookingTaxPreviewSchema,

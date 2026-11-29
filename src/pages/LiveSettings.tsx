@@ -1,5 +1,6 @@
+import {requestJson} from '../api/http';
 import {useEffect,useState,type FormEvent} from 'react';
-import {useQueryClient} from '@tanstack/react-query';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import {Building2,BedDouble,ShieldCheck,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
 import {useLiveCatalogSummary,useLiveProperty,useLiveRoomTypes} from '../api/liveCatalogQueries';
@@ -115,6 +116,7 @@ export function LiveSettings(){
    <small>Timezone and currency are protected because changing them could affect business dates, reservations and accounting records.</small>
   </div>
  </section>
+ {hotelId&&<HotelBranding key={hotelId} hotelId={hotelId} admin={admin}/>}
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>
   <p>Use the dedicated settings pages for policies that affect bookings and financial records.</p>
@@ -138,4 +140,50 @@ export function LiveSettings(){
  {editingType&&admin&&<CatalogEditDialog key={'edit-'+hotelId+'-'+editingType.id} target={{kind:'room_type',record:editingType}} roomTypes={roomTypes.data?.data??[]} onClose={()=>setEditingType(null)} onSaved={()=>setEditingType(null)}/>}
  {createMode&&admin&&<CatalogCreateDialog key={hotelId+'-'+createMode} mode={createMode} roomTypes={roomTypes.data?.data??[]} onClose={()=>setCreateMode(null)} onCreated={()=>setCreateMode(null)}/>}
  </>;
+}
+
+function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
+ const client=useQueryClient();
+ const path='/hotels/'+encodeURIComponent(hotelId)+'/logo';
+ const query=useQuery({queryKey:['hotel-logo',hotelId],queryFn:({signal})=>requestJson<{data:string|null}>(path,{signal})});
+ const [draft,setDraft]=useState<string|null>(null);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState('');
+ const [notice,setNotice]=useState('');
+ async function choose(file:File|undefined){
+  if(!file)return;
+  setError('');setNotice('');setDraft(null);
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>524288){setError('Choose a PNG, JPG or WebP image up to 512 KB.');return;}
+  setBusy(true);
+  try{
+   const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read image.'));reader.readAsDataURL(file);});
+   setDraft(data);
+  }catch{setError('Could not read image.');}finally{setBusy(false);}
+ }
+ async function save(logo:string|null){
+  if(!admin||busy)return;
+  setBusy(true);setError('');setNotice('');
+  try{const result=await requestJson<{data:string|null}>(path,{method:'PUT',body:{logo}});client.setQueryData(['hotel-logo',hotelId],result);setDraft(null);setNotice(logo?'Hotel logo saved.':'Hotel logo removed.');}
+  catch(cause){setError(cause instanceof Error?cause.message:'Unable to save logo.');}finally{setBusy(false);}
+ }
+ const preview=draft??query.data?.data;
+ return <section className="hotel-settings-profile" aria-label="Hotel branding">
+  <div className="hotel-settings-profile-heading"><div><h3>Hotel branding</h3><p>Upload your property's logo.</p></div></div>
+  {query.isPending&&<p role="status">Loading logo…</p>}
+  {query.isError&&<p role="alert">Could not load logo. <button type="button" className="btn-inline" onClick={()=>void query.refetch()}>Retry</button></p>}
+  <div style={{display:'flex',flexWrap:'wrap',gap:16,alignItems:'center'}}>
+   <div style={{width:112,height:112,display:'grid',placeItems:'center',border:'1px solid var(--border)',borderRadius:12,background:'var(--surface)'}}>
+    {preview?<img src={preview} alt="Hotel logo preview" style={{maxWidth:100,maxHeight:100,objectFit:'contain'}}/>:<Building2 size={40}/>}
+   </div>
+   {admin&&<div style={{display:'grid',gap:8,minWidth:0,maxWidth:'100%'}}>
+    <label>Choose logo <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!query.isSuccess} onChange={e=>{void choose(e.currentTarget.files?.[0]);e.currentTarget.value='';}} style={{maxWidth:'100%'}}/></label>
+    <small>PNG, JPG or WebP · 512 KB maximum · 2048 px per side</small>
+    <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+     {draft&&<><button type="button" className="btn-primary" disabled={busy} onClick={()=>void save(draft)}>Save logo</button><button type="button" className="btn-inline" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button></>}
+     {!draft&&query.data?.data&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>{if(window.confirm('Remove the hotel logo?'))void save(null);}}>Remove logo</button>}
+    </div>
+   </div>}
+  </div>
+  {busy&&<p role="status">Processing logo…</p>}{error&&<p role="alert" className="auth-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+ </section>;
 }

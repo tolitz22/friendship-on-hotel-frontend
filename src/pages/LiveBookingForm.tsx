@@ -86,12 +86,13 @@ export function LiveBookingForm(){
  });
  const suggestedRoom=selectedRoomQuery.data??null;
  const availability=useLiveAvailability(checked);
- const quote=useLiveRoomQuote(dynamicBookingEnabled?null:checked,checked?.ratePlanId??'');
+ const quote=useLiveRoomQuote(dynamicBookingEnabled?null:checked,checked?.ratePlanId??'',true);
  const codes=codeKind==='corporate'?{corporateCode:code.trim().toUpperCase()}:codeKind==='promotion'?{promoCode:code.trim().toUpperCase()}:{};
  const dynamicQuote=useDynamicBookingQuote(checked,codes,reviewVersion);
  const reviewed=dynamicQuote.data;
  const validCode=!dynamicBookingEnabled||codeKind==='none'||/^[A-Z0-9_-]{1,40}$/.test(code.trim().toUpperCase());
  const policy=reviewed?.policyTerms;
+ const taxPreview=dynamicBookingEnabled?reviewed?.taxPreview:quote.data?.data.taxPreview;
 
  useEffect(()=>{
   setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');
@@ -329,8 +330,18 @@ export function LiveBookingForm(){
       <div className="rb-summary-row"><span>Late cancellation</span><strong>{describePolicy(policy.lateCancelKind,policy.lateCancelValue,reviewed.currency)}</strong></div>
       <div className="rb-summary-row"><span>No-show</span><strong>{describePolicy(policy.noShowKind,policy.noShowValue,reviewed.currency)}</strong></div>
      </>:<p>No rate-specific policy has been configured.</p>}
-     <p className="rb-hint">Taxes and fees are not calculated here. Policy terms are saved with the booking; no deposit or penalty is automatically collected.</p>
+     <p className="rb-hint">Tax estimates are separate from booked charges. Policy terms are saved with the booking; no deposit or penalty is automatically collected.</p>
      <label className="stay-confirm-check"><input type="checkbox" disabled={locked||dynamicQuote.isFetching} checked={acceptedToken===reviewed.quoteToken} onChange={event=>setAcceptedToken(event.target.checked?reviewed.quoteToken:'')}/> <span>I reviewed the nightly prices and booking terms.</span></label>
+    </div>}
+    {(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<div className="rb-section" style={{marginTop:16}} aria-label="Estimated tax breakdown">
+     <h4>Tax estimate <small> · Preview only</small></h4>
+     {taxPreview?.status==='available'?<>
+      <div className="rb-summary-row"><span>Room revenue before tax</span><strong>{displayMoney(taxPreview.baseMinor,taxPreview.currency)}</strong></div>
+      <div className="rb-summary-row"><span>Estimated tax</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>
+      <div className="rb-summary-total"><small>Estimated total with tax</small><strong>{displayMoney(taxPreview.totalMinor,taxPreview.currency)}</strong></div>
+      <details><summary>Nightly tax details</summary>{taxPreview.nights.map(n=><div key={n.date} className="rb-summary-row"><span>{n.date} · {n.rateBps/100}% {n.priceMode}</span><strong>{displayMoney(n.taxMinor,taxPreview.currency)}</strong></div>)}</details>
+      <p className="rb-hint">This is an estimate only. The saved booking uses the room subtotal above; tax is not posted to the folio or added to the actual amount due.</p>
+     </>:<p className="rb-hint" role="status">{taxPreview?.status==='unavailable'&&taxPreview.reason==='missing_policy'?'No approved tax policy covers '+(taxPreview.date??'the entire stay')+'.':taxPreview?.status==='unavailable'&&taxPreview.reason==='overlapping_policies'?'Multiple approved policies cover a stay date. Ask an administrator to resolve the overlap.':'Tax estimate unavailable.'} Booking charges remain unchanged.</p>}
     </div>}
     {availability.isSuccess&&!availability.data.data.canBook&&<p className="rb-unavailable" role="alert">No rooms are available for every night of this stay. Change the dates or room type.</p>}
     <div className="rb-review-actions"><button type="button" className="btn-inline" disabled={locked} onClick={()=>setChecked(null)}><ArrowLeft size={15}/> Edit details</button>

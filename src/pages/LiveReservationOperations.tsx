@@ -371,9 +371,16 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
          <h4>Room charge comparison</h4>
          <p>{dateLabel(amendPreview.oldCheckIn)} – {dateLabel(amendPreview.oldCheckOut)} → {dateLabel(amendPreview.checkIn)} – {dateLabel(amendPreview.checkOut)}</p>
          {([['Original room charges',amendPreview.originalRoomSubtotalMinor],['Proposed room charges',amendPreview.proposedRoomSubtotalMinor],['Difference',amendPreview.differenceMinor]] as const).map(([label,amount])=><div className="rb-summary-row" key={label}><span>{label}</span><strong>{new Intl.NumberFormat('en-PH',{style:'currency',currency:amendPreview.currency}).format(amount/100)}</strong></div>)}
+         {amendPreview.taxAmendmentPlan&&<section className="booking-tax-snapshot-body" aria-label="Tax-aware date change">
+          <strong>Room-night changes</strong>
+          <p>{amendPreview.taxAmendmentPlan.retained.length} retained · {amendPreview.taxAmendmentPlan.removed.length} removed · {amendPreview.taxAmendmentPlan.added.length} added</p>
+          {([['Removed gross charges',amendPreview.taxAmendmentPlan.removedGrossMinor],['Added gross charges',amendPreview.taxAmendmentPlan.addedGrossMinor],['Proposed net room revenue',amendPreview.taxAmendmentPlan.proposedNetMinor],['Proposed VAT',amendPreview.taxAmendmentPlan.proposedVatMinor]] as const).map(([label,amount])=><div className="rb-summary-row" key={label}><span>{label}</span><strong>{new Intl.NumberFormat('en-PH',{style:'currency',currency:amendPreview.currency}).format(amount/100)}</strong></div>)}
+          <p className="desk-muted">Retained nights use their original tax evidence. Only added nights use the current applicable policy.</p>
+         </section>}
          <details><summary>Proposed nightly rates</summary>{amendPreview.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{dateLabel(night.date)} · {night.source.replaceAll('_',' ')}</span><strong>{new Intl.NumberFormat('en-PH',{style:'currency',currency:amendPreview.currency}).format(night.amountMinor/100)}</strong></div>)}</details>
          {amendPreview.closedPeriodAffected&&<p role="alert" className="stay-feedback-error">This change affects a closed financial period. An audited financial correction is required.</p>}
-         {!amendPreview.closedPeriodAffected&&amendPreview.requiresFinancialCorrection&&<p role="alert" className="stay-feedback-error">Existing accounting requires a reviewed financial correction.</p>}
+         {amendPreview.taxAmendmentWriteBlocked&&<p role="status" className="desk-muted">Tax-aware changes are preview-only until delta-revision accounting is enabled. No guest charges have changed.</p>}
+         {!amendPreview.taxAmendmentWriteBlocked&&!amendPreview.closedPeriodAffected&&amendPreview.requiresFinancialCorrection&&<p role="alert" className="stay-feedback-error">Existing accounting requires a reviewed financial correction.</p>}
          {!canSavePricedAmendment(amendPreview)&&!amendPreview.requiresFinancialCorrection&&!amendPreview.closedPeriodAffected&&<p className="desk-muted">Priced saving is unavailable for this booking.</p>}
          <p className="desk-muted">Dates and charges have not changed yet. This comparison covers room charges, not the final bill or refund. Existing payments are not changed.</p>
         </section>}

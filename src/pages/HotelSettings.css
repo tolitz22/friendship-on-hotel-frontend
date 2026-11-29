@@ -1,0 +1,18 @@
+.hotel-settings-workspace{display:grid;gap:16px;min-width:0}
+.hotel-settings-workspace [hidden]{display:none!important}
+.hs-tabs{display:flex;gap:6px;padding:5px;border:1px solid var(--border);border-radius:12px;background:var(--surface);flex-wrap:wrap}
+.hs-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;flex:1;min-height:44px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-weight:650;cursor:pointer;padding:8px}
+.hs-tabs button[aria-pressed=true]{color:var(--text);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.hs-tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hs-general{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:16px;align-items:start}
+.hs-section{display:grid;gap:16px;min-width:0}
+.hs-general>section{min-width:0;margin:0}
+.hs-branding-body{display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:12px 0}
+.hs-logo-preview{width:128px;height:128px;display:grid;place-items:center;border:1px dashed var(--border);border-radius:14px;background:var(--canvas);color:var(--muted)}
+.hs-logo-controls{display:grid;gap:10px;min-width:0;width:100%}
+.hs-logo-controls small{color:var(--muted);line-height:1.5}
+.hs-upload{display:grid;gap:8px;font-weight:600;min-width:0}
+.hs-upload input{width:100%;min-width:0;font:inherit;font-size:13px}
+.hs-upload input::file-selector-button{padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);margin-right:8px;cursor:pointer}
+@media(max-width:900px){.hs-general{grid-template-columns:minmax(0,1fr)}.hs-branding-body{flex-direction:row;flex-wrap:wrap}.hs-logo-controls{flex:1 1 200px}}
+@media(max-width:600px){.hotel-settings-workspace,.hs-general,.hs-section{gap:10px}.hs-tabs{gap:3px}.hs-tabs button{font-size:12px;gap:4px;padding:6px 4px}.hs-tabs button svg{width:15px;flex:none}.hs-general .hotel-settings-profile-summary,.hs-general .hotel-settings-profile-form{grid-template-columns:minmax(0,1fr)}.hs-logo-controls button{min-height:44px}.hs-general .hotel-settings-profile-heading{flex-wrap:wrap}.hotel-settings-workspace .settings-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.hotel-settings-workspace .settings-summary>div:first-child{grid-column:1/-1}}

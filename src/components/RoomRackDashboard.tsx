@@ -53,6 +53,11 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
  onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;inline?:boolean;
 }){
  const dialog=useRef<HTMLElement|null>(null);
+ const [view,setView]=useState<'overview'|'readiness'|'manage'>('overview');
+ const scroll=useRef<HTMLDivElement|null>(null);
+ const [openedReadiness,setOpenedReadiness]=useState(false);
+ const [openedManage,setOpenedManage]=useState(false);
+ const openView=(next:'overview'|'readiness'|'manage')=>{if(next==='readiness')setOpenedReadiness(true);if(next==='manage')setOpenedManage(true);setView(next);scroll.current?.scrollTo({top:0});};
  useEffect(()=>{
   if(inline){dialog.current?.focus({preventScroll:true});return ()=>restoreFocus();}
   const previous=document.body.style.overflow;
@@ -62,7 +67,7 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
    if(event.key==='Escape'){event.preventDefault();onClose();return;}
    if(event.key!=='Tab'||!dialog.current)return;
    const nodes=Array.from(dialog.current.querySelectorAll<HTMLElement>(
-    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])'));
+    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled])')).filter(node=>node.getClientRects().length>0);
    if(!nodes.length){event.preventDefault();dialog.current.focus();return;}
    if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes[nodes.length-1].focus();}
    if(!event.shiftKey&&document.activeElement===nodes[nodes.length-1]){event.preventDefault();nodes[0].focus();}
@@ -76,65 +81,70 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
  const liveRoom={id:room.roomId,hotelId,number:room.roomNumber,
   floor:room.floor,roomTypeId:room.roomTypeId,
   roomTypeName:room.roomTypeName,maxOccupancy:room.maxOccupancy};
- const panel=<section ref={dialog} className={'rack-drawer rack-redesign-detail'+(inline?' rack-detail-inline':'')} role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label={'Room '+room.roomNumber+' details'} tabIndex={-1}>
+ const next=roomNextAction(room,canInspect);
+ const stay=room.currentStay;
+ const upcoming=room.upcomingStay;
+ const primary=next==='Open maintenance order'&&room.activeMaintenanceOrderId?
+  <Link className="rack-detail-primary" to="/maintenance" search={{order:room.activeMaintenanceOrderId}}>{next}<ArrowRight size={16}/></Link>:
+  next==='Open housekeeping task'&&room.openHousekeepingTaskId?
+  <Link className="rack-detail-primary" to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>{next}<ArrowRight size={16}/></Link>:
+  next==='Review inventory block'&&onEditRoom?
+  <button type="button" className="rack-detail-primary" onClick={()=>openView('manage')}>{next}<ArrowRight size={16}/></button>:
+  next==='Review inventory block'?
+  <Link className="rack-detail-primary" to="/room-calendar" search={{date:undefined,room:room.roomNumber}}>{next}<ArrowRight size={16}/></Link>:
+  (next==='Open reservation'||next==='Review departure')&&stay?
+  <Link className="rack-detail-primary" to="/reservations" search={{booking:stay.bookingId}}>{next}<ArrowRight size={16}/></Link>:
+  next==='Review arrival'&&upcoming?
+  <Link className="rack-detail-primary" to="/reservations" search={{booking:upcoming.bookingId}}>{next}<ArrowRight size={16}/></Link>:
+  <button type="button" className="rack-detail-primary" onClick={()=>openView('readiness')}>{next==='View room'?'View readiness':next}<ArrowRight size={16}/></button>;
+ const panel=<section ref={dialog} className={'rack-drawer rack-redesign-detail rack-action-detail'+(inline?' rack-detail-inline':'')} role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label={'Room '+room.roomNumber+' details'} tabIndex={-1}>
    <div className="rack-drawer-head">
-    <div><small>ROOM DETAILS · FLOOR {room.floor??'—'}</small>
-     <h2>Room {room.roomNumber}</h2>
-     <p>{room.roomTypeName} · {room.maxOccupancy} guests maximum</p></div>
+    <div className="rack-detail-identity"><span className="rack-detail-room-icon"><BedDouble size={22} aria-hidden="true"/></span><div><h2>Room {room.roomNumber}</h2><p>{room.roomTypeName} · Floor {room.floor??'—'} · {room.maxOccupancy} guests</p></div></div>
     <button type="button" className="rack-close" aria-label="Close room details" onClick={onClose}><X size={20}/></button>
    </div>
-   <div className="rack-drawer-scroll">
-    <div className={'rack-status-line rack-tone-'+tone}>
-     <Symbol size={17} aria-hidden="true"/><strong>{stateLabel(tone)}</strong>
-     <span>{room.occupancy==='vacant'?'Vacant in PMS':room.occupancy==='due_for_checkout'?'Departure due':'Occupied in PMS'}</span>
+   <div className="rack-detail-status"><span className={'rack-detail-badge rack-tone-'+tone}><Symbol size={15} aria-hidden="true"/>{stateLabel(tone)}</span><span>{room.occupancy==='vacant'?'Vacant in PMS':room.occupancy==='due_for_checkout'?'Departure due':'Occupied'}</span></div>
+   <div className="rack-detail-nav" role="group" aria-label="Room details sections">
+    <button type="button" aria-pressed={view==='overview'} onClick={()=>openView('overview')}>Overview</button>
+    <button type="button" aria-pressed={view==='readiness'} onClick={()=>openView('readiness')}>Readiness</button>
+    {onEditRoom&&<button type="button" aria-pressed={view==='manage'} onClick={()=>openView('manage')}>Manage</button>}
+   </div>
+   <div className="rack-drawer-scroll" ref={scroll}>
+    <div className="rack-detail-view" hidden={view!=='overview'}>
+     <section className="rack-detail-action-box"><div><span className="rack-detail-kicker">Next action</span><strong>{problem&&tone!=='occupied'?problem:next==='View room'?'No immediate room action':next}</strong></div>{primary}</section>
+     <section className="rack-detail-summary">
+      <h3>Room readiness</h3>
+      <div><span>Housekeeping</span><strong>{room.cleaning.replaceAll('_',' ')}</strong></div>
+      <div><span>Inspection</span><strong>{room.advisoryReady?'Current':'Not verified'}</strong></div>
+      <div><span>Restrictions</span><strong>{room.blockers.activeInventoryBlockToday||room.blockers.activeRoomImpactMaintenance?'Active':'None reported'}</strong></div>
+     </section>
+     {(stay||upcoming)?<section className="rack-detail-summary"><h3>Guest stay</h3>
+      {stay&&<div className="rack-stay"><strong>{stay.guestName??'Guest name unavailable'}</strong><span>In house · {readableDate(stay.checkIn)} – {readableDate(stay.checkOut)}</span><Link to="/reservations" search={{booking:stay.bookingId}}>Open booking <ArrowRight size={15}/></Link></div>}
+      {upcoming&&<div className="rack-stay"><strong>{upcoming.guestName??'Guest name unavailable'}</strong><span>Confirmed · {readableDate(upcoming.checkIn)} – {readableDate(upcoming.checkOut)}</span><Link to="/reservations" search={{booking:upcoming.bookingId}}>Review upcoming booking <ArrowRight size={15}/></Link></div>}
+     </section>:<p className="rack-detail-empty-stay"><Users size={16} aria-hidden="true"/> No current or upcoming guest stay in this snapshot.</p>}
+     {(room.openHousekeepingTaskId||room.activeMaintenanceOrderId||room.activeInventoryBlockId)&&<section className="rack-detail-summary"><h3>Related tasks</h3><div className="rack-drawer-links">
+      {room.openHousekeepingTaskId&&<Link to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>Housekeeping task <ArrowRight size={14}/></Link>}
+      {room.activeMaintenanceOrderId&&<Link to="/maintenance" search={{order:room.activeMaintenanceOrderId}}>Maintenance order <ArrowRight size={14}/></Link>}
+      {room.activeInventoryBlockId&&<Link to="/room-calendar" search={{date:undefined,room:room.roomNumber}}>Inventory block <ArrowRight size={14}/></Link>}
+     </div></section>}
     </div>
-    {problem&&<p className="rack-drawer-problem" role="status"><AlertTriangle size={16}/>{problem}</p>}
-    <section className="rack-drawer-section"><h3>Guest stay</h3>
-     {room.currentStay?<div className="rack-stay">
-      <strong>{room.currentStay.guestName??'Guest name unavailable'}</strong>
-      <span>In house · {readableDate(room.currentStay.checkIn)} – {readableDate(room.currentStay.checkOut)}</span>
-      <Link to="/reservations" search={{booking:room.currentStay.bookingId}}>{room.occupancy==='due_for_checkout'?'Review checkout':'Open reservation'} <ArrowRight size={15}/></Link>
-     </div>:<p className="desk-muted">No guest is currently checked in according to PMS records.</p>}
-     {room.upcomingStay&&<div className="rack-stay">
-      <strong>{room.upcomingStay.guestName??'Guest name unavailable'}</strong>
-      <span>Confirmed · {readableDate(room.upcomingStay.checkIn)} – {readableDate(room.upcomingStay.checkOut)}</span>
-      <Link to="/reservations" search={{booking:room.upcomingStay.bookingId}}>Review upcoming booking <ArrowRight size={15}/></Link>
-     </div>}
-    </section>
-    {onEditRoom&&<RoomInventoryBlockManager hotelId={hotelId} roomId={room.roomId}
-     roomNumber={room.roomNumber} today={today} onChanged={onBlockChanged}/>}
-    {onEditRoom&&<button type="button" className="rack-manage-room" onClick={()=>{onClose();onEditRoom(liveRoom);}}>
-     <Settings2 size={16}/> Edit room details
-    </button>}
-    <section className="rack-drawer-section"><h3>What needs doing?</h3>
-     <strong>{roomNextAction(room,canInspect)}</strong>
-     <p className="desk-muted">Housekeeping, inspections, maintenance and inventory restrictions are independent records.</p>
-     <div className="rack-drawer-links">
-      {room.openHousekeepingTaskId&&<Link to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>
-       Open housekeeping task <ArrowRight size={14}/></Link>}
-      {room.activeMaintenanceOrderId&&<Link to="/maintenance" search={{order:room.activeMaintenanceOrderId}}>
-       Open maintenance order <ArrowRight size={14}/></Link>}
-      {room.activeInventoryBlockId&&<Link to="/room-calendar" search={{date:undefined,room:room.roomNumber}}>
-       Review inventory block <ArrowRight size={14}/></Link>}
-     </div>
-    </section>
-    <section className="rack-drawer-section"><h3>Housekeeping and inspection evidence</h3>
-     <dl className="rack-evidence">
+    {openedReadiness&&<div className="rack-detail-view" hidden={view!=='readiness'}>
+     <RoomReadinessPanel room={liveRoom} onClose={onClose}/>
+     <details className="rack-disclosure"><summary>Readiness records</summary><dl className="rack-evidence">
       <div><dt>Cleaning</dt><dd>{room.cleaning.replaceAll('_',' ')}</dd></div>
       <div><dt>Inspection</dt><dd>{room.inspectionStatus==='submitted'?'Older inspection needs repeating':room.inspectionStatus==='approved'?'Completed':room.inspectionStatus==='rejected'?'Rejected':'No inspection recorded'}</dd></div>
-      <div><dt>Current readiness</dt><dd>{room.advisoryReady?'Current inspection approved':'Not currently verified'}</dd></div>
       <div><dt>Last cleaned</dt><dd>{room.cleanedAt?readableDateTime(room.cleanedAt):'Not recorded'}</dd></div>
       <div><dt>Inspected</dt><dd>{room.inspectedAt?readableDateTime(room.inspectedAt):'Not recorded'}</dd></div>
       {room.reviewedAt&&<div><dt>Historical review</dt><dd>{readableDateTime(room.reviewedAt)}</dd></div>}
-     </dl>
-    </section>
-    <RoomReadinessPanel room={liveRoom} onClose={onClose}/>
-    <details className="rack-disclosure"><summary>What these statuses mean</summary>
-     <p>PMS vacancy is not a booking-availability result. A completed inspection does not guarantee identity, occupancy, future inventory or settlement. Check-in readiness is enforced only if the hotel policy enables it.</p>
-    </details>
+     </dl></details>
+    </div>}
+    {onEditRoom&&openedManage&&<div className="rack-detail-view" hidden={view!=='manage'}>
+     <RoomInventoryBlockManager hotelId={hotelId} roomId={room.roomId} roomNumber={room.roomNumber} today={today} onChanged={onBlockChanged}/>
+     <button type="button" className="rack-manage-room" onClick={()=>{onClose();onEditRoom(liveRoom);}}><Settings2 size={16}/> Edit room details</button>
+    </div>}
+    <details className="rack-disclosure rack-detail-help"><summary>About room statuses</summary><p>PMS vacancy is not a booking-availability result. A completed inspection does not guarantee identity, occupancy, future inventory or settlement. Check-in readiness is enforced only if the hotel policy enables it.</p></details>
    </div>
-  </section>
- ;
+  </section>;
+
  return inline?panel:createPortal(<div className="rack-drawer-overlay" onMouseDown={event=>{
   if(event.currentTarget===event.target)onClose();
  }}>{panel}</div>,document.body);
@@ -150,8 +160,8 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  const [listView,setListView]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 760px)').matches);
  const [filtersOpen,setFiltersOpen]=useState(false);
  const [groupBy,setGroupBy]=useState<'floor'|'priority'>('floor');
- const [wide,setWide]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(min-width: 1440px)').matches);
- useEffect(()=>{const media=window.matchMedia('(min-width: 1440px)');const update=()=>setWide(media.matches);update();media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
+ const [wide,setWide]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(min-width: 1200px)').matches);
+ useEffect(()=>{const media=window.matchMedia('(min-width: 1200px)');const update=()=>setWide(media.matches);update();media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
  const [selected,setSelected]=useState<RackRoom|null>(null);
  const trigger=useRef<HTMLButtonElement|null>(null);
  const rack=useRoomRack(page,perPage,7);

@@ -10,6 +10,8 @@ function money(amount:number|null,currency:string){
  if(amount===null)return 'Not verified';
  return new Intl.NumberFormat('en-PH',{style:'currency',currency}).format(amount/100);
 }
+const reconciliationViews=[['summary','Overview'],['ledger','Ledger & cash'],['expenses','Expenses'],['noShow','No-shows'],['evidence','Audit evidence']] as const;
+const readableStatus=(status:string)=>status.replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase());
 const departments:Record<string,string>={rooms:'Rooms',maintenance:'Property operations & maintenance',administration:'Administration',utilities:'Energy, water & waste',food_beverage:'Food & beverage'};
 function csv(value:string|number|null){
  const text=value===null?'UNVERIFIED':String(value);
@@ -19,6 +21,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
  const {hotelId,user}=useHotelAuth();
  const admin=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const [date,setDate]=useState(()=>addDays(hotelToday(),-1));
+ const [view,setView]=useState<(typeof reconciliationViews)[number][0]>('summary');
  const reportDate=selectedDate??date;
  const report=useNightAuditReconciliation(hotelId,reportDate,admin);
  const data=report.data;
@@ -31,6 +34,8 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
    ['Daily operational review',data.nightAudit.status],['Financial close',data.financialClose.status],
    ['Journal debit (minor units)',data.financialClose.debitsMinor],
    ['Journal credit (minor units)',data.financialClose.creditsMinor],
+   ['Journal debit-credit difference (minor units)',data.financialClose.debitsMinor-data.financialClose.creditsMinor],
+   ['Unbalanced journal count',data.financialClose.unbalancedJournalCount],
    ['Room revenue movement (minor units)',data.kpis.recognizedRoomRevenueMinor],
    ['VAT liability movement (minor units)',data.kpis.vatLiabilityMovementMinor],
    ['Inspected occupied rooms',data.kpis.inspectionOccupiedRooms],
@@ -81,29 +86,57 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
   a.download='daily-closing-reconciliation-'+data.businessDate+'.csv';a.click();
   URL.revokeObjectURL(url);
  }
- if(!admin)return <p role="status">Financial reconciliation is available to authorized hotel managers.</p>;
+ if(!admin)return <p role="status">Financial reconciliation is available to authorized hotel administrators.</p>;
  return <section className="report-financial" aria-label="Daily financial reconciliation">
-  <header><h3>Daily financial report</h3><span>Accounting records · read-only</span></header>
-  <div className="desk-tools">
+  <header><div><h3>Financial reconciliation</h3><p className="desk-muted !mt-1">Review the daily ledger, cash counts and financial exceptions.</p></div><span>Read-only · Accounting records</span></header>
+  <div className="desk-tools !items-end !gap-2 !mt-4 !mb-4">
    <label className="night-audit-date">Business date
     <input type="date" className="wizard-input" value={reportDate}
-     max={hotelToday()} readOnly={!!selectedDate} onChange={e=>setDate(e.target.value)}/>
+     max={hotelToday()} readOnly={!!selectedDate} onChange={e=>{if(e.target.value)setDate(e.target.value);}}/>
    </label>
+   {!selectedDate&&<><button className="btn-inline" type="button" onClick={()=>setDate(addDays(reportDate,-1))}>Previous day</button>
+    <button className="btn-inline" type="button" disabled={reportDate===addDays(hotelToday(),-1)} onClick={()=>setDate(addDays(hotelToday(),-1))}>Yesterday</button></>}
    <button className="btn-inline" type="button" disabled={report.isFetching}
     onClick={()=>void report.refetch()}><RefreshCw size={15}/> Refresh</button>
    <button className="btn-inline" type="button" disabled={!data||report.isFetching}
-    onClick={download}><Download size={15}/> Export evidence CSV</button>
+    onClick={download}><Download size={15}/> Export CSV</button>
   </div>
   <QueryFeedback loading={report.isPending} error={report.error}
    onRetry={()=>void report.refetch()}/>
   {data&&<>
-   <p className={data.financialJournalReconciled?'night-audit-clean':'night-audit-warning'}>
+   <div className="rounded-xl border border-[var(--border)] p-3 sm:p-4 mb-4">
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <h4 className="text-sm font-semibold">{data.financialJournalReconciled?'Journal reconciled':'Reconciliation needs review'}</h4>
+    <span className="text-xs text-[var(--muted)]">Business date: {data.businessDate}</span>
+   </div>
+   <p className={data.financialJournalReconciled?'night-audit-clean !mt-2':'night-audit-warning !mt-2'}>
     {data.financialJournalReconciled?<CheckCircle2 size={17}/>:<AlertTriangle size={17}/>}
     {data.financialJournalReconciled
      ?'Financial journal and close snapshot reconciled; this is not bank settlement certification.'
      :'Financial close, audit coverage, or accounting exceptions require review.'}
    </p>
-   <div className="report-financial-grid">
+   <div className="grid grid-cols-2 gap-3 mt-3 sm:grid-cols-4">
+    <div><small className="block text-[var(--muted)]">Financial close</small><strong className="text-sm">{readableStatus(data.financialClose.status)}</strong></div>
+    <div><small className="block text-[var(--muted)]">Operational review</small><strong className="text-sm">{readableStatus(data.nightAudit.status)}</strong></div>
+    <div><small className="block text-[var(--muted)]">Required investigations</small><strong className="text-sm">{data.blockers.length}</strong></div>
+    <div><small className="block text-[var(--muted)]">Flagged / pending shifts</small><strong className="text-sm">{data.cashier.flaggedCount} / {data.cashier.pendingCount}</strong></div>
+   </div>
+   </div>
+   {data.blockers.length>0&&<div className="night-audit-issues" role="status">
+    <h4 className="font-semibold">Required investigations ({data.blockers.length})</h4>
+    <ul className="list-disc pl-5 mt-2 space-y-1 text-sm">{data.blockers.map((message,i)=><li key={i}>{message}</li>)}</ul>
+   </div>}
+   {(data.noShow?.currentlyUnresolvedCount??0)>0&&<div className="night-audit-warning !mb-3"><AlertTriangle size={16}/><div>{data.noShow?.currentlyUnresolvedCount} unresolved no-show reviews through this date. <Link to="/reservations" className="underline">Open bookings</Link>.</div></div>}
+   {data.expenses?.employeeLiability?.reconciled===false&&<p className="night-audit-warning !mb-3">Employee payable discrepancies require investigation.</p>}
+   {!!data.expenses?.clearingBalanceMinor&&<p className="night-audit-warning !mb-3">Net clearing balance requires investigation; review Expenses.</p>}
+   {data.expenses?.breakdown?.available&&data.expenses.breakdown.unattributedNetMinor!==null&&data.expenses.breakdown.unattributedNetMinor!==0&&<p className="night-audit-warning !mb-3">Department expense attribution requires review.</p>}
+   <nav aria-label="Financial reconciliation views" className="flex flex-wrap gap-1 border-b border-[var(--border)] mb-4 pb-2">
+    {reconciliationViews.map(([id,label])=><button type="button" key={id} aria-pressed={view===id} onClick={()=>setView(id)}
+     className={view===id?'rounded-lg px-3 py-2 text-sm font-semibold bg-[var(--canvas)] border border-[var(--accent)] text-[var(--accent)]':'rounded-lg px-3 py-2 text-sm font-medium border border-transparent hover:bg-[var(--canvas)]'}>{label}</button>)}
+   </nav>
+   {view==='summary'&&<>
+   <h4 className="font-semibold text-sm">Daily financial summary</h4>
+   <div className="report-financial-grid !grid-cols-2 lg:!grid-cols-3 !gap-2 sm:!gap-3">
     <div><span>Earned room revenue movements</span>
      <strong>{money(data.kpis.recognizedRoomRevenueMinor,data.currency)}</strong></div>
     <div><span>VAT payable movements</span>
@@ -112,7 +145,20 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
      <strong>{data.kpis.inspectionOccupancyPercent===null?'Incomplete':
       data.kpis.inspectionOccupancyPercent.toFixed(2)+'%'}</strong></div>
    </div>
-   {data.noShow&&<section className="expense-correction-history" aria-label="No-show financial activity">
+   <div className="report-financial-grid !grid-cols-2 lg:!grid-cols-3 !gap-2 sm:!gap-3">
+    <div><span>Net operating expenses</span><strong>{money(data.expenses?.netExpenseMinor??null,data.currency)}</strong></div>
+    <div><span>Cash discrepancy</span><strong>{money(data.cashier.varianceMinor,data.currency)}</strong></div>
+    <div><span>Unbalanced journals</span><strong>{data.financialClose.unbalancedJournalCount}</strong></div>
+   </div>
+   <h4 className="font-semibold text-sm">Verified hotel performance</h4>
+   <div className="night-audit-metrics">
+    <div className="night-audit-metric"><small>Official ADR</small><strong>{data.kpis.adrMinor===null?'Unavailable':money(data.kpis.adrMinor,data.currency)}</strong></div>
+    <div className="night-audit-metric"><small>Official RevPAR</small><strong>{data.kpis.revparMinor===null?'Unavailable':money(data.kpis.revparMinor,data.currency)}</strong></div>
+    <div className="night-audit-metric"><small>Official overnight occupancy</small><strong>{data.kpis.occupancyPercent===null?'Unavailable':data.kpis.occupancyPercent.toFixed(2)+'%'}</strong></div>
+   </div>
+   <p className="report-hint">Revenue and VAT are posted movements, not cash receipts. Inspection occupancy is a point-in-time measure, not overnight occupancy.</p>
+   </>}
+   {view==='noShow'&&(data.noShow?<section className="expense-correction-history" aria-label="No-show financial activity">
     <h4>No-show financial activity</h4>
     <p className="desk-muted">{data.noShow.closedLedgerVerified?'Closed ledger totals verified.':'Posted journal movements — not yet verified against a closed ledger.'} No-show fees are separate from room revenue and are not proof of cash collection.</p>
     <div className="night-audit-metrics">
@@ -123,8 +169,8 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
      <div className="night-audit-metric"><small>Currently unresolved through selected date</small><strong>{data.noShow.currentlyUnresolvedCount}</strong></div>
     </div>
     {data.noShow.currentlyUnresolvedCount>0&&<div className="night-audit-issues"><p>Review unresolved no-show bookings before closing.</p><Link to="/reservations">Open bookings</Link></div>}
-   </section>}
-   {data.expenses?<section className="expense-correction-history" aria-label="Daily operating expenses">
+   </section>:<p className="desk-muted">No-show accounting totals are unavailable from this API version.</p>)}
+   {view==='expenses'&&(data.expenses?<section className="expense-correction-history" aria-label="Daily operating expenses">
     <div className="desk-tools"><h4>Operating expenses</h4><Link to="/expenses" search={{date:data.businessDate,hotel:data.hotelId}}>Open dated expense register</Link></div>
     <p className="desk-muted">{data.expenses.closedLedgerVerified?'Closed ledger totals verified.':'Recorded journal movements — not yet verified against a closed ledger.'}</p>
     <div className="night-audit-metrics">
@@ -156,7 +202,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
      {data.expenses.breakdown.departments.length===0?<p>No attributed expense movements on this date.</p>:<div className="table-scroll"><table><thead><tr><th>Department</th><th>Gross</th><th>Adjustments</th><th>Refunds</th><th>Net expense</th></tr></thead><tbody>
       {data.expenses.breakdown.departments.map(d=><tr key={d.department}><td>{departments[d.department]??d.department}</td><td>{money(d.grossMinor,data.currency)}</td><td>{money(d.adjustmentMinor,data.currency)}</td><td>{money(d.refundMinor,data.currency)}</td><td><strong>{money(d.netMinor,data.currency)}</strong></td></tr>)}
      </tbody></table></div>}
-     {data.expenses.breakdown.unattributedNetMinor!==0&&<p role="alert" className="notice">Unattributed net journal movement: {money(data.expenses.breakdown.unattributedNetMinor,data.currency)}. Investigate before relying on department totals.</p>}
+     {data.expenses.breakdown.unattributedNetMinor!==null&&data.expenses.breakdown.unattributedNetMinor!==0&&<p role="alert" className="notice">Unattributed net journal movement: {money(data.expenses.breakdown.unattributedNetMinor,data.currency)}. Investigate before relying on department totals.</p>}
      <details><summary>Inspect voucher movements ({data.expenses.breakdown.movementCount})</summary>
       {data.expenses.breakdown.movementCount>data.expenses.breakdown.voucherMovements.length&&<p className="desk-muted">Showing the first {data.expenses.breakdown.voucherMovements.length} movements. Department totals include all attributed movements.</p>}
       <div className="table-scroll"><table><thead><tr><th>Voucher</th><th>Movement</th><th>Original date</th><th>Net amount</th></tr></thead><tbody>
@@ -165,23 +211,40 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
      </details>
     </>}
     <p className="desk-muted">Clearing cash returns settle previous adjustments; they do not reduce expenses again. This is not a complete profit and loss statement.</p>
-   </section>:<p className="desk-muted">Expense accounting totals are unavailable from this API version.</p>}
+   </section>:<p className="desk-muted">Expense accounting totals are unavailable from this API version.</p>)}
+   {view==='ledger'&&<>
+   <h4 className="font-semibold text-sm">General ledger</h4>
    <div className="night-audit-metrics">
     <div className="night-audit-metric"><small>Debits</small><strong>{money(data.financialClose.debitsMinor,data.currency)}</strong></div>
     <div className="night-audit-metric"><small>Credits</small><strong>{money(data.financialClose.creditsMinor,data.currency)}</strong></div>
     <div className="night-audit-metric"><small>Unbalanced journals</small><strong>{data.financialClose.unbalancedJournalCount}</strong></div>
+    <div className="night-audit-metric"><small>Debit − credit difference</small><strong>{money(data.financialClose.debitsMinor-data.financialClose.creditsMinor,data.currency)}</strong></div>
+   </div>
+   <p className={data.financialClose.snapshotMatchesLedger?'night-audit-clean':'night-audit-warning'}>{data.financialClose.snapshotMatchesLedger?'Close snapshot matches ledger.':'Close snapshot does not match ledger or has not been verified.'}</p>
+   <h4 className="font-semibold text-sm mt-4">Cashier reconciliation</h4>
+   <div className="night-audit-metrics">
     <div className="night-audit-metric"><small>Reconciled shifts</small><strong>{data.cashier.reconciledCount}</strong></div>
     <div className="night-audit-metric"><small>Flagged / pending shifts</small><strong>{data.cashier.flaggedCount} / {data.cashier.pendingCount}</strong></div>
     <div className="night-audit-metric"><small>Cash discrepancy</small><strong>{money(data.cashier.varianceMinor,data.currency)}</strong></div>
     <div className="night-audit-metric"><small>Counted reconciled cash</small><strong>{money(data.cashier.reconciledCountedCashMinor,data.currency)}</strong></div>
-    <div className="night-audit-metric"><small>Official ADR</small><strong>{data.kpis.adrMinor===null?'Unavailable':money(data.kpis.adrMinor,data.currency)}</strong></div>
-    <div className="night-audit-metric"><small>Official RevPAR</small><strong>{data.kpis.revparMinor===null?'Unavailable':money(data.kpis.revparMinor,data.currency)}</strong></div>
-    <div className="night-audit-metric"><small>Official overnight occupancy</small><strong>{data.kpis.occupancyPercent===null?'Unavailable':data.kpis.occupancyPercent.toFixed(2)+'%'}</strong></div>
    </div>
-   {data.blockers.length>0&&<div className="night-audit-issues" role="status">
-    <h4>Required investigations</h4>
-    <ul>{data.blockers.map((message,i)=><li key={i}>{message}</li>)}</ul>
-   </div>}
+   <p className="report-hint">Cashier totals are independently reviewed counts, not bank deposits. A net discrepancy of zero does not prove that every shift is reconciled.</p>
+   </>}
+   {view==='evidence'&&<>
+   <h4 className="font-semibold text-sm">Audit evidence and report scope</h4>
+   <div className="night-audit-metrics">
+    <div className="night-audit-metric"><small>Journal entries</small><strong>{data.financialClose.journalCount}</strong></div>
+    <div className="night-audit-metric"><small>Journal lines</small><strong>{data.financialClose.lineCount}</strong></div>
+    <div className="night-audit-metric"><small>Operational snapshot</small><strong>{data.nightAudit.snapshotIntegrityValid?'Verified':'Not verified'}</strong></div>
+    <div className="night-audit-metric"><small>Inspection coverage</small><strong>{data.kpis.inspectionCoverageComplete?'Complete':'Incomplete'}</strong></div>
+   </div>
+   <div className="rounded-lg border border-[var(--border)] p-3 text-sm space-y-2">
+    <p>Financial close: {data.financialClose.closedAt??'Not recorded'}</p>
+    <p>Operational review: {data.nightAudit.reviewedAt??'Not recorded'}</p>
+    <p>Report scope: {data.reportScope}</p>
+    <p>Cashier scope: {data.cashier.scope}</p>
+   </div>
+   {data.limitations.length>0&&<div className="mt-4"><h4 className="font-semibold text-sm">Report limitations</h4><ul className="list-disc pl-5 mt-2 space-y-1 text-sm text-[var(--muted)]">{data.limitations.map((message,i)=><li key={i}>{message}</li>)}</ul></div>}
    <p className="report-hint">
     Occupancy is a verified point-in-time room inspection, not evidence of overnight room nights.
     Revenue and VAT are posted account movements for the selected business date; corrections may
@@ -192,6 +255,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
     <p className="report-hint">Nightly room charge accounting is disabled. Ask the finance administrator to review the property setup before enabling it.</p>}
    {(data.kpis.adrMinor===null||data.kpis.revparMinor===null||data.kpis.occupancyPercent===null)&&
     <p className="report-hint">Publishing requires verified occupied room nights and historical sellable room-night inventory, plus recognized room revenue attributed to stay dates for ADR and RevPAR. <Link to="/folio-night-accounting">Review nightly room charges</Link>.</p>}
+   </>}
   </>}
  </section>;
 }

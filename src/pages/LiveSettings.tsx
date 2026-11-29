@@ -1,3 +1,4 @@
+import './HotelSettings.css';
 import {requestJson} from '../api/http';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -23,6 +24,7 @@ const normalizeProfile=(draft:UpdateHotelProfileInput):UpdateHotelProfileInput=>
 export function LiveSettings(){
  const {hotelId,user}=useHotelAuth();
  const queryClient=useQueryClient();
+ const [tab,setTab]=useState<'general'|'rooms'|'policies'>('general');
  const [editingProfile,setEditingProfile]=useState(false);
  const [profile,setProfile]=useState<UpdateHotelProfileInput|null>(null);
  const [saving,setSaving]=useState(false);
@@ -30,7 +32,7 @@ export function LiveSettings(){
  const [profileNotice,setProfileNotice]=useState('');
  const [createMode,setCreateMode]=useState<CatalogCreateMode|null>(null);
  const [editingType,setEditingType]=useState<LiveRoomType|null>(null);
- useEffect(()=>{setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId]);
+ useEffect(()=>{setTab('general');setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId]);
  const admin=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const roomTypes=useLiveRoomTypes();
  const property=useLiveProperty();
@@ -68,13 +70,16 @@ export function LiveSettings(){
    if(currentHotel===hotelId)setProfileError(cause instanceof Error?cause.message:'Could not save hotel details.');
   }finally{setSaving(false);}
  }
- return <>
- <Heading title="Hotel settings" description="Manage hotel information and find operational configuration in one place." action={admin?<div className="catalog-actions"><button type="button" className="btn-inline" onClick={()=>setCreateMode('type')}><Plus size={16}/> Room type</button><button type="button" className="btn-primary" onClick={()=>setCreateMode('room')}><Plus size={16}/> Add room</button></div>:undefined}/>
+ return <div className="hotel-settings-workspace">
+ <Heading title="Hotel settings" description="Manage your property, rooms and operating policies." action={admin&&tab==='rooms'?<div className="catalog-actions"><button type="button" className="btn-inline" onClick={()=>setCreateMode('type')}><Plus size={16}/> Room type</button><button type="button" className="btn-primary" onClick={()=>setCreateMode('room')}><Plus size={16}/> Add room</button></div>:undefined}/>
  <QueryFeedback loading={property.isPending||catalog.isPending} error={property.error??catalog.error??roomTypes.error}/>
  {hotel&&data&&<>
  <div className="settings-summary"><div><Building2 size={19}/><span>Property</span><strong>{hotel.name}</strong></div>
  <div><BedDouble size={19}/><span>Registered rooms</span><strong>{data.totalRooms}</strong></div>
  <div><ShieldCheck size={19}/><span>Currency</span><strong>{hotel.currency}</strong></div></div>
+ <nav className="hs-tabs" aria-label="Hotel settings sections">{([{id:'general',label:'General',Icon:Building2},{id:'rooms',label:'Rooms & floors',Icon:BedDouble},{id:'policies',label:'Policies',Icon:ShieldCheck}] as const).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={18}/>{label}</button>)}</nav>
+ <div className="hs-general" hidden={tab!=='general'}>
+ {hotelId&&<HotelBranding key={hotelId} hotelId={hotelId} admin={admin}/>}
  <section className="hotel-settings-profile" aria-labelledby="hotel-profile-title">
   <div className="hotel-settings-profile-heading">
    <div><h3 id="hotel-profile-title">Property information</h3>
@@ -116,7 +121,8 @@ export function LiveSettings(){
    <small>Timezone and currency are protected because changing them could affect business dates, reservations and accounting records.</small>
   </div>
  </section>
- {hotelId&&<HotelBranding key={hotelId} hotelId={hotelId} admin={admin}/>}
+ </div>
+ <div className="hs-section" hidden={tab!=='policies'}>
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>
   <p>Use the dedicated settings pages for policies that affect bookings and financial records.</p>
@@ -129,17 +135,19 @@ export function LiveSettings(){
  </section>
  {admin&&hotelId&&<SeasonalRateManager key={hotelId} hotelId={hotelId}/>}
  {admin&&hotelId&&<RateBookingPolicyManager key={hotelId} hotelId={hotelId}/>}
+ </div>
+ <div className="hs-section" hidden={tab!=='rooms'}>
  <Panel title="Registered room types"><div className="table-scroll"><table><thead><tr><th>Type</th><th>Capacity</th><th>Rooms</th>{admin&&<th>Action</th>}</tr></thead><tbody>
   {data.roomTypes.map(t=><tr key={t.id}><td>{t.name}</td><td>{t.maxOccupancy}</td><td>{t.roomCount}</td>{admin&&<td><button className="guest-edit-button" type="button" onClick={()=>{const record=roomTypes.data?.data.find(rt=>rt.id===t.id);if(record)setEditingType(record);}}>Edit</button></td>}</tr>)}
   </tbody></table></div></Panel>
   <Panel title="Registered floors"><div className="settings-floor-grid">{data.floors.map((floor,i)=><div key={floor.number??'unknown-'+i}><span>{floor.number===null?'Unassigned floor':'Floor '+floor.number}</span><strong>{floor.roomCount} room(s)</strong></div>)}
   {data.floors.length===0&&<p>No rooms registered yet.</p>}</div></Panel>
   {admin&&<p className="guest-info">Add and edit room types above. Edit individual rooms from the Rooms dashboard.</p>}
-  <p className="guest-info">Operational policies are managed in their dedicated modules to preserve existing booking and financial safeguards.</p>
+ </div>
  </>}
  {editingType&&admin&&<CatalogEditDialog key={'edit-'+hotelId+'-'+editingType.id} target={{kind:'room_type',record:editingType}} roomTypes={roomTypes.data?.data??[]} onClose={()=>setEditingType(null)} onSaved={()=>setEditingType(null)}/>}
  {createMode&&admin&&<CatalogCreateDialog key={hotelId+'-'+createMode} mode={createMode} roomTypes={roomTypes.data?.data??[]} onClose={()=>setCreateMode(null)} onCreated={()=>setCreateMode(null)}/>}
- </>;
+ </div>;
 }
 
 function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
@@ -171,12 +179,12 @@ function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
   <div className="hotel-settings-profile-heading"><div><h3>Hotel branding</h3><p>Upload your property's logo.</p></div></div>
   {query.isPending&&<p role="status">Loading logo…</p>}
   {query.isError&&<p role="alert">Could not load logo. <button type="button" className="btn-inline" onClick={()=>void query.refetch()}>Retry</button></p>}
-  <div style={{display:'flex',flexWrap:'wrap',gap:16,alignItems:'center'}}>
-   <div style={{width:112,height:112,display:'grid',placeItems:'center',border:'1px solid var(--border)',borderRadius:12,background:'var(--surface)'}}>
+  <div className="hs-branding-body">
+   <div className="hs-logo-preview">
     {preview?<img src={preview} alt="Hotel logo preview" style={{maxWidth:100,maxHeight:100,objectFit:'contain'}}/>:<Building2 size={40}/>}
    </div>
-   {admin&&<div style={{display:'grid',gap:8,minWidth:0,maxWidth:'100%'}}>
-    <label>Choose logo <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!query.isSuccess} onChange={e=>{void choose(e.currentTarget.files?.[0]);e.currentTarget.value='';}} style={{maxWidth:'100%'}}/></label>
+   {admin&&<div className="hs-logo-controls">
+    <label className="hs-upload">Choose logo <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!query.isSuccess} onChange={e=>{void choose(e.currentTarget.files?.[0]);e.currentTarget.value='';}} style={{maxWidth:'100%'}}/></label>
     <small>PNG, JPG or WebP · 512 KB maximum · 2048 px per side</small>
     <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
      {draft&&<><button type="button" className="btn-primary" disabled={busy} onClick={()=>void save(draft)}>Save logo</button><button type="button" className="btn-inline" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button></>}

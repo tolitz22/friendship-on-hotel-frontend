@@ -40,7 +40,7 @@ export async function fetchTaxTransactions(hotelId:string,f:TaxTransactionFilter
  const raw=await getJson<unknown>(path(hotelId),{...f,after:after||undefined,export:exportAll?1:0},signal);
  path(hotelId);return parseTaxTransactions(raw,f,after,exportAll);
 }
-const detail=z.object({kind:z.enum(['sales','ledger']),row:z.unknown(),correctionsTruncated:z.boolean(),
+const detail=z.object({kind:z.enum(['sales','ledger']),row:z.unknown(),linkedAssessment:z.object({id,bookingId:id,reference:z.string().nullable(),taxPolicyId:id,stayDate:z.iso.date()}).nullable(),correctionsTruncated:z.boolean(),
  corrections:z.array(z.object({id,journalId:id,businessDate:z.iso.date(),vatMinor:minor,netMinor:minor,benefitCreditMinor:minor})),
  journals:z.array(z.object({id,sourceType:z.string(),businessDate:z.iso.date(),sourceReference:z.string(),reversesJournalId:id.nullable(),
  lines:z.array(z.object({accountCode:z.string(),debitMinor:minor,creditMinor:minor}))}))});

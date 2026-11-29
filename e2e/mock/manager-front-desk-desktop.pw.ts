@@ -33,6 +33,18 @@ test('manager front desk keeps four queues, date controls and guarded actions',a
  await expect(desk.getByRole('status',{name:'Overdue checkout priority'})).toContainText('1 overdue checkout');
  await expect(desk.getByRole('link',{name:'Walk-in booking'})).toHaveAttribute('href',new RegExp('checkIn='+date));
  await expect(desk.getByText('Current room checks:',{exact:false})).toHaveCount(0);
+ await desk.getByRole('button',{name:'In-house 18',exact:true}).click();
+ const inHouse=desk.getByRole('region',{name:'In-house guests',exact:true});
+ const viewStay=inHouse.getByRole('link',{name:/^View stay/});
+ const extendStay=inHouse.getByRole('button',{name:'Extend stay',exact:true});
+ await expect(viewStay).toBeVisible();
+ await expect(extendStay).toBeVisible();
+ const viewBox=await viewStay.boundingBox(),extendBox=await extendStay.boundingBox();
+ expect(viewBox).not.toBeNull();
+ expect(extendBox).not.toBeNull();
+ expect(Math.abs(viewBox!.y+viewBox!.height/2-extendBox!.y-extendBox!.height/2)).toBeLessThan(2);
+ expect(extendBox!.x).toBeGreaterThanOrEqual(viewBox!.x+viewBox!.width);
+ await inHouse.getByRole('button',{name:'All queues'}).click();
  await desk.getByRole('button',{name:'Next date'}).click();
  await expect(desk.getByRole('button',{name:'Arrivals 2',exact:true})).toBeVisible();
  await expect(desk.getByRole('status',{name:'Overdue checkout priority'})).toContainText('1 overdue checkout');

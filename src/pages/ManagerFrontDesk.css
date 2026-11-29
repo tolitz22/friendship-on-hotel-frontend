@@ -88,3 +88,13 @@
  .mdesk .mdesk-status{font-size:11px}
  .mdesk .mdesk-room-warning{font-size:12px}
 }
+
+/* Keep desktop manifest actions on one compact line; follow-up notes remain below. */
+@media(min-width:768px){
+ .mdesk-table :is(th,td):last-child{width:1%}
+ .mdesk-row-actions{grid-template-columns:max-content max-content;align-items:center;gap:4px 6px}
+ .mdesk-row-actions>.mdesk-action,.mdesk-row-actions>.mdesk-text-button{min-height:34px;padding:5px 9px;border-radius:7px;font-size:11px;white-space:nowrap}
+ .mdesk-row-actions>.mdesk-text-button{border:1px solid transparent}
+ .mdesk-row-actions>.mdesk-text-button:hover{border-color:var(--border);background:var(--canvas)}
+ .mdesk-row-actions>.mdesk-followup{grid-column:1/-1;min-width:0}
+}

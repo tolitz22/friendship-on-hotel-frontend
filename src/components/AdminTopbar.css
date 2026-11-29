@@ -24,5 +24,8 @@
 }
 @media(min-width:761px) and (max-width:1100px){.admin-shell .topbar{padding-inline:12px}.admin-shell .topbar .topbar-actions{gap:7px}.admin-shell .topbar .demo-pill{font-size:9px;max-width:112px;white-space:normal;text-align:center}.admin-shell .topbar .hotel-context-select select{min-width:100px;max-width:145px}.admin-profile summary>span:nth-child(2){display:none}}
 
-.admin-top-search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+/* The composite search field owns the input focus indicator. */
+.admin-shell .topbar .admin-top-search:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.admin-shell .topbar .admin-top-search input:is(:focus,:focus-visible){outline:none!important;box-shadow:none!important;border:0!important;background:transparent}
+.admin-shell .topbar .admin-top-search button:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:5px}
 @media(min-width:761px) and (max-width:950px){.admin-shell .topbar{height:auto;min-height:64px}.admin-shell .topbar .topbar-actions{flex-wrap:wrap}.admin-shell .admin-top-search{order:5;flex-basis:100%;max-width:none;margin-left:0}.admin-shell .admin-profile{margin-left:auto}}

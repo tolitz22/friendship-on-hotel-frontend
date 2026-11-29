@@ -227,7 +227,7 @@ export function LiveBookingForm(){
    <BedDouble size={18}/><div>
     {selectedRoomQuery.isPending&&<span>Finding your selected room…</span>}
     {selectedRoomQuery.isError&&<span>Selected room could not be verified. Choose a room type below or return to the calendar.</span>}
-    {suggestedRoom&&<span><strong>Preferred room {suggestedRoom.number}</strong> · {suggestedRoom.roomTypeName} · {selection.checkIn} to {selection.checkOut}</span>}
+    {suggestedRoom&&<span><strong>Preferred room {suggestedRoom.number}</strong> · {suggestedRoom.roomTypeName} · {readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</span>}
     <small>Room preference only. Physical assignment happens after booking.</small>
    </div>
   </div>}

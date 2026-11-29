@@ -3,7 +3,7 @@ import type {KeyboardEvent} from 'react';
 import {Link,useNavigate,useSearch} from '@tanstack/react-router';
 import {useQueryClient,useQueries} from '@tanstack/react-query';
 import {dynamicBookingEnabled,parseDynamicQuote} from '../api/dynamicBookingQuote';
-import {requestJson,ApiError} from '../api/http';
+import {requestJson,getJson,ApiError} from '../api/http';
 import {CalendarDays,Plus,ArrowRight,RefreshCw,Trash2,Search,Layers3,Clock3,ChevronLeft,ChevronRight,UserPlus,BedDouble,CheckCircle2,AlertTriangle,LogIn,LogOut,Filter,X,History} from 'lucide-react';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Panel} from '../components/ui';
@@ -12,7 +12,7 @@ import {BookingGuestPicker} from '../components/BookingGuestPicker';
 import {QuickGuestDialog} from '../components/QuickGuestDialog';
 import type {Guest} from '../api/types';
 import {useSelectedGuest} from '../api/liveSelectedGuest';
-import {useLiveRoomTypes,useLiveRatePlans,validLiveStay} from '../api/liveReservations';
+import {useLiveRoomTypes,useLiveRatePlans,validLiveStay,parseQuote} from '../api/liveReservations';
 import {createGroupBooking,useGroupBooking,useGroupBookings} from '../api/groupReservations';
 import {deriveGroupStatus,groupStatusLabel} from '../api/groupReservations';
 import type {GroupBooking,GroupBookingInput,GroupStatusFilter,GroupAssignmentFilter} from '../api/groupReservations';
@@ -670,13 +670,23 @@ export function GroupReservations(){
  useEffect(()=>{setAcceptedQuotes('');if(formStep===3)setQuoteRevision(v=>v+1);},[formStep,hotelId,rooms,checkIn,checkOut]);
  const quotes=useQueries({queries:rooms.map((room,index)=>({
   queryKey:['live','group-dynamic-quote',hotelId,index,room,checkIn,checkOut,quoteRevision],
-  enabled:dynamicBookingEnabled&&view==='new'&&formStep===3&&!!hotelId&&!!room.ratePlanId&&validLiveStay({...room,checkIn,checkOut})&&validRoomCode(room),
-  queryFn:async()=>parseDynamicQuote(await requestJson(hotelPath('/dynamic-room-quote'),{method:'POST',body:{roomTypeId:Number(room.roomTypeId),ratePlanId:Number(room.ratePlanId),checkIn,checkOut,...roomCodes(room)}}),hotelId!,{...room,checkIn,checkOut},roomCodes(room)),
+  enabled:view==='new'&&formStep===3&&!!hotelId&&!!room.ratePlanId&&validLiveStay({...room,checkIn,checkOut})&&validRoomCode(room),
+  queryFn:async()=>{
+   if(readSession().hotelId!==hotelId)throw new Error('Hotel selection changed.');
+   const stay={...room,checkIn,checkOut};
+   const data=dynamicBookingEnabled?parseDynamicQuote(await requestJson(hotelPath('/dynamic-room-quote'),{method:'POST',body:{roomTypeId:Number(room.roomTypeId),ratePlanId:Number(room.ratePlanId),checkIn,checkOut,includeTaxPreview:true,...roomCodes(room)}}),hotelId!,stay,roomCodes(room)):
+    {...parseQuote(await getJson(hotelPath('/room-quotes'),{roomTypeId:room.roomTypeId,ratePlanId:room.ratePlanId,checkIn,checkOut,includeTaxPreview:1}),stay,room.ratePlanId).data,quoteToken:undefined,nightlyRates:[],policyTerms:null};
+   if(readSession().hotelId!==hotelId)throw new Error('Hotel selection changed.');
+   return data;
+  },
   retry:false,staleTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false,
  }))});
  const allQuotesReady=quotes.every(q=>q.isSuccess&&!q.isFetching&&!!q.data);
- const quoteSignature=allQuotesReady?quotes.map(q=>q.data!.quoteToken).join(':'):'';
- const quoteTotals=allQuotesReady?quotes.reduce<Record<string,number>>((totals,q)=>{const data=q.data!;totals[data.currency]=(totals[data.currency]??0)+data.roomSubtotalMinor;return totals;},{}):{};
+ const taxBlocked=quotes.some(q=>q.data?.taxChargePlan?.requiresReview&&!q.data.taxChargePlan.writesEnabled);
+ const taxActive=allQuotesReady&&quotes.every(q=>q.data?.taxChargePlan?.writesEnabled===true);
+ const taxMixed=allQuotesReady&&quotes.some(q=>q.data?.taxChargePlan?.writesEnabled)&&!taxActive;
+ const quoteSignature=allQuotesReady?JSON.stringify(quotes.map(q=>{const d=q.data!;return [d.currency,d.roomSubtotalMinor,d.quoteToken,d.taxChargePlan?.activationStatus,d.taxChargePlan?.reviewToken,d.taxChargePlan?.plan];})):'';
+ const quoteTotals=allQuotesReady?quotes.reduce<Record<string,number>>((totals,q)=>{const data=q.data!;totals[data.currency]=(totals[data.currency]??0)+ (data.taxChargePlan?.writesEnabled?data.taxChargePlan.plan!.grossMinor:data.roomSubtotalMinor);return totals;},{}):{};
  const [guestDialogRoom,setGuestDialogRoom]=useState<number|null>(null);
  const [createdGuests,setCreatedGuests]=useState<Record<string,Guest>>({});
  const [pending,setPending]=useState<{hotelId:string;payload:GroupBookingInput}|null>(null);
@@ -701,7 +711,7 @@ export function GroupReservations(){
    rate.roomTypeId===room.roomTypeId));
  const datesValid=validLiveStay({roomTypeId:rooms[0].roomTypeId||'1',checkIn,checkOut})
   &&checkIn>=hotelToday();
- const ready=(!dynamicBookingEnabled||(allQuotesReady&&!!quoteSignature&&acceptedQuotes===quoteSignature))&&canBook&&name.trim().length>=2&&datesValid&&rooms.length>=2&&
+ const ready=allQuotesReady&&!taxBlocked&&!taxMixed&&!!quoteSignature&&acceptedQuotes===quoteSignature&&canBook&&name.trim().length>=2&&datesValid&&rooms.length>=2&&
   rooms.every(room=>Number(room.guestId)>0&&Number(room.roomTypeId)>0
    &&Number(room.ratePlanId)>0
    &&rates.data?.data.some(rate=>rate.active&&rate.id===room.ratePlanId&&rate.roomTypeId===room.roomTypeId))
@@ -709,10 +719,6 @@ export function GroupReservations(){
    &&checkIn===selectedAllotment.checkIn&&checkOut===selectedAllotment.checkOut
    &&rooms.every(room=>room.roomTypeId===selectedAllotment.roomTypeId)));
  const locked=!!pending||busy||!!result;
- const selectedRates=rooms.map(room=>rates.data?.data.find(item=>item.id===room.ratePlanId&&item.active));
- const allPhp=selectedRates.every(rate=>rate?.currency==='PHP');
- const estimate=allPhp?selectedRates.reduce((sum,rate)=>sum+(rate?.nightlyMinor??0),0)
-  *Math.max(0,(Date.parse(checkOut+'T00:00:00Z')-Date.parse(checkIn+'T00:00:00Z'))/86400000):null;
  const send=async(payload:GroupBookingInput,submittedHotel:string)=>{
   if(sending.current)return;
   sending.current=true;setBusy(true);setError(null);
@@ -740,7 +746,8 @@ export function GroupReservations(){
    checkIn,checkOut,
    rooms:rooms.map((room,index)=>({guestId:Number(room.guestId),
     roomTypeId:Number(room.roomTypeId),ratePlanId:Number(room.ratePlanId),
-    ...(dynamicBookingEnabled?{dynamicQuoteToken:quotes[index].data!.quoteToken,...roomCodes(room)}:{})})),
+    ...(dynamicBookingEnabled?{dynamicQuoteToken:quotes[index].data!.quoteToken,...roomCodes(room)}:{}),
+    ...(taxActive?{taxReviewToken:quotes[index].data!.taxChargePlan!.reviewToken!}:{})})),
   };
   setPending({hotelId,payload});
   void send(payload,hotelId);
@@ -884,19 +891,22 @@ export function GroupReservations(){
        <GroupReviewGuest guestId={room.guestId} createdGuest={createdGuests[room.guestId]}/>
        <span>{types.data?.data.find(type=>type.id===room.roomTypeId)?.name??'Room type'} ·
         {rates.data?.data.find(rate=>rate.id===room.ratePlanId)?.name??'Rate not selected'}</span>
-       {dynamicBookingEnabled&&<>
+       <>
         <QueryFeedback loading={quotes[index].isPending} error={quotes[index].error} onRetry={()=>{setAcceptedQuotes('');void quotes[index].refetch();}}/>
-        {quotes[index].data&&<><strong>{money(quotes[index].data!.roomSubtotalMinor,quotes[index].data!.currency)}</strong>
+        {quotes[index].data&&<><strong>{money(quotes[index].data!.taxChargePlan?.writesEnabled?quotes[index].data!.taxChargePlan!.plan!.grossMinor:quotes[index].data!.roomSubtotalMinor,quotes[index].data!.currency)}</strong>
+         {quotes[index].data!.taxChargePlan?.writesEnabled&&<small>Includes VAT {money(quotes[index].data!.taxChargePlan!.plan!.vatMinor,quotes[index].data!.currency)} · Net {money(quotes[index].data!.taxChargePlan!.plan!.netMinor,quotes[index].data!.currency)}</small>}
+         {dynamicBookingEnabled&&<>
          <details><summary>Nightly rates and policy terms</summary>{quotes[index].data!.nightlyRates.map(night=><p key={night.date}>{readableDate(night.date)} · {night.source.replaceAll('_',' ')} · {money(night.amountMinor,quotes[index].data!.currency)}</p>)}
           {quotes[index].data!.policyTerms?<p>Policy version {quotes[index].data!.policyTerms!.version} · Deposit: {groupPolicyLabel(quotes[index].data!.policyTerms!.depositKind,quotes[index].data!.policyTerms!.depositValue,quotes[index].data!.currency)} · Free cancellation: {Math.max(1,quotes[index].data!.policyTerms!.freeCancelDays)} day(s) before arrival · Late cancellation: {groupPolicyLabel(quotes[index].data!.policyTerms!.lateCancelKind,quotes[index].data!.policyTerms!.lateCancelValue,quotes[index].data!.currency)} · No-show: {groupPolicyLabel(quotes[index].data!.policyTerms!.noShowKind,quotes[index].data!.policyTerms!.noShowValue,quotes[index].data!.currency)}</p>:<p>No rate-specific policy configured.</p>}
-         </details></>}
-       </>}
+         </details></>}</>}
+       </>
       </div>)}
      </div>
-     {dynamicBookingEnabled?<><h4>Reviewed group room subtotal</h4>{allQuotesReady?Object.entries(quoteTotals).map(([currency,total])=><p key={currency}><strong>{money(total,currency)}</strong></p>):<p>Review all room quotes before confirming.</p>}
-      <label className="stay-confirm-check"><input type="checkbox" disabled={locked||!allQuotesReady} checked={!!quoteSignature&&acceptedQuotes===quoteSignature} onChange={e=>setAcceptedQuotes(e.target.checked?quoteSignature:'')}/> I reviewed every room’s rates and booking terms.</label>
-     </>:<p><strong>Estimated room subtotal: {estimate===null?'Mixed currencies — review individual rates':money(estimate,'PHP')}</strong></p>}
-     <p className="desk-muted">{dynamicBookingEnabled?'Room charges only. Taxes and fees are excluded. Deposit and penalty terms are not automatically charged. Inventory and every reviewed quote are revalidated on confirmation.':'Estimated room charges only. Taxes, service fees, discounts, deposits, and payments are separate. Inventory is verified again when you confirm.'}</p>
+     <h4>{taxActive?'Reviewed group room charges (including tax)':'Reviewed group room subtotal'}</h4>
+     {allQuotesReady?Object.entries(quoteTotals).map(([currency,total])=><p key={currency}><strong>{money(total,currency)}</strong></p>):<p>Review all room quotes before confirming.</p>}
+     {(taxBlocked||taxMixed)&&<p role="alert" className="wizard-error">Tax charging is not ready for every room. Contact finance and review all quotes again.</p>}
+     <label className="stay-confirm-check"><input type="checkbox" disabled={locked||!allQuotesReady||taxBlocked||taxMixed} checked={!!quoteSignature&&acceptedQuotes===quoteSignature} onChange={e=>setAcceptedQuotes(e.target.checked?quoteSignature:'')}/> I reviewed every room’s rates, applicable taxes and booking terms.</label>
+     <p className="desk-muted">{taxActive?'Gross room charges already include the reviewed taxes. VAT journals and payments are separate.':'Taxes are not added to recorded room charges in this mode.'} Deposit and penalty terms are not automatically charged. Inventory and reviewed tax quotes are revalidated on confirmation.</p>
      {error&&<p role="alert" className="wizard-error">{error}</p>}
      {pending?<button className="btn-primary" type="button" disabled={busy}
        onClick={()=>void send(pending.payload,pending.hotelId)}>

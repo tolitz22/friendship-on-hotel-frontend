@@ -1,0 +1,59 @@
+/* Rooms workspace redesign; scoped so other modules retain their existing styles. */
+.rack-dashboard.rack-redesign{gap:14px}
+.rack-redesign .rack-heading h2{margin:0 0 3px;font-size:19px}
+.rack-redesign .rack-metrics{grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:9px}
+.rack-redesign .rack-metric{min-height:74px;padding:11px 13px;gap:6px;border-radius:12px}
+.rack-redesign .rack-metric>span{font-size:11px;line-height:1.35}
+.rack-redesign .rack-metric>strong{font-size:25px}
+.rack-redesign .rack-metric-alert{border-color:#d97706}
+.rack-redesign .rack-quick{padding-bottom:5px}
+.rack-redesign .rack-quick button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 16%,var(--surface));border-color:var(--accent);color:var(--text)}
+.rack-redesign .rack-workspace{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;min-width:0}
+.rack-redesign .rack-workspace-detail{grid-template-columns:minmax(0,1fr) minmax(320px,390px)}
+.rack-redesign .rack-room-groups{min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;display:grid;gap:16px}
+.rack-redesign .rack-group-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--muted);font-size:12px}
+.rack-redesign .rack-group-controls .rack-view-switch button{min-height:36px}
+.rack-redesign .rack-floor-group{min-width:0;display:grid;gap:10px}
+.rack-redesign .rack-floor-group+.rack-floor-group{border-top:1px solid var(--border);padding-top:16px}
+.rack-redesign .rack-floor-group h3{margin:0;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:750}
+.rack-redesign .rack-floor-group h3 svg{color:var(--muted)}
+.rack-redesign .rack-floor-group h3 small{font-size:12px;font-weight:400;color:var(--muted)}
+.rack-redesign .rack-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,205px),1fr));gap:12px}
+.rack-redesign .rack-tile{--rack-status:#718096;background:var(--surface);color:var(--text);border:1px solid var(--border);border-left:3px solid var(--rack-status);border-radius:11px;box-shadow:0 1px 3px #0000000a}
+.rack-redesign .rack-tone-occupied{--rack-status:#2563eb}
+.rack-redesign .rack-tone-reserved{--rack-status:#7c3aed}
+.rack-redesign .rack-tone-approved{--rack-status:#16844e}
+.rack-redesign .rack-tone-attention{--rack-status:#b86c08}
+.rack-redesign .rack-tone-blocked{--rack-status:#c43b3b}
+.rack-redesign .rack-tile.rack-tile-selected{outline:2px solid var(--rack-status);outline-offset:2px;background:color-mix(in srgb,var(--rack-status) 5%,var(--surface))}
+.rack-redesign .rack-grid .rack-tile{min-height:170px;max-height:none;overflow:visible;padding:13px;gap:7px}
+.rack-redesign .rack-grid .rack-tile-head{flex-wrap:wrap;align-items:center}
+.rack-redesign .rack-tile-head>strong{background:transparent;color:var(--text);font-size:19px;padding:0;min-width:0;min-height:0;border-radius:0}
+.rack-redesign .rack-tile-head>span{background:color-mix(in srgb,var(--rack-status) 12%,var(--surface));color:color-mix(in srgb,var(--rack-status) 76%,var(--text));border-radius:999px;padding:5px 7px;font-size:10px;justify-content:flex-start;text-align:left;max-width:100%}
+.rack-redesign .rack-grid .rack-tile-type{font-size:12px;color:var(--muted);opacity:1;white-space:normal}
+.rack-redesign .rack-grid .rack-tile-occupancy{font-size:11px;font-weight:600}
+.rack-redesign .rack-grid .rack-tile-stay strong{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.rack-redesign .rack-grid .rack-tile-stay small{font-size:11px;color:var(--muted);white-space:normal}
+.rack-redesign .rack-grid .rack-tile-event{position:static;color:color-mix(in srgb,var(--rack-status) 70%,var(--text));font-size:11px}
+.rack-redesign .rack-grid .rack-tile-problem{display:flex;font-size:11px;line-height:1.4;color:color-mix(in srgb,var(--rack-status) 68%,var(--text));overflow-wrap:anywhere}
+.rack-redesign .rack-tile-quick-icons{display:none}
+.rack-redesign .rack-grid .rack-tile-bottom{display:block;margin-top:auto}
+.rack-redesign .rack-grid .rack-tile-next{display:flex;justify-content:space-between;max-width:none;border-top:1px solid var(--border);padding-top:9px;font-size:12px;line-height:1.35;text-align:left;color:var(--text)}
+.rack-redesign .rack-grid .rack-tile-next svg{color:var(--accent)}
+.rack-redesign .rack-list .rack-tile{min-height:76px;max-height:none}
+.rack-redesign .rack-list .rack-tile-problem{color:var(--muted)}
+.rack-redesign .rack-list .rack-tile-event{color:var(--text)}
+.rack-redesign-detail.rack-detail-inline{position:sticky;top:16px;width:100%;max-height:calc(100dvh - 32px);border:1px solid var(--border);border-radius:14px;box-shadow:0 3px 14px #0000000c;overflow:hidden;background:var(--surface)}
+.rack-redesign-detail .rack-drawer-head{padding:17px}
+.rack-redesign-detail .rack-drawer-scroll{padding:13px;gap:12px;align-content:start}
+.rack-redesign-detail .rack-drawer-section{border-radius:10px;padding:13px}
+@media(max-width:760px){
+ .rack-redesign .rack-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .rack-redesign .rack-room-groups{padding:10px;gap:14px}
+ .rack-redesign .rack-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:8px}
+ .rack-redesign .rack-grid .rack-tile{min-height:150px;padding:10px}
+ .rack-redesign .rack-group-controls .rack-view-switch button{min-height:44px}
+ .rack-redesign .rack-tile-head>span{font-size:11px}
+ .rack-redesign .rack-list .rack-tile-readable-status{display:flex}
+}
+@media(prefers-reduced-motion:reduce){.rack-redesign .rack-grid .rack-tile:hover{transform:none}}

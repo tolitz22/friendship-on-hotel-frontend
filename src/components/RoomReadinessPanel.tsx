@@ -60,6 +60,7 @@ export function RoomReadinessPanel({room}:{room:LiveRoom;onClose:()=>void}){
     client.invalidateQueries({queryKey:['live','room-readiness',at,room.id]}),
     client.invalidateQueries({queryKey:['live','room-readiness-history',at,room.id]}),
     client.invalidateQueries({queryKey:['live','readiness-dashboard',at]}),
+    client.invalidateQueries({queryKey:['live','room-rack',at]}),
     client.invalidateQueries({queryKey:['live','room-inventory-status',at]}),
    ]).catch(()=>{});
   }catch(e){

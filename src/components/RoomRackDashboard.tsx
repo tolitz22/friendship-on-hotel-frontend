@@ -96,7 +96,7 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
   <Link className="rack-detail-primary" to="/reservations" search={{booking:stay.bookingId}}>{next}<ArrowRight size={16}/></Link>:
   next==='Review arrival'&&upcoming?
   <Link className="rack-detail-primary" to="/reservations" search={{booking:upcoming.bookingId}}>{next}<ArrowRight size={16}/></Link>:
-  <button type="button" className="rack-detail-primary" onClick={()=>openView('readiness')}>{next==='View room'?'View readiness':next}<ArrowRight size={16}/></button>;
+  <button type="button" className="rack-detail-primary" onClick={()=>openView('readiness')}>{next==='View room'?'View readiness':next==='Open maintenance order'||next==='Open housekeeping task'||next==='Open reservation'||next==='Review departure'||next==='Review arrival'?'Review readiness':next}<ArrowRight size={16}/></button>;
  const panel=<section ref={dialog} className={'rack-drawer rack-redesign-detail rack-action-detail'+(inline?' rack-detail-inline':'')} role={inline?'region':'dialog'} aria-modal={inline?undefined:true} aria-label={'Room '+room.roomNumber+' details'} tabIndex={-1}>
    <div className="rack-drawer-head">
     <div className="rack-detail-identity"><span className="rack-detail-room-icon"><BedDouble size={22} aria-hidden="true"/></span><div><h2>Room {room.roomNumber}</h2><p>{room.roomTypeName} · Floor {room.floor??'—'} · {room.maxOccupancy} guests</p></div></div>
@@ -160,8 +160,8 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  const [listView,setListView]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(max-width: 760px)').matches);
  const [filtersOpen,setFiltersOpen]=useState(false);
  const [groupBy,setGroupBy]=useState<'floor'|'priority'>('floor');
- const [wide,setWide]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(min-width: 1200px)').matches);
- useEffect(()=>{const media=window.matchMedia('(min-width: 1200px)');const update=()=>setWide(media.matches);update();media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
+ const [wide,setWide]=useState(()=>typeof window!=='undefined'&&window.matchMedia('(min-width: 1440px)').matches);
+ useEffect(()=>{const media=window.matchMedia('(min-width: 1440px)');const update=()=>setWide(media.matches);update();media.addEventListener('change',update);return ()=>media.removeEventListener('change',update);},[]);
  const [selected,setSelected]=useState<RackRoom|null>(null);
  const trigger=useRef<HTMLButtonElement|null>(null);
  const rack=useRoomRack(page,perPage,7);

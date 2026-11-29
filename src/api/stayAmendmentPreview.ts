@@ -2,11 +2,16 @@ import {z} from 'zod';
 import {requestJson} from './http';
 import {hotelPath,readSession} from './session';
 
+const minor=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+const taxLine=z.object({date:z.iso.date(),entryId:z.string().optional(),policyId:z.string(),baseMinor:minor,taxMinor:minor,amountMinor:minor});
+const taxDelta=z.object({retained:z.array(taxLine),removed:z.array(taxLine),added:z.array(taxLine),
+ originalGrossMinor:minor,proposedGrossMinor:minor,removedGrossMinor:minor,addedGrossMinor:minor,proposedNetMinor:minor,proposedVatMinor:minor});
 export const amendmentPreviewSchema=z.object({
  id:z.string(),oldCheckIn:z.iso.date(),oldCheckOut:z.iso.date(),checkIn:z.iso.date(),checkOut:z.iso.date(),
  currency:z.string().regex(/^[A-Z]{3}$/),originalRoomSubtotalMinor:z.number().int(),
  proposedRoomSubtotalMinor:z.number().int(),differenceMinor:z.number().int(),
  nightlyRates:z.array(z.object({date:z.iso.date(),amountMinor:z.number().int(),source:z.string()})),
+ taxAmendmentPlan:taxDelta.optional(),taxAmendmentWriteBlocked:z.boolean().optional(),
  closedPeriodAffected:z.boolean(),accountingAlreadyAssessed:z.boolean().optional(),requiresFinancialCorrection:z.boolean().optional(),
  pricedSaveAvailable:z.boolean().default(false),reviewFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),previewOnly:z.literal(true),saved:z.literal(false),
 });
@@ -17,11 +22,23 @@ export async function previewStayAmendment(hotelId:string,bookingId:string,check
  const data=amendmentPreviewSchema.parse(response.data);
  if(readSession().hotelId!==hotelId||data.id!==bookingId||data.checkIn!==checkIn||data.checkOut!==checkOut)
   throw new Error('The booking context changed. Review the dates again.');
+ const tax=data.taxAmendmentPlan;
+ if(tax){
+  const sum=(lines:z.infer<typeof taxLine>[])=>lines.reduce((total,n)=>total+n.amountMinor,0);
+  const next=[...tax.retained,...tax.added];
+  const prior=[...tax.retained,...tax.removed];
+  if(tax.originalGrossMinor!==data.originalRoomSubtotalMinor||tax.proposedGrossMinor!==data.proposedRoomSubtotalMinor||
+   tax.proposedGrossMinor-tax.originalGrossMinor!==data.differenceMinor||sum(prior)!==tax.originalGrossMinor||
+   sum(next)!==tax.proposedGrossMinor||sum(tax.removed)!==tax.removedGrossMinor||sum(tax.added)!==tax.addedGrossMinor||
+   [...prior,...tax.added].some(n=>n.baseMinor+n.taxMinor!==n.amountMinor)||
+   next.reduce((total,n)=>total+n.baseMinor,0)!==tax.proposedNetMinor||next.reduce((total,n)=>total+n.taxMinor,0)!==tax.proposedVatMinor)
+   throw new Error('The proposed tax breakdown does not reconcile. Review again.');
+ }
  return data;
 }
 
 export function canSavePricedAmendment(review:AmendmentPreview){
- return review.pricedSaveAvailable===true&&!review.closedPeriodAffected&&!review.accountingAlreadyAssessed&&!review.requiresFinancialCorrection&&!!review.reviewFingerprint;
+ return !review.taxAmendmentWriteBlocked&&review.pricedSaveAvailable===true&&!review.closedPeriodAffected&&!review.accountingAlreadyAssessed&&!review.requiresFinancialCorrection&&!!review.reviewFingerprint;
 }
 export async function savePricedAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,review:AmendmentPreview){
  if(readSession().hotelId!==hotelId||review.id!==bookingId||review.checkIn!==checkIn||review.checkOut!==checkOut||!canSavePricedAmendment(review))

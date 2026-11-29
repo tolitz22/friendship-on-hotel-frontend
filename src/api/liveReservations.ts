@@ -1,3 +1,4 @@
+import {verifiedTaxPreview} from './bookingTaxPreview';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 import {getJson} from './http';
@@ -65,7 +66,7 @@ const quoteSchema=z.object({
  data:z.object({
   ratePlanId:id,roomTypeId:id,currency:z.string().regex(/^[A-Z]{3}$/),
   nightlyMinor:natural,nights:z.array(day),
-  roomSubtotalMinor:natural,
+  roomSubtotalMinor:natural,taxPreview:z.unknown().optional(),
   taxesCalculated:z.literal(false),feesCalculated:z.literal(false),
   depositCalculated:z.literal(false),isFinalPayableTotal:z.literal(false),
  }),
@@ -109,7 +110,7 @@ export function parseQuote(value:unknown,stay:LiveStay,ratePlanId:string){
  if(!safeNumber(result.data.nightlyMinor)||!safeNumber(result.data.roomSubtotalMinor)
   ||result.data.nights.length!==((Date.parse(stay.checkOut+'T00:00:00Z')-Date.parse(stay.checkIn+'T00:00:00Z'))/86400000))
   throw new Error('The server returned inconsistent quote amounts or stay nights.');
- return result;
+ return {...result,data:{...result.data,taxPreview:verifiedTaxPreview(result.data.taxPreview,result.data.nights.map(date=>({date,amountMinor:result.data.nightlyMinor})),result.data.currency)}};
 }
 
 export type ReservationListFilter='all'|'needs_room'|'arrivals'|'in_house'|'completed'|'checked_out'|'cancelled'|'no_show';
@@ -163,16 +164,16 @@ export function useLiveAvailability(stay:LiveStay|null){
   retry:false,staleTime:0,
  });
 }
-export function useLiveRoomQuote(stay:LiveStay|null,ratePlanId:string){
+export function useLiveRoomQuote(stay:LiveStay|null,ratePlanId:string,includeTaxPreview=false){
  const {hotelId}=readSession();
  const valid=stay!==null&&validLiveStay(stay)&&id.safeParse(ratePlanId).success;
  return useQuery({
-  queryKey:['live','room-quote',hotelId,stay?.roomTypeId,stay?.checkIn,stay?.checkOut,ratePlanId],
+  queryKey:['live','room-quote',hotelId,stay?.roomTypeId,stay?.checkIn,stay?.checkOut,ratePlanId,includeTaxPreview],
   enabled:!!hotelId&&valid,
   queryFn:async()=>parseQuote(await getJson<unknown>(
    hotelPath('/room-quotes'),{
     roomTypeId:stay!.roomTypeId,ratePlanId,
-    checkIn:stay!.checkIn,checkOut:stay!.checkOut,
+    checkIn:stay!.checkIn,checkOut:stay!.checkOut,includeTaxPreview:includeTaxPreview?1:undefined,
    }),stay!,ratePlanId),
   retry:false,staleTime:0,
  });

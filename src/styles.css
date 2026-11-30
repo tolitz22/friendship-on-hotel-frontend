@@ -4405,7 +4405,7 @@ dialog.no-show-dialog::backdrop { background: rgb(0 0 0 / 45%); }
  .housekeeping-shell .hk-dash-next h3{font-size:28px;font-weight:750;line-height:1.2}
  .housekeeping-shell .hk-dash-task-top small{font-size:12px}
  .housekeeping-shell .hk-dash-task-meta{font-size:12px;gap:6px 12px}
- .housekeeping-shell .hk-dash-task-action{min-height:48px;font-size:14px;border-radius:10px}
+ .housekeeping-shell .hk-dash-task-action{min-height:52px;font-size:14px;border-radius:10px}
  .housekeeping-shell .hk-dash-details{min-height:44px;font-size:13px}
  .housekeeping-shell .hk-dash-metrics{gap:8px}
  .housekeeping-shell .hk-dash-metric{grid-template-columns:1fr auto;align-items:center;padding:10px;gap:3px 8px}

@@ -46,6 +46,13 @@ async function setup(page:Page,role='admin',options:{failFirst?:boolean;seed?:Re
  return {sent,requests,threads};
 }
 
+async function reveal(page:Page,label:'Message options'|'Search messages'){
+ const target=label==='Message options'
+  ?page.getByRole('checkbox',{name:/Publish as manager announcement|Create shift handover/}).first()
+  :page.getByRole('textbox',{name:'Search messages'});
+ if(!await target.isVisible())await page.getByText(label,{exact:true}).click();
+}
+
 test('message composer sends text and clears the draft',async ({page})=>{
  const {sent}=await setup(page);
  await page.getByRole('button',{name:/QA Conversation/}).click();
@@ -68,7 +75,8 @@ test('allows a record-only message and discards drafts when switching conversati
  await expect(page.getByLabel('Message history').getByText('Room QA203')).toBeVisible();
  expect(sent[0].record_id).toBe('203');
  await page.getByRole('textbox',{name:'Write a message'}).fill('Do not leak this draft');
- if(await page.getByRole('button',{name:'Inbox',exact:true}).isVisible())await page.getByRole('button',{name:'Inbox',exact:true}).click();
+ const inbox=page.getByRole('button',{name:/^(Back to inbox|Inbox)$/});
+ if(await inbox.isVisible())await inbox.click();
  await page.getByRole('button',{name:/All Staff/}).click();
  await expect(page.getByRole('textbox',{name:'Write a message'})).toHaveValue('');
 });
@@ -76,6 +84,7 @@ test('allows a record-only message and discards drafts when switching conversati
 test('manager can publish an announcement only with text',async ({page})=>{
  const {sent}=await setup(page);
  await page.getByRole('button',{name:/All Staff/}).click();
+ await reveal(page,'Message options');
  await page.getByRole('checkbox',{name:/Publish as manager announcement/}).check();
  const publish=page.getByRole('button',{name:'Publish',exact:true});
  await expect(publish).toBeDisabled();
@@ -88,6 +97,7 @@ test('manager can publish an announcement only with text',async ({page})=>{
 test('ordinary staff cannot publish announcements but can create validated handovers',async ({page})=>{
  const {sent}=await setup(page,'front_desk');
  await page.getByRole('button',{name:/All Staff/}).click();
+ await reveal(page,'Message options');
  await expect(page.getByRole('checkbox',{name:/Publish as manager announcement/})).toHaveCount(0);
  await page.getByRole('checkbox',{name:/Create shift handover/}).check();
  const send=page.getByRole('button',{name:'Send handover'});
@@ -143,6 +153,7 @@ test('supports replies and filters message history',async ({page})=>{
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(history.getByText('QA answer',{exact:true})).toBeVisible();
  expect(sent[1].reply_to_id).toBe(1);
+ await reveal(page,'Search messages');
  await page.getByRole('textbox',{name:'Search messages'}).fill('Original QA question');
  await expect(history.getByText('QA answer',{exact:true})).toHaveCount(0);
  await expect(history.getByText('Original QA question',{exact:true})).toBeVisible();
@@ -157,11 +168,13 @@ test('requires explicit acknowledgement and isolates drafts on property switch',
  expect(requests.some(p=>p.endsWith('/announcements/1/acknowledge'))).toBe(true);
  await page.getByRole('textbox',{name:'Write a message'}).fill('Private draft');
  // The AppShell property selector has the accessible name Selected hotel.
- const property=page.getByRole('combobox',{name:'Selected hotel',exact:true});
- if(!await property.isVisible()){
+ let properties=page.getByRole('combobox',{name:/Selected hotel|Current hotel|Switch hotel/});
+ if(!await properties.first().isVisible()){
   const menu=page.getByRole('button',{name:/open navigation|menu/i}).first();
   if(await menu.isVisible())await menu.click();
  }
+ properties=page.getByRole('combobox',{name:/Selected hotel|Current hotel|Switch hotel/});
+ const property=await properties.count()>1?properties.last():properties;
  await property.selectOption('2');
  await expect(page.getByText('No conversations yet.',{exact:true})).toBeVisible();
  await expect(page.getByText('QA private notice',{exact:true})).toHaveCount(0);

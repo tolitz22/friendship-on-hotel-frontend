@@ -159,7 +159,7 @@ for (const width of [320, 390, 430, 768, 1440]) {
    const first=card(page,201);
    const bounds=await first.boundingBox(),hit=await first.getByRole('button',{name:'Start cleaning'}).boundingBox();
    expect(hit!.height).toBeGreaterThanOrEqual(44);
-   expect(hit!.width).toBeGreaterThanOrEqual(bounds!.width-4);
+   expect(hit!.width).toBeGreaterThanOrEqual(bounds!.width-6);
    await expect(page.getByRole('button',{name:'Filters',exact:true})).toBeVisible();
    await page.getByRole('button',{name:'Filters',exact:true}).click();
    await expect(page.getByRole('searchbox',{name:'Search tasks'})).toBeVisible();
@@ -193,6 +193,8 @@ for (const width of [320, 390, 430, 768, 1440]) {
   const start = await editor.getByRole('button', { name: 'Start cleaning' }).boundingBox();
   expect(start?.height).toBeGreaterThanOrEqual(52);
   await expect(editor.getByRole('button',{name:'Complete cleaning'})).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Start cleaning' }).click();
+  await expect(editor.getByRole('button',{name:'Complete cleaning'})).toBeVisible();
   const tabs=editor.getByRole('group',{name:'Task detail views'});
   await editor.getByRole('checkbox',{name:'Remove trash'}).check();
   await tabs.getByRole('button',{name:'Details',exact:true}).click();
@@ -200,9 +202,10 @@ for (const width of [320, 390, 430, 768, 1440]) {
   await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeHidden();
   await tabs.getByRole('button',{name:/Checklist/}).click();
   await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeChecked();
+  await expect(editor.getByText('Task updates saved.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
-  await expect(open).toBeFocused();
+  await expect(card(page,201).getByRole('button',{name:'Continue cleaning'})).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
  });
 }

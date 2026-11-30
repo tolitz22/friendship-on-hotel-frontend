@@ -48,7 +48,7 @@ export function LiveBookingForm(){
  const property=useLiveProperty();
  const today=hotelToday(new Date(),property.data?.data.timeZone??'Asia/Manila');
  const {guest:requestedGuest,room:requestedRoomId,roomNumber:requestedRoomNumber,checkIn:requestedDay,checkOut:requestedOut}=useSearch({from:'/reservations'});
- const admin=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const canRegisterGuest=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('guest.create')===true&&h.permissions.includes('guest.read')));
  const canBook=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk')
   &&(h.role==='admin'||h.permissions?.includes('booking.create')!==false));
  const [selection,setSelection]=useState<BookingSelection>(()=>initialSelection(today,requestedGuest,requestedDay,requestedOut));
@@ -242,12 +242,12 @@ export function LiveBookingForm(){
       <fieldset disabled={locked} className="rb-fieldset">
        <div className="rb-section">
         <div className="rb-section-heading"><div><span className="rb-section-number">1</span><h4>Guest</h4></div>
-         {admin&&<button type="button" className="rb-add-guest" disabled={locked} onClick={()=>setShowQuickGuest(true)}><UserPlus size={15}/> Add new guest</button>}</div>
+         {canRegisterGuest&&canBook&&<button type="button" className="rb-add-guest" disabled={locked} onClick={()=>setShowQuickGuest(true)}><UserPlus size={15}/> Add new guest</button>}</div>
         <span className="rb-label" id="book-guest-label">Select a guest</span>
         <BookingGuestPicker key={hotelId??'none'} value={selection.guestId}
          selectedGuest={guest} disabled={locked} onChange={id=>edit('guestId',id)}/>
         {usingLinkedGuest&&linkedGuest.isError&&<small role="alert">Could not verify this guest. Select another guest.</small>}
-        <p className="rb-hint">Don't see the guest? <Link to="/guests">Search guest directory</Link> or ask a manager to add a new guest.</p>
+        <p className="rb-hint">Don't see the guest? <Link to="/guests">Search guest directory</Link>{canRegisterGuest?' or register a new guest above.':' or ask an authorized staff member to register the guest.'}</p>
        </div>
        <div className="rb-section">
         <div className="rb-section-heading"><div><span className="rb-section-number">2</span><h4>Stay dates</h4></div>
@@ -397,7 +397,7 @@ export function LiveBookingForm(){
     </div>
    </section>}
   </>}
-  {showQuickGuest&&admin&&<QuickGuestDialog onClose={()=>setShowQuickGuest(false)}
+  {showQuickGuest&&canRegisterGuest&&canBook&&<QuickGuestDialog key={hotelId} onClose={()=>setShowQuickGuest(false)}
    onCreated={newGuest=>{setShowQuickGuest(false);setCreatedGuest(newGuest);edit('guestId',newGuest.id);}}/>}
  </section>;
 }

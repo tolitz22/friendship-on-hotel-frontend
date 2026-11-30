@@ -21,6 +21,7 @@ export function Guests(){
  const live=dataMode==='api';
  const {user,hotelId}=useHotelAuth();
  const admin=live&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const canRegister=live&&!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('guest.create')===true&&h.permissions.includes('guest.read')));
  const [search,setSearch]=useState('');
  const [page,setPage]=useState(1);
  const query=useGuests({search,page,perPage:20});
@@ -38,7 +39,7 @@ export function Guests(){
  const setField=(field:keyof GuestDraft,value:string)=>setDraft(current=>current?{...current,[field]:value}:null);
  async function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
-  if(!draft||saving||!admin)return;
+  if(!draft||saving||(editing?!admin:!canRegister))return;
   setSaving(true);setFormError('');setFieldErrors({});
   try{
    const body={firstName:draft.firstName.trim(),lastName:draft.lastName.trim(),
@@ -56,7 +57,7 @@ export function Guests(){
  return <>
  {live?<div className="notice"><strong>Guest records</strong> · Manage the guest directory for the selected hotel. Reservation and payment activities are handled in their respective sections.</div>:<DemoNotice/>}
  <Heading title="Guest directory" description={live?'View and manage guest profiles for this hotel.':'Example guest profiles and contact details, using fictional sample records.'}
-  action={<button type="button" className="btn-primary" disabled={!admin} onClick={openCreate}><Plus size={16}/>{live?'Add guest':'Add guest (available in live mode)'}</button>}/>
+  action={<button type="button" className="btn-primary" disabled={!canRegister} onClick={openCreate}><Plus size={16}/>{live?'Add guest':'Add guest (available in live mode)'}</button>}/>
  <Panel title="Guest profiles" action={<span className="table-count">{query.data?.meta.total??'—'} profiles</span>}>
  <div className="table-toolbar"><label className="search-box"><Search size={17}/><input value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} aria-label="Search guests" placeholder="Search guest name or email"/></label>
  <button type="button" className="btn-inline" onClick={()=>void query.refetch()}><RotateCcw size={15}/> Refresh</button></div>
@@ -83,8 +84,8 @@ export function Guests(){
  </div>}
  {query.data&&<div className="guest-pagination"><span>Page {query.data.meta.page} of {Math.max(1,totalPages)}</span><div><button className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>Math.max(1,p-1))}>Previous</button><button className="btn-inline" disabled={page>=totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div></div>}
  </Panel>
- {live&&!admin&&<div className="guest-info">Guest creation and editing are restricted to hotel administrators in this milestone.</div>}
- {draft&&admin&&<div className="guest-modal-backdrop" role="presentation"><section className="guest-modal" role="dialog" aria-modal="true" aria-label={editing?'Edit guest':'Add guest'}>
+ {live&&!admin&&<div className="guest-info">{canRegister?'You can register new guests. Existing guest profiles can only be edited by administrators.':'Guest registration requires permission from your hotel administrator.'}</div>}
+ {draft&&(editing?admin:canRegister)&&<div className="guest-modal-backdrop" role="presentation"><section className="guest-modal" role="dialog" aria-modal="true" aria-label={editing?'Edit guest':'Add guest'}>
  <h3>{editing?'Edit guest profile':'Add guest'}</h3><p>Only the selected hotel's guest profile will be changed.</p>
  <form onSubmit={e=>void save(e)}>
  <div className="guest-fields">

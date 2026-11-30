@@ -68,7 +68,8 @@ test('allows a record-only message and discards drafts when switching conversati
  await expect(page.getByLabel('Message history').getByText('Room QA203')).toBeVisible();
  expect(sent[0].record_id).toBe('203');
  await page.getByRole('textbox',{name:'Write a message'}).fill('Do not leak this draft');
- if(await page.getByRole('button',{name:'Inbox',exact:true}).isVisible())await page.getByRole('button',{name:'Inbox',exact:true}).click();
+ const back=page.getByRole('button',{name:'Back to inbox',exact:true});
+ if(await back.isVisible())await back.click();
  await page.getByRole('button',{name:/All Staff/}).click();
  await expect(page.getByRole('textbox',{name:'Write a message'})).toHaveValue('');
 });
@@ -76,6 +77,7 @@ test('allows a record-only message and discards drafts when switching conversati
 test('manager can publish an announcement only with text',async ({page})=>{
  const {sent}=await setup(page);
  await page.getByRole('button',{name:/All Staff/}).click();
+ await page.getByText('Message options',{exact:true}).click();
  await page.getByRole('checkbox',{name:/Publish as manager announcement/}).check();
  const publish=page.getByRole('button',{name:'Publish',exact:true});
  await expect(publish).toBeDisabled();
@@ -88,6 +90,7 @@ test('manager can publish an announcement only with text',async ({page})=>{
 test('ordinary staff cannot publish announcements but can create validated handovers',async ({page})=>{
  const {sent}=await setup(page,'front_desk');
  await page.getByRole('button',{name:/All Staff/}).click();
+ await page.getByText('Message options',{exact:true}).click();
  await expect(page.getByRole('checkbox',{name:/Publish as manager announcement/})).toHaveCount(0);
  await page.getByRole('checkbox',{name:/Create shift handover/}).check();
  const send=page.getByRole('button',{name:'Send handover'});
@@ -143,6 +146,7 @@ test('supports replies and filters message history',async ({page})=>{
  await page.getByRole('button',{name:'Send',exact:true}).click();
  await expect(history.getByText('QA answer',{exact:true})).toBeVisible();
  expect(sent[1].reply_to_id).toBe(1);
+ await page.locator('.messenger-thread-search summary').click();
  await page.getByRole('textbox',{name:'Search messages'}).fill('Original QA question');
  await expect(history.getByText('QA answer',{exact:true})).toHaveCount(0);
  await expect(history.getByText('Original QA question',{exact:true})).toBeVisible();
@@ -156,13 +160,15 @@ test('requires explicit acknowledgement and isolates drafts on property switch',
  await expect(history.getByText('Acknowledged',{exact:true})).toBeVisible();
  expect(requests.some(p=>p.endsWith('/announcements/1/acknowledge'))).toBe(true);
  await page.getByRole('textbox',{name:'Write a message'}).fill('Private draft');
- // The AppShell property selector has the accessible name Selected hotel.
+ // Staff mobile workspace exposes property selection in its navigation dialog.
  const property=page.getByRole('combobox',{name:'Selected hotel',exact:true});
- if(!await property.isVisible()){
-  const menu=page.getByRole('button',{name:/open navigation|menu/i}).first();
-  if(await menu.isVisible())await menu.click();
+ if(await property.isVisible())await property.selectOption('2');
+ else{
+  await page.getByRole('button',{name:'Open navigation',exact:true}).click();
+  await page.getByRole('dialog',{name:'Workspace navigation'}).getByRole('combobox',{name:'Switch hotel',exact:true}).selectOption('2');
+  const close=page.getByRole('button',{name:'Close menu',exact:true});
+  if(await close.isVisible())await close.click();
  }
- await property.selectOption('2');
  await expect(page.getByText('No conversations yet.',{exact:true})).toBeVisible();
  await expect(page.getByText('QA private notice',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Write a message'})).toHaveCount(0);

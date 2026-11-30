@@ -103,7 +103,7 @@
  .reception-shell .fdc-reception .fdc-today-section{border-radius:12px}
  .reception-shell .fdc-reception .fdc-room-notice{margin:6px 10px;padding:8px}
  .reception-shell .rd-booking-bar{padding:0;min-height:0}
- .reception-shell .rd-new-booking{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(82px + env(safe-area-inset-bottom,0px));z-index:39;min-height:48px;box-shadow:0 4px 16px #0003}
+ .reception-shell .rd-new-booking{position:fixed;right:max(12px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:39;min-height:48px;box-shadow:0 4px 16px #0003}
 }
 @media(max-width:360px){
  .reception-shell .fdc-reception .fdc-simple-tabs :is(button,a){font-size:11px;gap:3px}

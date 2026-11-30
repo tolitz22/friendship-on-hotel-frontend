@@ -5,7 +5,7 @@ for(const width of [320,390,760]){
   test.skip(testInfo.project.name!=='mobile-chromium','Mobile layout regression');
   await page.setViewportSize({width,height:740});
   await page.addInitScript(()=>{sessionStorage.setItem('foh.staff.bearer.v1','mobile-operations-fixture');sessionStorage.setItem('foh.staff.hotel.v1','1');});
-  const task={id:'1',hotelId:'1',roomId:'1',roomNumber:'101',type:'checkout_clean',status:'todo',
+  const task={id:'1',hotelId:'1',roomId:'1',roomNumber:'101',type:'checkout_clean',status:'in_progress',
    assignedTo:null,assignedUserId:'1',dueAt:null,completedAt:null,revision:1,createdAt:'2026-11-27',
    checklist:[{key:'trash',label:'Remove trash',checkedBy:null,checkedAt:null},{key:'linens',label:'Replace bed linens',checkedBy:null,checkedAt:null}]};
   const order={id:'2',hotelId:'1',roomId:'1',roomNumber:'101',title:'Repair air conditioning',description:'Cooling issue',
@@ -25,7 +25,7 @@ for(const width of [320,390,760]){
   await expect(page.getByLabel('Task type')).toBeVisible();
   await page.getByRole('button',{name:'Filters',exact:true}).click();
   await expect(page.getByLabel('Task type')).toBeHidden();
-  await page.getByRole('button',{name:'Start cleaning'}).click();
+  await page.getByRole('button',{name:'Continue cleaning'}).click();
   const hk=page.getByRole('dialog',{name:'Room 101'});
   await expect(hk).toBeVisible();
   await expect(hk.getByRole('combobox',{name:'Room',exact:true})).toHaveCount(0);
@@ -37,7 +37,7 @@ for(const width of [320,390,760]){
   await expect(completed).toBeDisabled();
   await hk.getByRole('checkbox',{name:'Replace bed linens',exact:true}).check();
   await expect(completed).toBeEnabled();
-  const save=hk.getByRole('button',{name:'Start cleaning'});
+  const save=hk.getByRole('button',{name:'Save progress'});
   await expect(save).toBeVisible();
   await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});window.dispatchEvent(new Event('offline'));});
   await expect(hk.getByText('You’re offline. Your draft is open. Reconnect to save.')).toBeVisible();

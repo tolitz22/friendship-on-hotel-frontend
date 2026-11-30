@@ -145,7 +145,7 @@ function LiveBilling(){
      <ArrowRight size={15} style={{transform:'rotate(180deg)'}}/> Guest accounts
     </button>
     <span>Guest billing</span>
-    <Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined}}
+    <Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined,action:requestedAction==='checkout'?'checkout':undefined}}
      className="btn-inline">Cashier shifts <ArrowRight size={14}/></Link>
    </div>
    <SettlementPanel key={hotelId+'-'+selectedId} bookingId={selectedId} requestedAction={requestedAction} requestedPayment={requestedPayment}/>

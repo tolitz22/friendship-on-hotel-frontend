@@ -2,7 +2,7 @@ import {BookingTaxSnapshotPanel} from './BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Link} from '@tanstack/react-router';
+import {Link,useNavigate} from '@tanstack/react-router';
 import {z} from 'zod';
 import {AlertTriangle,CheckCircle2,ClipboardCheck,Printer,RefreshCw,ShieldCheck,Wallet,Banknote,ArrowRight,X} from 'lucide-react';
 import {getJson,requestJson} from '../api/http';
@@ -15,6 +15,7 @@ import {BillingActions} from './BillingActions';
 import {NoShowFinancialReview} from './NoShowFinancialReview';
 import {parseBillingAmount} from '../api/billing';
 import {isGuestBillSettled} from '../features/billing/reviewedPaymentSettlement';
+import {canResumeCheckoutAfterCash} from '../features/billing/checkoutContinuation';
 import {readableDate,readableDateTime,statusLabel} from '../lib/format';
 import './settlement-print.css';
 
@@ -130,9 +131,15 @@ export function financialCheckoutBlock(data:Statement):string|null{
  return null;
 }
 
-export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bookingId:string;requestedAction?:'signoff'|'no-show';requestedPayment?:string}){
+export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bookingId:string;requestedAction?:'signoff'|'no-show'|'checkout';requestedPayment?:string}){
  const {hotelId,user}=useHotelAuth();
  const client=useQueryClient();
+ const navigate=useNavigate();
+ const checkoutContext=requestedAction==='checkout';
+ const enteredCheckout=useRef(false);
+ const mounted=useRef(false);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{enteredCheckout.current=false;},[hotelId,bookingId,checkoutContext]);
  const manager=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const canReviewNoShow=manager&&user?.hotels.some(h=>h.id===hotelId&&(h.permissions===undefined||h.permissions.includes('finance.read')));
  const [selected,setSelected]=useState('');
@@ -169,7 +176,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  },[hotelId,bookingId]);
  const query=useSettlementStatement(hotelId,bookingId);
  // Do not show cached dates or prices while fresh folio data is loading.
- const data=query.isFetching?undefined:query.data;
+ const data=query.isFetching&&activeDialog!=='payment'?undefined:query.data;
  useEffect(()=>{
   if(requestedAction==='signoff'&&manager&&data?.settlementWorkflowEnabled&&!data.signed)
    setActiveDialog('signoff');
@@ -260,6 +267,23 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const cashAuditValid=data?.routineCashCheckoutAudit?.integrityValid!==false;
  const guestBillSettled=!!data&&isGuestBillSettled(data);
  const checkoutBlock=data?financialCheckoutBlock(data):null;
+ useEffect(()=>{
+  if(!checkoutContext||enteredCheckout.current||query.isFetching||!query.isSuccess||!data)return;
+  enteredCheckout.current=true;
+  if(data.status==='checked_in'&&canCollectExtra&&unconfirmed.length===0&&user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role)))setActiveDialog('payment');
+ },[checkoutContext,query.isFetching,query.isSuccess,data,canCollectExtra,unconfirmed.length,user,hotelId]);
+ async function resumeCheckoutAfterCash(){
+  closeDialog();
+  setSuccess('Cash payment saved. Checking the updated guest bill…');
+  const refreshed=await query.refetch({cancelRefetch:false});
+  if(!mounted.current||!active())return;
+  const current=refreshed.isSuccess&&!refreshed.isFetching?refreshed.data:undefined;
+  const canCheckout=!!user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role)&&(h.permissions===undefined||h.permissions.includes('booking.check_out')));
+  if(current&&canResumeCheckoutAfterCash(current,financialCheckoutBlock(current),canCheckout)){
+   void navigate({to:'/reservations',search:{booking:bookingId,hotel:hotelId??undefined,deskAction:'check-out'},replace:true});return;
+  }
+  setSuccess(current?'Cash payment saved. Review any remaining billing requirements before checkout.':'Cash payment saved. Refresh the bill to verify checkout readiness; do not record the same payment again.');
+ }
  const paymentStatus=data?.signed
   ?data.signedSnapshotIntegrity?'Financial approval complete':'Account requires investigation'
   :routineCashCheckedOut?!cashAuditValid?'Guest checked out — audit investigation needed'
@@ -408,6 +432,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     onClick={()=>void query.refetch()}><RefreshCw size={15}/> Refresh</button>
   </div>
   <QueryFeedback loading={query.isPending||query.isFetching} error={query.error} onRetry={()=>void query.refetch()}/>
+  {checkoutContext&&success&&<p role="status" className="stay-feedback-success"><CheckCircle2 size={17}/>{success}</p>}
   {requestedPayment&&query.data&&manager&&!query.data.signed&&
    <BillingActions key={requestedPayment} bookingId={bookingId} signed={false} mode="target" targetPayment={requestedPayment}/>}
   {requestedPayment&&query.data&&(query.data.signed||!manager)&&<p role="status">
@@ -610,7 +635,8 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
      </div>
      {activeDialog==='payment'
       ?<RecordGuestPayment key={hotelId+'-payment-'+bookingId} bookingId={bookingId}
-        currency={data.currency} signed={data.signed} recordedDifferenceMinor={data.remainingMinor}
+        currency={data.currency} signed={data.signed} recordedDifferenceMinor={checkoutContext?extraBalanceMinor:data.remainingMinor}
+        checkoutContext={checkoutContext} onCashSaved={()=>void resumeCheckoutAfterCash()}
         onDone={()=>{closeDialog();void query.refetch();}}/>
       :activeDialog==='correction'
        ?<BillingActions bookingId={bookingId} signed={data.signed}/>

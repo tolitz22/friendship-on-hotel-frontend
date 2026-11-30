@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {AlertTriangle,ArrowRight,Banknote,CheckCircle2,Clock3,History,Info,RefreshCw,Wallet,X} from 'lucide-react';
-import {Link,useSearch} from '@tanstack/react-router';
+import {Link,useNavigate,useSearch} from '@tanstack/react-router';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Heading,Panel} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
@@ -259,7 +259,10 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
 export function CashierShifts(){
  const {hotelId,user}=useHotelAuth();
  const context=useSearch({from:'/cashier-shifts'});
+ const navigate=useNavigate();
  const originBooking=context.hotel&&context.hotel!==hotelId?undefined:context.booking;
+ const checkoutReturn=!!originBooking&&context.action==='checkout'&&!context.shift;
+ const billingReturn={booking:originBooking,hotel:hotelId??undefined,action:checkoutReturn?'checkout' as const:undefined};
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
  const manager=role==='admin';
  const allowed=manager||role==='front_desk';
@@ -296,7 +299,7 @@ export function CashierShifts(){
  async function start(){
   if(!hotelId||openBusy||ownOpenShift.isFetching||!ownOpenShift.isSuccess||active||!validMoney(float))return;
   setOpenBusy(true);setError('');setMessage('');
-  try{await openCashierShift(hotelId,minor(float));setMessage('Your cashier shift is now open. You can record guest cash payments.');void refresh();}
+  try{await openCashierShift(hotelId,minor(float));if(readSession().hotelId!==hotelId)return;setMessage('Your cashier shift is now open. You can record guest cash payments.');void refresh();if(checkoutReturn)void navigate({to:'/billing',search:billingReturn,replace:true});}
   catch(e){setError(e instanceof Error?e.message:'Unable to open shift.');}
   finally{setOpenBusy(false);}
  }
@@ -310,9 +313,9 @@ export function CashierShifts(){
    <Heading title="Cashier shifts" description="Track your cash drawer, collect guest payments, and finish your shift securely."/></div>
   {originBooking&&<div className="checkout-return-context">
    <div><strong>Linked to a guest account</strong>
-    <p>Review the cashier shift without recording the guest payment a second time. Return to Guest Billing when the shift task is finished.</p></div>
-   <Link className="btn-primary" to="/billing" search={{booking:originBooking}}>
-    Return to guest bill <ArrowRight size={16}/></Link>
+    <p>{checkoutReturn?'Open your drawer to return automatically to this guest’s payment.':'Review the cashier shift without recording the guest payment a second time. Return to Guest Billing when the shift task is finished.'}</p></div>
+   <Link className="btn-primary" to="/billing" search={billingReturn}>
+    {checkoutReturn?'Return to guest payment':'Return to guest bill'} <ArrowRight size={16}/></Link>
   </div>}
   {context.shift&&<section className="cashier-linked-task" aria-label={originBooking?'Payment-linked cashier shift':'Selected cashier shift'}>
    <div className="cashier-linked-title">
@@ -360,7 +363,7 @@ export function CashierShifts(){
      <div className="cashier-collect-heading"><span className="cashier-collect-icon"><Wallet size={21}/></span>
       <div><strong>Ready to accept guest cash payments</strong>
        <p>Your shift is open. Payments entered from a guest's bill are automatically linked to this drawer.</p></div></div>
-     <Link to="/billing" search={{booking:originBooking}} className="btn-primary cashier-billing-link">
+     <Link to="/billing" search={billingReturn} className="btn-primary cashier-billing-link">
       {originBooking?'Continue guest payment':'Find a guest and record payment'} <ArrowRight size={16}/></Link>
     </div>}
     <ShiftRow shift={active} manager={manager} ownShift onChange={()=>void refresh()}/>

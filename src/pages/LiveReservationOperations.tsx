@@ -338,7 +338,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      :isConfirmed&&roomAssigned&&readinessNeeded&&readiness.isSuccess&&!readiness.data.advisoryReady
      ?<button type="button" aria-haspopup="dialog" className="stay-next-strip-button" onClick={()=>setHousekeepingOpen(true)}>View room tasks <ArrowRight size={15}/></button>
      :isInHouse&&financialBlock
-     ?<Link to="/billing" search={{booking:record.id}} className="stay-next-strip-button">Review bill <ArrowRight size={15}/></Link>
+     ?<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,action:'checkout'}} className="stay-next-strip-button">{recordedBalance>0?'Collect payment':'Review bill'} <ArrowRight size={15}/></Link>
      :isInHouse&&checkoutStatement.isError
      ?<button type="button" className="stay-next-strip-button" disabled={checkoutStatement.isFetching}
        onClick={()=>void checkoutStatement.refetch()}><RefreshCw size={15}/> Retry billing</button>
@@ -469,7 +469,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      {isInHouse&&<section className="stay-operation-impact" aria-label="Guest bill and payment status">
       <div className="stay-section-heading">
        <div><h3>Guest bill</h3>{bill&&<p role="status"><strong>{billStatus}</strong></p>}</div>
-       {canDo('finance.read')&&<Link to="/billing" search={{booking:record.id}} className="stay-text-button">View bill <ArrowRight size={15}/></Link>}
+       {canDo('finance.read')&&<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,action:'checkout'}} className="stay-text-button">{recordedBalance>0?'Collect payment':'View bill'} <ArrowRight size={15}/></Link>}
       </div>
       {bill?<><div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
        <div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(recordedPayments)}</strong></div>

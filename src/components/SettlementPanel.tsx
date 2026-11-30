@@ -1004,7 +1004,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
        {activeDialog==='signoff'&&<>
     <div className="settlement-signoff" id="settlement-final-authorization">
      <h4>Final settlement authorization</h4>
-     <p>Signing freezes the statement and prevents ordinary corrections, new collections, and refund reviews. The booking must be checked in and at or after its departure date.</p>
+     <p>Signing freezes the statement and prevents ordinary corrections, new collections, and refund reviews. Sign after checkout or once the in-house guest reaches their scheduled departure date.</p>
      <label className="night-review-ack"><input type="checkbox" checked={ack} disabled={busy}
       onChange={e=>setAck(e.target.checked)}/>
       <span>I independently reviewed the folio, tax treatment, verified payment evidence, deposit allocations, outstanding refunds, and the remaining balance.</span>
@@ -1012,7 +1012,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
      <button type="button" className="btn-primary"
       disabled={!ack||!data.canSignOff||!data.settlementWorkflowEnabled||busy}
       onClick={()=>void mutation(endpoint+'/settlement-signoff',{acknowledged:true},
-       'Guest folio signed. Checkout may proceed if all stay controls pass.')}>
+       'Final guest folio signed.')}>
       <ClipboardCheck size={16}/> Sign final settlement statement
      </button>
     </div>

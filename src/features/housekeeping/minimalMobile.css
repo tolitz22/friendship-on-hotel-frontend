@@ -19,7 +19,7 @@
 .hk-minimal-progress strong{font-size:12px;white-space:nowrap}
 .hk-minimal-progress progress{flex:1;min-width:0;height:7px;appearance:none;border:0;border-radius:99px;background:var(--border);overflow:hidden;accent-color:var(--accent)}
 .hk-minimal-progress progress::-webkit-progress-bar{background:var(--border)}.hk-minimal-progress progress::-webkit-progress-value{background:var(--accent);border-radius:99px}.hk-minimal-progress progress::-moz-progress-bar{background:var(--accent)}
-.hk-minimal-home .hk-dash-task-action{min-height:52px;font-size:15px;font-weight:700;border-radius:10px}
+.housekeeping-shell .hk-minimal-home .hk-dash-task-action{min-height:52px;font-size:15px;font-weight:700;border-radius:10px}
 .hk-minimal-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .hk-minimal-metric{display:grid;grid-template-columns:1fr;gap:5px;min-width:0;padding:11px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--text);text-decoration:none;min-height:92px;align-content:start}
 .hk-minimal-metric .hk-dash-metric-icon{width:30px;height:30px;color:var(--muted);background:var(--canvas)}

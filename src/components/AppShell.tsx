@@ -153,8 +153,7 @@ export function AppShell(){
   }
  };
  if(dataMode==='api'&&!user&&['/forgot-password','/reset-password','/accept-invitation'].includes(pathname))return <Outlet/>;
- if(dataMode==='api'&&pending&&!user)
-  return <div className="auth-shell"><div className="auth-card"><p role="status">Checking your staff session…</p></div></div>;
+ // Keep the sign-in form mounted during session restoration and login so errors and input survive failed attempts.
  if(dataMode==='api'&&!user)return <StaffSignIn/>;
  if(dataMode==='api'&&user?.mustChangePassword)return <div className="app-layout">
   <main className="main-area">

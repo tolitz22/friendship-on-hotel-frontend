@@ -49,3 +49,42 @@ test('restores a real cookie session and keeps an unrelated hotel inaccessible',
  const signedOut=await page.evaluate(async url=>(await fetch(url,{credentials:'include',headers:{Accept:'application/json'}})).status,api+'/api/v1/auth/me');
  expect(signedOut).toBe(401);
 });
+
+test('keeps four live workspaces within all six release viewport widths',async({page})=>{
+ const password=process.env.FOH_QA_BROWSER_PASSWORD;
+ if(!password)throw new Error('Set FOH_QA_BROWSER_PASSWORD for the synthetic QA account.');
+
+ await page.setViewportSize({width:360,height:844});
+ await page.goto('/');
+ await page.getByRole('textbox',{name:'Email address'}).fill('qa-a@example.test');
+ await page.getByLabel('Password',{exact:true}).fill(password);
+ const login=page.waitForResponse(response=>response.url()===api+'/api/v1/auth/spa-login'
+  &&response.request().method()==='POST');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ expect((await login).status()).toBe(200);
+
+ const workspaces=[
+  {path:'/front-desk',heading:'Front desk',read:'/front-desk/manifest'},
+  {path:'/billing',heading:'Guest billing',read:'/finance/folios'},
+  {path:'/cashier-shifts',heading:'Cashier shifts',read:'/cashier-shifts/current'},
+  {path:'/night-audit',heading:'Daily Closing',read:'/finance/business-day'},
+ ];
+ for(const workspace of workspaces){
+  await test.step(workspace.heading,async()=>{
+   const record=page.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.origin===api&&url.pathname==='/api/v1/hotels/1'+workspace.read
+     &&response.request().method()==='GET';
+   });
+   await page.goto(workspace.path);
+   expect((await record).status()).toBe(200);
+   await expect(page.getByRole('heading',{name:workspace.heading,exact:true,level:2})).toBeVisible();
+   for(const width of [360,390,430,768,1024,1440]){
+    await test.step(width+'px',async()=>{
+     await page.setViewportSize({width,height:844});
+     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    });
+   }
+  });
+ }
+});

@@ -7,7 +7,7 @@ for(const width of [320,390,760]){
   await page.addInitScript(()=>{sessionStorage.setItem('foh.staff.bearer.v1','mobile-operations-fixture');sessionStorage.setItem('foh.staff.hotel.v1','1');});
   const task={id:'1',hotelId:'1',roomId:'1',roomNumber:'101',type:'checkout_clean',status:'in_progress',
    assignedTo:null,assignedUserId:'1',dueAt:null,completedAt:null,revision:1,createdAt:'2026-11-27',
-   checklist:[{key:'trash',label:'Remove trash',checkedBy:null,checkedAt:null},{key:'linens',label:'Replace bed linens',checkedBy:null,checkedAt:null}]};
+   checklist:[{key:'trash',label:'Remove trash',checkedBy:null as string|null,checkedAt:null as string|null},{key:'linens',label:'Replace bed linens',checkedBy:null as string|null,checkedAt:null as string|null}]};
   const order={id:'2',hotelId:'1',roomId:'1',roomNumber:'101',title:'Repair air conditioning',description:'Cooling issue',
    priority:'urgent',status:'open',assignedTo:null,assignedUserId:'1',affectsRoom:true,revision:1,reportedAt:'2026-11-27',resolvedAt:null};
   let writes=0;

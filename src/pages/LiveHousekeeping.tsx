@@ -107,6 +107,9 @@ export function LiveHousekeeping(){
  const [selected,setSelected]=useState<LiveHousekeepingTask|null>(null);
  const [form,setForm]=useState<FormState|null>(null);
  const [saving,setSaving]=useState(false);
+ const saveLock=useRef(false);
+ const closeAfterSave=useRef(false);
+ const editorTrigger=useRef<HTMLElement|null>(null);
  const [editorTab,setEditorTab]=useState<'checklist'|'details'>('checklist');
  const [showSavedChecklist,setShowSavedChecklist]=useState(false);
  const minimalEditor=role==='housekeeping'&&!!selected;
@@ -122,7 +125,7 @@ export function LiveHousekeeping(){
  useEffect(()=>{
   if(!editorOpen)return;
   const modal=dialog.current;
-  const previousFocus=document.activeElement;
+  const previousFocus=editorTrigger.current??document.activeElement;
   modal?.showModal();
   return ()=>{
    modal?.close();
@@ -158,6 +161,7 @@ export function LiveHousekeeping(){
   enabled:!!selected&&historyOpen,
  });
  useEffect(()=>{
+  closeAfterSave.current=false;
   setPage(1);setSelected(null);setForm(null);setError('');setNotice('');setHistoryOpen(false);setHistoryPage(1);
   jumpToInspection.current=false;
  },[hotelId]);
@@ -181,19 +185,35 @@ export function LiveHousekeeping(){
   setNeedsReview(false);setLatest(null);jumpToInspection.current=false;setEditorTab('checklist');setShowSavedChecklist(false);
  }
  function openCreate(){
+  editorTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  closeAfterSave.current=false;
   resetEditor();
   setSelected(null);setForm(empty());
  }
  function openEdit(task:LiveHousekeepingTask){
+  editorTrigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  closeAfterSave.current=false;
   resetEditor();
   jumpToInspection.current=!!task.pendingInspection;
   setSelected(task);setForm(fromTask(task));
  }
- function close(){
-  if(selected&&progressDirty){if(online&&!saving&&!needsReview)void save();return;}
+ function finishClose(){
+  closeAfterSave.current=false;
   resetEditor();
   setSelected(null);setForm(null);
   if(linkedTaskId)void navigate({to:'/housekeeping',search:{queue:linkedQueue,status:linkedStatus,mine:linkedMine}});
+ }
+ function close(){
+  if(reviewLoading||needsReview)return;
+  if(saveLock.current){closeAfterSave.current=true;return;}
+  if(selected&&progressDirty){
+   if(!online){setError('Reconnect before closing this task so your changes are not lost.');return;}
+   if(!maySave){setError('Your changes could not be saved because task access changed.');return;}
+   closeAfterSave.current=true;
+   void save();
+   return;
+  }
+  finishClose();
  }
  async function checkLatest(){
   if(!selected||!hotelId||!online||reviewLoading)return;
@@ -241,7 +261,7 @@ export function LiveHousekeeping(){
  const change=<K extends keyof FormState>(key:K,value:FormState[K])=>
   setForm(current=>current?{...current,[key]:value}:current);
  async function save(status?:HousekeepingStatus){
-  if(!(admin||!!selected&&canWork)||!form||saving||!online||needsReview||!hotelId||selected&&selected.hotelId!==hotelId)return;
+  if(!(admin||!!selected&&canWork)||!form||saving||saveLock.current||!online||needsReview||!hotelId||selected&&selected.hotelId!==hotelId){closeAfterSave.current=false;return;}
   if(selected&&status==='done'&&!canFinishCleaningChecklist(selected,form.checkedItems)){setError('Complete all required cleaning items first.');return;}
   const checklistFields=selected?.checklist&&selected.status!=='done'?{checkedItems:form.checkedItems}:{};
   const base=selected?fromTask(selected):null;
@@ -250,6 +270,7 @@ export function LiveHousekeeping(){
    ...(form.assignedUserId!==base.assignedUserId?{assignedUserId:form.assignedUserId||null}:{}),
    ...(form.dueAt!==base.dueAt?{dueAt:formatDue(form.dueAt)}:{}),
   }:{};
+  saveLock.current=true;
   setSaving(true);setError('');setFieldErrors({});setSaveMessage('');
   try{
    const updated=selected?parseUpdatedHousekeeping(await updateHousekeepingTask(selected.id,{
@@ -264,12 +285,17 @@ export function LiveHousekeeping(){
    if(updated){
     jumpToInspection.current=updated.type==='checkout_clean'&&updated.status==='done'&&selected?.status!=='done';
     if(jumpToInspection.current){setEditorTab('checklist');setShowSavedChecklist(false);}
-    setSelected(updated);setForm(fromTask(updated));
-    setSaveMessage(updated.status==='done'&&selected?.status!=='done'?'Cleaning completed.'
-     :updated.status==='in_progress'&&selected?.status==='todo'?'Cleaning started.':'Task updates saved.');
+    if(closeAfterSave.current){
+     setNotice('Task progress saved.');
+     finishClose();
+    }else{
+     setSelected(updated);setForm(fromTask(updated));
+     setSaveMessage(updated.status==='done'&&selected?.status!=='done'?'Cleaning completed.'
+      :updated.status==='in_progress'&&selected?.status==='todo'?'Cleaning started.':'Task updates saved.');
+    }
    }else{
     setNotice('Cleaning task created.');
-    close();
+    finishClose();
    }
    // Failed cache refresh must not make an already committed update look failed.
    void Promise.all([
@@ -292,8 +318,9 @@ export function LiveHousekeeping(){
   }catch(caught){
    // A response from a previous hotel must not appear in the new hotel's editor.
    if(readSession().hotelId!==hotelId)return;
+   closeAfterSave.current=false;
    writeError(caught,'Unable to save housekeeping task.');
-  }finally{setSaving(false);}
+  }finally{saveLock.current=false;closeAfterSave.current=false;setSaving(false);}
  }
  const mayInspect=!!selected&&canWork&&selected.hotelId===hotelId;
  const inspectionReason=!mayInspect?'Your account cannot complete this inspection.':
@@ -432,7 +459,7 @@ export function LiveHousekeeping(){
   </section>}
   </details>}
   {form&&<dialog ref={dialog} className={'hk-editor'+(minimalEditor?' hk-minimal-editor':'')} aria-labelledby="hk-dialog-title"
-   onCancel={event=>{event.preventDefault();if(!saving&&!reviewLoading)close();}}>
+   onCancel={event=>{event.preventDefault();if(!reviewLoading&&(!saving||saveLock.current))close();}}>
    <header className="hk-editor-header">
     {minimalEditor&&<button type="button" className="icon-btn hk-detail-back" aria-label="Close task" disabled={saving||reviewLoading} onClick={close} autoFocus><ArrowLeft size={22}/></button>}
     <div>

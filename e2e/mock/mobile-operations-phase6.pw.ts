@@ -11,9 +11,22 @@ for(const width of [320,390,760]){
   const order={id:'2',hotelId:'1',roomId:'1',roomNumber:'101',title:'Repair air conditioning',description:'Cooling issue',
    priority:'urgent',status:'open',assignedTo:null,assignedUserId:'1',affectsRoom:true,revision:1,reportedAt:'2026-11-27',resolvedAt:null};
   let writes=0;
+  let checklistWrites=0;
   await page.route('**/api/v1/**',async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
-   if(route.request().method()!=='GET'){writes++;return route.fulfill({status:400,json:{message:'No writes in this layout fixture'}});}
+   if(route.request().method()!=='GET'){
+    writes++;
+    if(route.request().method()==='PATCH'&&path.endsWith('/housekeeping-tasks/1')){
+     const body=route.request().postDataJSON();
+     expect(body.expectedRevision).toBe(task.revision);
+     expect(body.status??'in_progress').toBe('in_progress');
+     expect(Array.isArray(body.checkedItems)).toBe(true);
+     checklistWrites++;task.revision++;
+     task.checklist=task.checklist.map(item=>({...item,checkedAt:body.checkedItems.includes(item.key)?'2026-11-27T04:00:00Z':null,checkedBy:body.checkedItems.includes(item.key)?'1':null}));
+     return route.fulfill({json:{data:task}});
+    }
+    return route.fulfill({status:400,json:{message:'Unexpected write in layout fixture'}});
+   }
    if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'1',name:'Demo manager',email:'manager@example.test',hotels:[{id:'1',name:'Demo hotel',role:'admin'}]}}});
    const meta={page:1,perPage:20,total:1,totalPages:1};
    if(path.endsWith('/housekeeping-tasks'))return route.fulfill({json:{data:[task],meta:{...meta,determinesRoomReadiness:false}}});
@@ -47,7 +60,11 @@ for(const width of [320,390,760]){
   await expect(save).toBeEnabled();
   await expect(hk.getByText('Complete cleaning to open final inspection.')).toBeVisible();
   expect(await hk.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  await expect(hk.getByText('Task updates saved.',{exact:true})).toBeVisible();
   await hk.getByRole('button',{name:'Close task',exact:true}).first().click();
+  await expect(hk).toBeHidden();
+  expect(task.checklist.every(item=>item.checkedAt!==null)).toBe(true);
+  expect(checklistWrites).toBeGreaterThanOrEqual(1);
   await page.goto('http://127.0.0.1:5174/maintenance');
   await page.getByRole('button',{name:'Priority filter',exact:true}).click();
   await expect(page.getByLabel('Filter maintenance priority')).toBeVisible();
@@ -57,6 +74,6 @@ for(const width of [320,390,760]){
   await mnt.getByRole('group',{name:'Quick repair progress'}).getByRole('button',{name:'Resolved',exact:true}).click();
   await expect(mnt.getByRole('combobox',{name:'Status',exact:true})).toHaveValue('resolved');
   expect(await mnt.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
-  expect(writes).toBe(0);
+  expect(writes).toBe(checklistWrites);
  });
 }

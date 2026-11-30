@@ -206,7 +206,11 @@ for (const width of [320, 390, 430, 768, 1440]) {
   await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeChecked();
   await page.keyboard.press('Escape');
   await expect(editor).toBeHidden();
-  await expect(open).toBeFocused();
+  await expect(card(page,201).getByRole('button',{name:'Continue cleaning'})).toBeFocused();
+  await card(page,201).getByRole('button',{name:'Continue cleaning'}).click();
+  await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeChecked();
+  await editor.getByRole('button',{name:'Close task'}).click();
+  await expect(editor).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
  });
 }

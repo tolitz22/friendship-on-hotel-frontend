@@ -4423,3 +4423,11 @@ dialog.no-show-dialog::backdrop { background: rgb(0 0 0 / 45%); }
  .housekeeping-shell .hk-shift-header h2{font-size:22px}
  .housekeeping-shell .hk-shift-header>button{flex:0 1 auto;display:inline-flex;align-items:center;gap:6px}
 }
+
+/* Staff sign-in: single-border focus */
+/* The border itself is the visible focus indicator for mouse and keyboard users. */
+#staff-email:focus,#staff-password:focus{
+ border-color:var(--muted);
+ outline:none;
+ box-shadow:none;
+}

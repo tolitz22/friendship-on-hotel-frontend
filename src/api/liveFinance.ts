@@ -20,6 +20,7 @@ export type LiveLedgerSummary={
 };
 export type LiveFolioLedgerResponse={data:{
  summary:LiveLedgerSummary;
+ requiresIndependentPaymentReview?:boolean;
  adjustments:Array<{id:string;kind:'debit'|'credit';amountMinor:number;reason:string;createdAt:string}>;
  payments:Array<{id:string;method:'cash'|'bank_transfer';reference:string;amountMinor:number;
  status:string;recordedBy:string;recordedByName:string|null;reviewedBy:string|null;

@@ -5,6 +5,7 @@ import type {CollectionResponse,Id,ItemResponse} from './types';
 export interface LiveProperty{
  id:Id;name:string;address:string|null;contactEmail:string|null;contactPhone:string|null;
  timeZone:string;currency:string;
+ requireIndependentPaymentReview?:boolean;
 }
 export interface LiveRoomType{id:Id;hotelId:Id;name:string;maxOccupancy:number;}
 export interface LiveRoom{id:Id;hotelId:Id;number:string;floor:number|null;roomTypeId:Id;roomTypeName:string;maxOccupancy:number;}
@@ -19,6 +20,7 @@ export type LiveRoomFilters={page?:number;perPage?:number;floor?:number;search?:
 export const getLiveProperty=()=>getJson<ItemResponse<LiveProperty>>(hotelPath(''));
 export interface UpdateHotelProfileInput{
  name:string;address:string|null;contactEmail:string|null;contactPhone:string|null;
+ requireIndependentPaymentReview?:boolean;
 }
 export const updateLiveProperty=(body:UpdateHotelProfileInput)=>
  requestJson<ItemResponse<LiveProperty>>(hotelPath(''),{method:'PATCH',body});

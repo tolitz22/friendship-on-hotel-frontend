@@ -117,7 +117,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     await recordBankEvidence(bookingId,requestKey,bankReference.trim(),amountMinor,
      potentialDuplicate&&allowSecond?duplicateReason.trim():undefined);
     if(readSession().hotelId!==hotelId)return;
-    setNotice('Bank-transfer evidence recorded. An independent manager must review it before settlement.');
+    setNotice('Bank-transfer evidence recorded. An authorized manager must check the actual bank credit before settlement.');
    }
    setPaymentSaved(true);
    idempotencyKey.current=crypto.randomUUID();

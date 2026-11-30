@@ -15,6 +15,7 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
  const manager=!!hotelId&&user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const client=useQueryClient();
  const ledger=useLiveFolioLedger(bookingId);
+ const independent=ledger.data?.data.requiresIndependentPaymentReview!==false;
  const [amount,setAmount]=useState('');
  const [kind,setKind]=useState<'credit'|'debit'>('debit');
  const [category,setCategory]=useState('Extra service');
@@ -129,14 +130,14 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
   const {paymentId}=reviewDialog;
   const payment=ledger.data?.data.payments.find(p=>p.id===paymentId);
   if(payment?.status!=='pending_review'||readSession().hotelId!==hotelId||
-   (decision==='confirm'&&payment.method==='bank_transfer'&&payment.recordedBy===user?.id))return;
+   (decision==='confirm'&&independent&&payment.method==='bank_transfer'&&payment.recordedBy===user?.id))return;
   const note=reviewNote.trim();
   setBusy(true);setReviewError('');setNotice('');
   try{
    await reviewFolioPayment(bookingId,paymentId,decision,note);
    if(readSession().hotelId!==hotelId)return;
    setNotice(decision==='confirm'
-    ?'Payment evidence staff-confirmed. Independent verification and allocation are still required.'
+    ?'Payment evidence staff-confirmed. Evidence verification and allocation are still required.'
     :'Payment evidence rejected. The original record remains in the audit history.');
    setReviewDialog(null);
    void refresh();
@@ -200,16 +201,16 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
   </>}
   {mode==='review'&&<details className="billing-review-list billing-review-details" open>
    <summary><strong>Payment records waiting for manager review</strong>
-    <span>{mode==='review'?'Independent manager confirmation':'View reviews'}</span></summary>
+    <span>{mode==='review'?'Authorized payment confirmation':'View reviews'}</span></summary>
    <QueryFeedback loading={ledger.isPending} error={ledger.error} onRetry={()=>void ledger.refetch()}/>
    {ledger.data?.data.payments.filter(p=>p.status==='pending_review').map(p=><div className="billing-review-item" key={p.id}>
     <div><strong>Payment #{p.id} · {p.method==='bank_transfer'?'Bank transfer':'Cash'}</strong>
      <span>{p.reference} · {formatBillingMoney(p.amountMinor,ledger.data!.data.summary.currency)}</span></div>
-    {p.method==='bank_transfer'&&p.recordedBy===user?.id&&<p className="billing-advisory">
+    {independent&&p.method==='bank_transfer'&&p.recordedBy===user?.id&&<p className="billing-advisory">
      Another administrator must independently confirm the bank-transfer record you created.</p>}
     <div className="billing-review-actions">
      <button type="button" className="btn-primary" disabled={!canWrite||
-      (p.method==='bank_transfer'&&p.recordedBy===user?.id)}
+      (independent&&p.method==='bank_transfer'&&p.recordedBy===user?.id)}
       onClick={()=>openReview(p.id,'confirm')}><ShieldCheck size={15}/> Confirm evidence</button>
      <button type="button" className="btn-inline" disabled={!canWrite}
       onClick={()=>openReview(p.id,'reject')}>Reject evidence</button>
@@ -274,7 +275,7 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
     aria-labelledby="payment-evidence-review-title" aria-describedby="payment-evidence-review-description"
     className="billing-action-modal billing-evidence-dialog">
     <div className="billing-action-modal-header">
-     <div><span className="rr-eyebrow">INDEPENDENT PAYMENT REVIEW</span>
+     <div><span className="rr-eyebrow">PAYMENT EVIDENCE REVIEW</span>
       <h3 id="payment-evidence-review-title">{reviewDialog.decision==='choose'?'Review payment #'+reviewDialog.paymentId:reviewDialog.decision==='confirm'
        ?'Confirm payment evidence':'Reject payment evidence'}</h3>
       <p id="payment-evidence-review-description">Check the actual receipt or supporting evidence before making a decision.
@@ -288,7 +289,7 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
      if(ledger.isPending||ledger.isError)return <QueryFeedback loading={ledger.isPending} error={ledger.error} onRetry={()=>void ledger.refetch()}/>;
      if(!payment)return <p role="alert">This payment is no longer available. Close and refresh the bill.</p>;
      const selfBank=reviewDialog.decision!=='reject'
-      &&payment.method==='bank_transfer'&&payment.recordedBy===user?.id;
+      &&independent&&payment.method==='bank_transfer'&&payment.recordedBy===user?.id;
      return <div className="billing-evidence-modal-body">
       <div className="billing-evidence-summary">
        <div><span>Payment</span><strong>#{payment.id} · {payment.method==='cash'?'Cash':'Bank transfer'}</strong></div>

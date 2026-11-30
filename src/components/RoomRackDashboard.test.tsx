@@ -42,7 +42,8 @@ describe('Room rack tile accessibility',()=>{
 
 describe('Responsive and keyboard interaction contract',()=>{
  it('keeps drawer dialog semantics, Escape closure, focus containment and restoration',()=>{
-  expect(rackSource).toContain('role="dialog" aria-modal="true"');
+  expect(rackSource).toContain("role={inline?'region':'dialog'}");
+  expect(rackSource).toContain('aria-modal={inline?undefined:true}');
   expect(rackSource).toContain("if(event.key==='Escape')");
   expect(rackSource).toContain("event.key!=='Tab'");
   expect(rackSource).toContain('restoreFocus();');

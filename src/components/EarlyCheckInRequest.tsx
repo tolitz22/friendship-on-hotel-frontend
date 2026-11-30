@@ -45,7 +45,7 @@ export function EarlyCheckInRequest({record,today}:{record:LiveRecord;today:stri
   <div className="stay-early-request-icon"><Clock3 size={19}/></div>
   <div className="stay-early-request-content">
    <strong>Guest arriving before the booked date?</strong>
-   <p>Scheduled check-in: {dateLabel(record.checkIn)}. Early arrival requires another manager's approval and will be recorded as <b>Early check-in</b>.</p>
+   <p>Scheduled check-in: {dateLabel(record.checkIn)}. Priced stays require a reviewed date and charge amendment before check-in. Unpriced stays require another manager's approval.</p>
    {requests.isError&&<p role="alert" className="stay-feedback-error">Could not check existing requests. Refresh before submitting a duplicate.</p>}
    {pending&&<p className="stay-early-pending"><ShieldCheck size={15}/> Early check-in awaiting manager review. No check-in has been recorded.
     <button type="button" className="stay-text-button" onClick={()=>void requests.refetch()}>Refresh</button>
@@ -61,7 +61,7 @@ export function EarlyCheckInRequest({record,today}:{record:LiveRecord;today:stri
     <textarea id="early-check-in-reason" className="wizard-input" rows={3} maxLength={1000}
      disabled={busy} value={reason} onChange={e=>change(e.target.value)}
      placeholder="Explain the guest's early arrival and any additional-night fee consideration."/>
-    <small>A different manager must verify the request and room availability. Approval records check-in immediately; no charge is created automatically.</small>
+    <small>A different manager must verify the request and room availability. For priced bookings, a manager must review and save the additional night through Modify stay dates before normal check-in. This approval cannot add an unpriced night.</small>
     <div className="stay-early-form-actions">
      <button type="button" className="btn-primary" disabled={busy||reason.trim().length<10}
       onClick={()=>void submit()}>{busy?'Submitting…':'Send for manager approval'}</button>

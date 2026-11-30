@@ -363,11 +363,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
         :'Review the bill and confirm the guest has departed.'}</p>
       </div>
      </div>
-     {expiredStay&&<div className="stay-operation-impact">
+     {(expiredStay||isConfirmed&&record.checkIn>hotelDate)&&<div className="stay-operation-impact">
       <strong>{dateLabel(record.checkIn)} – {dateLabel(record.checkOut)}</strong>
-      <p>Hotel date: {dateLabel(hotelDate)}. {manager?'Modify dates if the guest still intends to stay. Review cancellation and deposit obligations before resolving a missed arrival.':'Ask a manager to resolve the expired booking.'}</p>
+      <p>Hotel date: {dateLabel(hotelDate)}. {expiredStay?(manager?'Modify dates if the guest still intends to stay. Review cancellation and deposit obligations before resolving a missed arrival.':'Ask a manager to resolve the expired booking.'):(manager?'For a day-early arrival, review the additional night and save a priced amendment before checking in.':'Ask a manager to review and amend the extra night before check-in.')}</p>
       {manager&&<div style={{display:'grid',gap:10,marginTop:16}}>
-       <button type="button" className="btn-primary" disabled={busy} onClick={()=>{setNewArrival(hotelDate);setNewDeparture(addDays(hotelDate,1));setAmendError('');setAmendPreview(null);amendDialog.current?.showModal();}}>Modify stay dates <ArrowRight size={16}/></button>
+       <button type="button" className="btn-primary" disabled={busy} onClick={()=>{setNewArrival(hotelDate);setNewDeparture(expiredStay?addDays(hotelDate,1):record.checkOut);setAmendError('');setAmendPreview(null);amendDialog.current?.showModal();}}>Modify stay dates <ArrowRight size={16}/></button>
       </div>}
 
       <dialog ref={amendDialog} className="billing-action-modal" style={{position:'fixed',inset:0,margin:'auto',width:'min(480px, calc(100% - 32px))',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',color:'var(--text)'}} aria-label="Modify stay dates" onCancel={event=>{if(busy)event.preventDefault();}}>

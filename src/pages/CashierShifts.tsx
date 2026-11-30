@@ -6,7 +6,7 @@ import {useHotelAuth} from '../components/AuthProvider';
 import {Heading,Panel} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {readSession} from '../api/session';
-import {getCashShiftHistory,openCashierShift,reconcileCashShift,submitCashCount,useCashierShifts,useCashierShiftDetails,useCurrentCashierShift} from '../api/cashierShifts';
+import {submitFlaggedRecount,approveFlaggedRecount,getCashShiftHistory,openCashierShift,reconcileCashShift,submitCashCount,useCashierShifts,useCashierShiftDetails,useCurrentCashierShift} from '../api/cashierShifts';
 import type {CashierShift} from '../api/cashierShifts';
 import {readableDateTime} from '../lib/format';
 import {listHotelStaff} from '../api/liveStaff';
@@ -34,6 +34,9 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
  const canRecord=manager||!!permissions?.includes('expense.record')&&permissions.includes('cashier.write');
  const [count,setCount]=useState('');
  const [note,setNote]=useState('');
+ const [recountEvidence,setRecountEvidence]=useState('');
+ const [recountNote,setRecountNote]=useState('');
+ const [reviewRecountNote,setReviewRecountNote]=useState('');
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [result,setResult]=useState('');
@@ -46,6 +49,22 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
   enabled:historyOpen&&!!hotelId,
   queryFn:()=>getCashShiftHistory(hotelId!,shift.id),retry:false,
  });
+ const recount=shift.latestRecount;
+ async function resolveFlagged(action:'submit'|'approve'){
+  if(!hotelId||busy||shift.status!=='flagged')return;
+  setBusy(true);setError('');setResult('');
+  try{
+   if(action==='submit'){
+    if(!ownShift||!validMoney(count)||recountEvidence.trim().length<3||recountNote.trim().length<10)throw new Error('Enter the actual recount, evidence reference and explanation.');
+    await submitFlaggedRecount(hotelId,shift.id,minor(count),recountEvidence.trim(),recountNote.trim());
+   }else{
+    if(!manager||ownShift||!recount||reviewRecountNote.trim().length<10)throw new Error('Independent verification and a review note are required.');
+    await approveFlaggedRecount(hotelId,shift.id,recount.id,reviewRecountNote.trim());
+   }
+   if(readSession().hotelId===hotelId){setResult(action==='submit'?'Recount submitted for independent review.':'Verified recount approved; shift reconciled.');setCount('');setRecountEvidence('');setRecountNote('');setReviewRecountNote('');onChange();}
+  }catch(e){setError(e instanceof Error?e.message:'Outcome unclear; refresh the shift before retrying.');}
+  finally{setBusy(false);}
+ }
  async function run(action:'close'|'reconcile'|'flag'){
   if(!hotelId||busy)return;
   setBusy(true);setError('');setResult('');
@@ -177,6 +196,27 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
    </div>
   </div>}
   {ownShift&&shift.status==='submitted'&&<p className="cash-shift-alert"><Clock3 size={15}/> This shift is awaiting review by another manager. A new shift cannot start until this is resolved.</p>}
+  {shift.status==='flagged'&&<section className="cash-shift-close-form" aria-label="Flagged shift resolution">
+   <h4>Resolve cash discrepancy</h4>
+   <p className="cash-shift-explainer">Recount the physical drawer and document evidence. The original count remains in the audit history. A genuine shortage or overage requires separate financial disposition and cannot be cleared by this action.</p>
+   {recount&&<div className="cash-shift-metrics">
+    <div><small>Latest recount</small><strong>{money(recount.countedCashMinor,shift.currency)}</strong></div>
+    <div><small>Evidence reference</small><strong>{recount.evidenceReference}</strong></div>
+    <div><small>Explanation</small><strong>{recount.note}</strong></div>
+   </div>}
+   {ownShift&&<>
+    <label>Actual cash recounted<input className="wizard-input" inputMode="decimal" value={count} disabled={busy} onChange={e=>setCount(e.target.value)} placeholder="0.00"/></label>
+    <label>Count sheet / evidence reference<input className="wizard-input" value={recountEvidence} maxLength={120} disabled={busy} onChange={e=>setRecountEvidence(e.target.value)}/></label>
+    <label>Recount explanation<textarea className="wizard-input" rows={2} value={recountNote} maxLength={1000} disabled={busy} onChange={e=>setRecountNote(e.target.value)}/></label>
+    <button type="button" className="btn-primary" disabled={busy||!validMoney(count)||recountEvidence.trim().length<3||recountNote.trim().length<10} onClick={()=>void resolveFlagged('submit')}>{recount?'Submit new recount':'Submit recount'}</button>
+   </>}
+   {manager&&!ownShift&&recount&&<>
+    <label>Independent verification note<textarea className="wizard-input" rows={2} value={reviewRecountNote} maxLength={1000} disabled={busy} onChange={e=>setReviewRecountNote(e.target.value)} placeholder="Explain how the actual count and evidence were independently verified"/></label>
+    <button type="button" className="btn-primary" disabled={busy||reviewRecountNote.trim().length<10||recount.countedCashMinor!==shift.expectedCashMinor||(shift.expectedCashMinor??-1)<0||shift.unconfirmedReceiptCount>0||(shift.unreviewedExpenseCashReturnCount??0)>0} onClick={()=>void resolveFlagged('approve')}>Approve verified recount</button>
+    {recount.countedCashMinor!==shift.expectedCashMinor&&<p role="status">The recount still differs from expected cash. Keep the shift flagged for financial investigation.</p>}
+   </>}
+   {manager&&!ownShift&&!recount&&<p>Waiting for the owning cashier to submit a documented recount.</p>}
+  </section>}
   {shift.managerNote&&<p><strong>Reconciliation note:</strong> {shift.managerNote}</p>}
   <button type="button" className="cash-shift-history-toggle" onClick={()=>setHistoryOpen(v=>!v)}
    aria-expanded={historyOpen}><History size={15}/>{historyOpen?'Hide':'View'} shift activity</button>

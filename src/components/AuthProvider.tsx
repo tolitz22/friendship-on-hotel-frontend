@@ -11,6 +11,7 @@ interface AuthContextValue{
  user:StaffProfile|null;
  hotelId:string|null;
  pending:boolean;
+ restoringSession:boolean;
  signIn:(email:string,password:string)=>Promise<void>;
  signOut:()=>Promise<void>;
  selectHotel:(id:string)=>void;
@@ -22,7 +23,8 @@ export function AuthProvider({children}:{children:ReactNode}){
  const cookieMode=dataMode==='api'&&isCookieAuth();
  const [user,setUser]=useState<StaffProfile|null>(null);
  const [hotelId,setHotelId]=useState<string|null>(null);
- const [pending,setPending]=useState(cookieMode||(!cookieMode&&dataMode==='api'&&!!readSession().token));
+ const [restoringSession,setRestoringSession]=useState(()=>cookieMode||(dataMode==='api'&&!!readSession().token));
+ const [pending,setPending]=useState(restoringSession);
 
  useEffect(()=>{
   if(!cookieMode)return;
@@ -56,7 +58,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    }catch{
     if(!cancelled){clearSession();setUser(null);setHotelId(null);}
    }finally{
-    if(!cancelled)setPending(false);
+    if(!cancelled){setPending(false);setRestoringSession(false);}
    }
   };
   void restore();
@@ -124,7 +126,7 @@ export function AuthProvider({children}:{children:ReactNode}){
   catch{/* Clear client state even if logout fails; server session may persist until expiry. */}
   finally{clearSession();setUser(null);setHotelId(null);queryClient.clear();setPending(false);}
  };
- return <AuthContext.Provider value={{user,hotelId,pending,signIn,signOut,selectHotel}}>{children}</AuthContext.Provider>;
+ return <AuthContext.Provider value={{user,hotelId,pending,restoringSession,signIn,signOut,selectHotel}}>{children}</AuthContext.Provider>;
 }
 export function useHotelAuth(){
  const context=useContext(AuthContext);

@@ -77,7 +77,7 @@ export function AppShell(){
  const navigate=useNavigate();
  const [bookingSearch,setBookingSearch]=useState('');
  const adminProfile=useRef<HTMLDetailsElement>(null);
- const {user,hotelId,selectHotel,signOut,pending}=useHotelAuth();
+ const {user,hotelId,selectHotel,signOut,pending,restoringSession}=useHotelAuth();
  useStaffRealtime(dataMode==='api'&&!user?.mustChangePassword?hotelId:null,user?.id);
  const messageInbox=useMessageInbox(hotelId,user?.id);
  const unreadMessages=messageInbox.data?.data.reduce((sum,c)=>sum+Number(c.unread),0)??0;
@@ -153,7 +153,15 @@ export function AppShell(){
   }
  };
  if(dataMode==='api'&&!user&&['/forgot-password','/reset-password','/accept-invitation'].includes(pathname))return <Outlet/>;
- // Keep the sign-in form mounted during session restoration and login so errors and input survive failed attempts.
+ // Hide both the login and protected content until initial session verification completes.
+ if(dataMode==='api'&&restoringSession)return <main className="flex min-h-screen min-h-dvh items-center justify-center bg-[var(--canvas)] px-6 text-[var(--text)]" aria-busy="true">
+  <div role="status" className="flex flex-col items-center gap-3 text-sm text-[var(--muted)]">
+   <span aria-hidden="true" className="grid size-11 place-items-center rounded-xl bg-[#f28c00] text-base font-extrabold text-[#222326]">FO</span>
+   <span aria-hidden="true" className="size-5 rounded-full border-2 border-[var(--border)] border-t-[var(--accent)] motion-safe:animate-spin"/>
+   <span>Checking your session…</span>
+  </div>
+ </main>;
+ // Keep the form mounted during interactive login so errors and input survive failed attempts.
  if(dataMode==='api'&&!user)return <StaffSignIn/>;
  if(dataMode==='api'&&user?.mustChangePassword)return <div className="app-layout">
   <main className="main-area">

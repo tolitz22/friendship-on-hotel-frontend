@@ -62,7 +62,7 @@ const choiceSchema=z.object({
  data:z.array(z.object({
   id,number:z.string(),floor:z.number().int().nonnegative().nullable(),
   roomTypeId:id,status:z.enum(['available','unavailable']),
-  reason:z.enum(['maintenance_block','reservation_conflict']).nullable(),
+  reason:z.enum(['maintenance_block','reservation_conflict','not_ready']).nullable(),
   current:z.boolean(),
  })),
  meta:z.object({
@@ -86,8 +86,8 @@ export function parseRoomChoices(raw:unknown,hotelId:string,record:LiveRecord){
 export function useLiveRoomChoices(record:LiveRecord|null,page:number,enabled:boolean){
  const {hotelId}=readSession();
  return useQuery({
-  queryKey:['live','room-choices',hotelId,record?.id,record?.checkIn,record?.checkOut,page],
-  enabled:!!hotelId&&!!record&&enabled&&record.lifecycleState==='confirmed',
+  queryKey:['live','room-choices',hotelId,record?.id,record?.checkIn,record?.checkOut,record?.lifecycleState,record?.assignedRoomId,page],
+  enabled:!!hotelId&&!!record&&enabled&&['confirmed','checked_in'].includes(record.lifecycleState??''),
   queryFn:async()=>parseRoomChoices(await getJson<unknown>(
    hotelPath('/bookings/'+encodeURIComponent(record!.id)+'/room-choices'),
    {page,per_page:24},
@@ -188,4 +188,15 @@ export async function transitionLiveStay(hotelId:string,record:LiveRecord,operat
   {method:'POST',...(confirmedDepartureAt?{body:{confirmedDepartureAt}}:{})}
  );
  return parseTransition(response,record,operation);
+}
+
+export async function transferLiveRoom(hotelId:string,record:LiveRecord,roomId:string,reason:string){
+ checkHotel(hotelId);
+ if(record.lifecycleState!=='checked_in'||!record.assignedRoomId||record.assignedRoomId===roomId||!id.safeParse(roomId).success||reason.trim().length<10)throw new Error('Select another ready room and explain the transfer.');
+ const result=z.object({data:z.object({bookingId:id,roomId:id,previousRoomId:id,transferId:id,housekeepingTaskId:id,unchanged:z.literal(false)})}).parse(await requestJson<unknown>(
+  hotelPath('/bookings/'+encodeURIComponent(record.id)+'/transfer-room'),
+  {method:'POST',body:{roomId:Number(roomId),fromRoomId:Number(record.assignedRoomId),reason:reason.trim()}}
+ )).data;
+ if(result.bookingId!==record.id||result.roomId!==roomId||result.previousRoomId!==record.assignedRoomId)throw new Error('Unexpected transfer result. Refresh booking records.');
+ return result;
 }

@@ -334,7 +334,7 @@ export function LiveRoomCalendar(){
           :(bar.item.guestName||bar.item.reference))
          :(bar.item.reason||'Maintenance');
         const visibleDay=bar.item.checkIn<dates.start?dates.start:bar.item.checkIn;
-        return <button type="button" key={bar.item.id}
+        return <button type="button" key={bar.item.id+'-'+bar.item.checkIn+'-'+bar.item.checkOut}
          className={'rack-booking-bar '+(booking?(bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':'rack-bar-reserved'):'rack-bar-block')
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
@@ -386,7 +386,7 @@ export function LiveRoomCalendar(){
        </div>}
        {selectedBookings.length>0&&<div className="lrc-modal-section">
         <h3>Bookings ({selectedBookings.length})</h3>
-        {selectedBookings.map(booking=><div key={booking.id} className="lrc-modal-booking">
+        {selectedBookings.map(booking=><div key={booking.id+'-'+booking.checkIn} className="lrc-modal-booking">
          <div className="lrc-modal-line"><strong>{booking.guestName??booking.reference}</strong>
           <span>{booking.status?.replaceAll('_',' ')??'Status unknown'}</span>
          </div>
@@ -437,7 +437,7 @@ export function LiveRoomCalendar(){
        {(selectedBookings.length+selectedBlocks.length>1||overlappingBookings.length>0)&&
         <div className="lrc-modal-warning" role="alert"><AlertTriangle size={17}/>
          <div>Overlapping booking or maintenance records detected. Review before changing inventory.
-          {overlappingBookings.map(b=><p key={b.id}>{b.reference}: {b.checkIn} – {b.checkOut}</p>)}
+          {overlappingBookings.map(b=><p key={b.id+'-'+b.checkIn}>{b.reference}: {b.checkIn} – {b.checkOut}</p>)}
          </div>
         </div>}
        {selected.day>=today&&selectedBookings.length===0&&selectedBlocks.length===0&&<div className="lrc-stay-picker">

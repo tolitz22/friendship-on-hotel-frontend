@@ -195,7 +195,7 @@ export async function transferLiveRoom(hotelId:string,record:LiveRecord,roomId:s
  if(record.lifecycleState!=='checked_in'||!record.assignedRoomId||record.assignedRoomId===roomId||!id.safeParse(roomId).success||reason.trim().length<10)throw new Error('Select another ready room and explain the transfer.');
  const result=z.object({data:z.object({bookingId:id,roomId:id,previousRoomId:id,transferId:id,housekeepingTaskId:id,unchanged:z.literal(false)})}).parse(await requestJson<unknown>(
   hotelPath('/bookings/'+encodeURIComponent(record.id)+'/transfer-room'),
-  {method:'POST',body:{roomId:Number(roomId),fromRoomId:Number(record.assignedRoomId),reason:reason.trim()}}
+  {method:'POST',body:{roomId:Number(roomId),fromRoomId:Number(record.assignedRoomId),reason:reason.trim(),guestMoved:true}}
  )).data;
  if(result.bookingId!==record.id||result.roomId!==roomId||result.previousRoomId!==record.assignedRoomId)throw new Error('Unexpected transfer result. Refresh booking records.');
  return result;

@@ -1,6 +1,6 @@
 import {useRef,useState,type FormEvent} from 'react';
 import {Link} from '@tanstack/react-router';
-import {AlertCircle,ArrowRight,BedDouble,Eye,EyeOff,Hotel,LoaderCircle,LockKeyhole,Mail} from 'lucide-react';
+import {AlertCircle,Eye,EyeOff,LoaderCircle} from 'lucide-react';
 import {useHotelAuth} from './AuthProvider';
 import {ApiError,isCookieAuth} from '../api/http';
 
@@ -31,64 +31,42 @@ export function StaffSignIn(){
   catch(caught){setError(signInError(caught));setVisible(false);}
   finally{lock.current=false;setSubmitting(false);}
  }
- const inputClass='min-h-13 w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] py-3 pl-11 text-base text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] disabled:opacity-60';
- return <main className="min-h-screen min-h-dvh bg-[var(--canvas)] text-[var(--text)] lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)]">
-  <aside className="relative hidden min-h-screen overflow-hidden bg-[#222326] px-12 py-10 text-white lg:flex lg:flex-col xl:px-16">
-   <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,#f28c0026,transparent_65%)]"/>
-   <div className="relative flex items-center gap-3">
-    <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#f28c00] text-lg font-extrabold text-[#222326]">FO</span>
-    <div><p className="text-base font-semibold">Friendship On Hotel</p><p className="text-xs text-white/65">Property management system</p></div>
-   </div>
-   <div className="relative my-auto max-w-lg py-16">
-    <div aria-hidden="true" className="mb-8 grid size-16 place-items-center rounded-2xl border border-white/15 bg-white/5 text-[#ffb84e]"><Hotel size={32}/></div>
-    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#ffb84e]">Your hotel workspace</p>
-    <h2 className="mt-4 text-4xl font-semibold leading-tight tracking-tight xl:text-5xl">A smoother day starts here.</h2>
-    <p className="mt-5 max-w-sm text-base leading-relaxed text-white/70">Manage guest stays, room readiness and daily hotel operations in one place.</p>
-    <div className="mt-9 flex items-center gap-3 border-t border-white/15 pt-6 text-sm text-white/70"><BedDouble size={20} className="shrink-0 text-[#ffb84e]"/> Built for your entire hotel team.</div>
-   </div>
-   <p className="relative text-xs text-white/55">Friendship On Hotel PMS · Staff workspace</p>
-  </aside>
-  <section aria-labelledby="staff-signin-heading" className="flex min-h-dvh min-w-0 flex-col justify-center px-6 py-10 sm:px-12 lg:px-16">
-   <div className="mx-auto w-full max-w-[420px]">
-    <div className="mb-10 flex items-center gap-3 lg:hidden">
-     <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#f28c00] font-extrabold text-[#222326]">FO</span>
-     <div><p className="text-sm font-semibold">Friendship On Hotel</p><p className="text-xs text-[var(--muted)]">Property management system</p></div>
-    </div>
-    <header className="mb-8">
-     <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[var(--muted)]">Staff portal</p>
-     <h1 id="staff-signin-heading" className="text-3xl font-bold tracking-tight sm:text-4xl">Welcome back</h1>
-     <p className="mt-3 text-sm leading-relaxed text-[var(--muted)]">Sign in to your hotel workspace using your staff account.</p>
-    </header>
-    <form onSubmit={submit} className="flex flex-col gap-5">
+ const inputClass='min-h-12 w-full min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-base text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--accent)] disabled:opacity-60';
+ return <main className="flex min-h-screen min-h-dvh flex-col items-center justify-center bg-[var(--canvas)] px-5 py-8 text-[var(--text)] sm:px-8 sm:py-12">
+  <div className="w-full max-w-[400px]">
+   <header className="mb-7 flex flex-col items-center text-center">
+    <span aria-hidden="true" className="mb-3 grid size-12 place-items-center rounded-xl bg-[#f28c00] text-lg font-extrabold text-[#222326]">FO</span>
+    <p className="text-base font-semibold tracking-tight">Friendship On Hotel</p>
+    <p className="mt-0.5 text-xs text-[var(--muted)]">Property management system</p>
+   </header>
+   <section aria-labelledby="staff-signin-heading" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-8">
+    <h1 id="staff-signin-heading" className="text-2xl font-semibold tracking-tight">Sign in</h1>
+    <p className="mt-1.5 text-sm text-[var(--muted)]">Access your hotel workspace.</p>
+    <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
      <div>
-      <label htmlFor="staff-email" className="mb-2 block text-sm font-semibold">Email address</label>
-      <div className="relative">
-       <Mail aria-hidden="true" size={19} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]"/>
-       <input id="staff-email" name="email" type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" value={email} onChange={e=>{setEmail(e.target.value);setError('');}} disabled={busy} className={inputClass+' pr-4'}/>
-      </div>
+      <label htmlFor="staff-email" className="mb-1.5 block text-sm font-medium">Email address</label>
+      <input id="staff-email" name="email" type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false} placeholder="you@example.com" value={email} onChange={e=>{setEmail(e.target.value);setError('');}} disabled={busy} className={inputClass}/>
      </div>
      <div>
-      <label htmlFor="staff-password" className="mb-2 block text-sm font-semibold">Password</label>
+      <label htmlFor="staff-password" className="mb-1.5 block text-sm font-medium">Password</label>
       <div className="relative">
-       <LockKeyhole aria-hidden="true" size={19} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]"/>
-       <input id="staff-password" name="password" type={visible?'text':'password'} required autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e=>{setPassword(e.target.value);setError('');}} disabled={busy} className={inputClass+' pr-14'}/>
-       <button type="button" aria-label={visible?'Hide password':'Show password'} aria-controls="staff-password" disabled={busy} onClick={()=>setVisible(value=>!value)} className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:bg-[var(--canvas)] hover:text-[var(--text)]">{visible?<EyeOff aria-hidden="true" size={20}/>:<Eye aria-hidden="true" size={20}/>}</button>
+       <input id="staff-password" name="password" type={visible?'text':'password'} required autoComplete="current-password" placeholder="Enter your password" value={password} onChange={e=>{setPassword(e.target.value);setError('');}} disabled={busy} className={inputClass+' pr-13'}/>
+       <button type="button" aria-label={visible?'Hide password':'Show password'} aria-controls="staff-password" disabled={busy} onClick={()=>setVisible(value=>!value)} className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-md text-[var(--muted)] hover:bg-[var(--canvas)] hover:text-[var(--text)]">{visible?<EyeOff aria-hidden="true" size={19}/>:<Eye aria-hidden="true" size={19}/>}</button>
       </div>
-      <div className="mt-2 flex justify-end"><Link to="/forgot-password" className="inline-flex min-h-11 items-center rounded-md text-sm font-semibold text-[var(--text)] underline decoration-[var(--accent)] underline-offset-4 hover:decoration-2">Forgot your password?</Link></div>
+      <div className="mt-1 flex justify-end"><Link to="/forgot-password" className="inline-flex min-h-11 items-center rounded-md text-sm font-medium text-[var(--text)] underline decoration-[var(--accent)] underline-offset-4 hover:decoration-2">Forgot password?</Link></div>
      </div>
-     {error&&<div role="alert" className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm leading-relaxed text-red-700 dark:text-red-300"><AlertCircle aria-hidden="true" size={18} className="mt-0.5 shrink-0"/><span className="text-[var(--text)]">{error}</span></div>}
-     <button type="submit" disabled={busy} className="flex min-h-13 w-full items-center justify-center gap-2 rounded-xl bg-[#f28c00] px-5 py-3.5 text-base font-bold text-[#222326] hover:bg-[#e58000] disabled:cursor-not-allowed disabled:opacity-65">
-      {busy?<LoaderCircle size={19} aria-hidden="true" className="motion-safe:animate-spin"/>:null}
+     {error&&<div role="alert" className="flex items-start gap-2.5 rounded-lg border border-red-500/40 bg-red-500/10 p-3 text-sm leading-relaxed"><AlertCircle aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-red-600"/><span>{error}</span></div>}
+     <button type="submit" disabled={busy} className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#f28c00] px-4 py-3 text-sm font-semibold text-[#222326] hover:bg-[#e58000] disabled:cursor-not-allowed disabled:opacity-65">
+      {busy&&<LoaderCircle size={18} aria-hidden="true" className="motion-safe:animate-spin"/>}
       {submitting?'Signing in…':pending?'Checking your staff session…':'Sign in'}
-      {!busy&&<ArrowRight size={19} aria-hidden="true"/>}
      </button>
      <span role="status" className="sr-only">{submitting?'Signing in…':pending?'Checking your staff session…':''}</span>
     </form>
-    <footer className="mt-8 border-t border-[var(--border)] pt-5">
-     <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[var(--muted)]"><LockKeyhole aria-hidden="true" size={16} className="mt-0.5 shrink-0"/><p>{isCookieAuth()?'Your session may stay active until it expires. Always sign out on shared devices.':import.meta.env.VITE_AUTH_PERSISTENCE!=='memory'?'Closing this tab ends local access. Always sign out on shared devices.':'Refreshing this page signs you out.'}</p></div>
-     <p className="mt-5 text-center text-xs leading-relaxed text-[var(--muted)]">Need an account? Contact your hotel administrator.</p>
-    </footer>
-   </div>
-  </section>
+   </section>
+   <footer className="mt-5 space-y-2 text-center text-xs leading-relaxed text-[var(--muted)]">
+    <p>Need help? Contact your hotel administrator.</p>
+    <p>{isCookieAuth()?'Always sign out on shared devices.':import.meta.env.VITE_AUTH_PERSISTENCE!=='memory'?'Closing this tab ends local access. Sign out on shared devices.':'Refreshing this page signs you out.'}</p>
+   </footer>
+  </div>
  </main>;
 }

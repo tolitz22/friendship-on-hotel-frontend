@@ -9,8 +9,11 @@ async function openCashierPage(page:Page,email:string,password:string){
  await expect(page.locator('.workspace-nav, .auth-hotel-list').first()).toBeVisible();
  if(await page.locator('.auth-hotel-list').isVisible())
   await page.locator('.auth-hotel-list button').first().click();
- await page.getByRole('navigation',{name:'Hotel workspace navigation'})
-  .getByRole('link',{name:/Cashier shifts|Cash reconciliation/i}).click();
+ const navigation=page.getByRole('navigation',{name:'Hotel workspace navigation'});
+ const cashierShifts=navigation.getByRole('link',{name:/Cashier shifts|Cash reconciliation/i});
+ if(!await cashierShifts.isVisible())
+  await navigation.getByRole('button',{name:'More operations',exact:true}).click();
+ await cashierShifts.click();
  await expect(page.getByText('My cash drawer')).toBeVisible();
 }
 

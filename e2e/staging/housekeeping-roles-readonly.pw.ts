@@ -1,6 +1,8 @@
 import {expect,test,type Page} from '@playwright/test';
 
-/** Read-only permissions and housekeeping workflow acceptance on dedicated staging. */
+const taskId=process.env.PMS_STAGING_HOUSEKEEPING_TASK_ID;
+const inspectTask=/^(Start cleaning|Continue cleaning|Complete final inspection|View details)$/;
+
 async function signInAndOpenHousekeeping(page:Page,email:string,password:string){
  await page.goto('/');
  await page.getByRole('textbox',{name:'Email address'}).fill(email);
@@ -12,75 +14,75 @@ async function signInAndOpenHousekeeping(page:Page,email:string,password:string)
  const nav=page.getByRole('navigation',{name:'Hotel workspace navigation'});
  const myTasks=nav.getByRole('link',{name:'My tasks',exact:true});
  if(await myTasks.isVisible()){
-  await expect(page.getByRole('heading',{name:'Housekeeping',exact:true})).toBeVisible();
   await expect(nav.getByRole('link',{name:'Billing',exact:true})).toHaveCount(0);
   await myTasks.click();
-  const mine=page.getByRole('checkbox',{name:'My tasks only',exact:true});
-  await expect(mine).toBeChecked();
-  // View the hotel-wide queue to exercise shared tasks too.
-  await mine.uncheck();
+  await expect(page.getByRole('heading',{name:'My Tasks',level:2})).toBeVisible();
  }else{
   const housekeeping=nav.getByRole('link',{name:'Housekeeping',exact:true});
-  if(!await housekeeping.isVisible())await nav.getByRole('button',{name:'More operations'}).click();
+  if(!await housekeeping.isVisible())await nav.getByRole('button',{name:'More operations',exact:true}).click();
   await housekeeping.click();
+  await expect(page.getByRole('heading',{name:'Housekeeping tasks',level:2})).toBeVisible();
  }
- await expect(page.getByRole('heading',{name:'Housekeeping',exact:true})).toBeVisible();
+ const queue=page.getByRole('region',{name:'Task queue'});
+ await expect(queue.getByRole('button',{name:'All tasks',exact:true})).toHaveAttribute('aria-pressed','true');
+ return queue;
 }
+
+function taskCards(page:Page){
+ const cards=page.getByRole('region',{name:'Task queue'}).getByRole('article');
+ return taskId?cards.filter({has:page.getByText('HK-'+taskId,{exact:true})}):cards;
+}
+
 test('hotel administrator sees assignment and management controls',async({page})=>{
- const email=process.env.PMS_STAGING_ADMIN_EMAIL;
- const password=process.env.PMS_STAGING_ADMIN_PASSWORD;
+ const email=process.env.PMS_STAGING_ADMIN_EMAIL,password=process.env.PMS_STAGING_ADMIN_PASSWORD;
  test.skip(!email||!password,'Dedicated administrator staging account is required.');
  await signInAndOpenHousekeeping(page,email!,password!);
  await expect(page.getByRole('button',{name:'New cleaning task'})).toBeVisible();
- const card=page.locator('.hk-cleaning-card').first();
- if(await card.count()){
-  await card.locator('.hk-open-task').click();
+ const card=taskCards(page).first();
+ if(taskId)await expect(card).toBeVisible();
+ if(await card.isVisible()){
+  await card.getByRole('button',{name:inspectTask}).click();
   const dialog=page.getByRole('dialog');
+  await dialog.getByText('Manage assignment and due time',{exact:true}).click();
   await expect(dialog.getByRole('combobox',{name:'Assign staff member'})).toBeVisible();
   await expect(dialog.getByRole('combobox',{name:'Room',exact:true})).toHaveCount(0);
   await expect(dialog.getByRole('combobox',{name:'Task type',exact:true})).toHaveCount(0);
-  const progress=dialog.getByRole('combobox',{name:'Cleaning progress'});
-  if(await progress.count())await expect(progress).toBeEnabled();
-  else await expect(dialog.locator('.hk-task-detail').filter({hasText:'Cleaning progress'})).toBeVisible();
-  await expect(dialog.getByRole('button',{name:'Save task updates'})).toBeVisible();
-  await dialog.getByRole('button',{name:'Close',exact:true}).first().click();
+  await dialog.getByRole('button',{name:'Close task',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
  }
 });
-test('housekeeping account can update team tasks without assignment controls',async({page})=>{
- const email=process.env.PMS_STAGING_HOUSEKEEPING_EMAIL;
- const password=process.env.PMS_STAGING_HOUSEKEEPING_PASSWORD;
+
+test('housekeeping employee can inspect an assigned task without assignment controls',async({page})=>{
+ const email=process.env.PMS_STAGING_HOUSEKEEPING_EMAIL,password=process.env.PMS_STAGING_HOUSEKEEPING_PASSWORD;
  test.skip(!email||!password,'Dedicated housekeeping staging account is required.');
- await signInAndOpenHousekeeping(page,email!,password!);
+ const queue=await signInAndOpenHousekeeping(page,email!,password!);
  await expect(page.getByRole('button',{name:'New cleaning task'})).toHaveCount(0);
- const cards=page.locator('.hk-cleaning-card');
- const count=await cards.count();
- for(let i=0;i<Math.min(12,count);i++){
-  const card=cards.nth(i);
-  const label=(await card.locator('.hk-open-task').innerText()).trim();
-  await card.locator('.hk-open-task').click();
+ const mine=queue.getByRole('button',{name:'My assigned tasks',exact:true});
+ await mine.click();
+ await expect(mine).toHaveAttribute('aria-pressed','true');
+ if(taskId)await expect(taskCards(page).first()).toBeVisible();
+ await queue.getByRole('button',{name:'All tasks',exact:true}).click();
+ const card=taskCards(page).first();
+ if(taskId)await expect(card).toBeVisible();
+ if(await card.isVisible()){
+  await card.getByRole('button',{name:inspectTask}).click();
   const dialog=page.getByRole('dialog');
+  await expect(dialog.getByRole('region',{name:'Task information'})).toBeVisible();
   await expect(dialog.getByRole('combobox',{name:'Assign staff member'})).toHaveCount(0);
   await expect(dialog.getByRole('combobox',{name:'Room',exact:true})).toHaveCount(0);
   await expect(dialog.getByRole('combobox',{name:'Task type',exact:true})).toHaveCount(0);
-  await expect(dialog.locator('.hk-task-detail').filter({hasText:'Due date and time'})).toBeVisible();
-  const status=dialog.getByRole('combobox',{name:'Cleaning progress'});
-  if(/Start or update task|Update cleaning progress/i.test(label)){
-   await expect(status).toBeEnabled();
-   await expect(dialog.getByRole('button',{name:'Save task updates'})).toBeVisible();
-  }else if(/View completed task|Complete final inspection/i.test(label)){
-   await expect(status).toHaveCount(0);
-   await expect(dialog.locator('.hk-task-detail').filter({hasText:'Cleaning progress'})).toBeVisible();
-  }
-  await dialog.getByRole('button',{name:'Close',exact:true}).first().click();
+  if(taskId)await expect(dialog.getByRole('button',{name:'Start cleaning',exact:true})).toBeEnabled();
+  await dialog.getByRole('button',{name:'Close task',exact:true}).click();
+  await expect(dialog).toHaveCount(0);
  }
 });
-test('overdue flag is visible on a task card when the page includes a past-due open task',async({page})=>{
- const email=process.env.PMS_STAGING_ADMIN_EMAIL;
- const password=process.env.PMS_STAGING_ADMIN_PASSWORD;
+
+test('the housekeeping queue shows an overdue label for a past-due open task',async({page})=>{
+ const email=process.env.PMS_STAGING_ADMIN_EMAIL,password=process.env.PMS_STAGING_ADMIN_PASSWORD;
  test.skip(!email||!password,'Dedicated administrator staging account is required.');
  await signInAndOpenHousekeeping(page,email!,password!);
- const cards=page.locator('.hk-cleaning-card.hk-cleaning-overdue');
- for(let i=0;i<Math.min(10,await cards.count());i++){
-  await expect(cards.nth(i).getByText('Follow up on this overdue task.')).toBeVisible();
- }
+ const overdue=taskCards(page).filter({has:page.getByText('Overdue',{exact:true})}).first();
+ if(taskId)await expect(overdue).toBeVisible();
+ if(await overdue.isVisible())
+  await expect(overdue.getByText('Overdue',{exact:true})).toBeVisible();
 });

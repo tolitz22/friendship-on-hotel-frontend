@@ -1,0 +1,18 @@
+.public-profile{min-width:0;max-width:920px}
+.public-profile h3{display:flex;align-items:center;gap:8px}
+.pp-status{margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--canvas)}
+.pp-status p{color:var(--muted);font-size:13px;margin:5px 0 0;line-height:1.5}
+.pp-saved{font-size:12px;color:var(--muted)}
+.pp-form,.pp-fields{display:grid;gap:16px;min-width:0}
+.pp-fields{border:0;padding:0;margin:0}
+.pp-fields label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+.pp-fields small{color:var(--muted);font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+.pp-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.pp-fields .wizard-input{width:100%;min-width:0;box-sizing:border-box}
+.pp-fields textarea{resize:vertical}
+.pp-slug{display:flex;gap:8px;min-width:0}
+.pp-slug button{flex:none}
+.pp-fields .pp-ready{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:10px}
+.pp-ready input{margin-top:3px;accent-color:var(--accent)}
+.pp-ready span{display:grid;gap:4px}
+@media(max-width:640px){.pp-grid{grid-template-columns:minmax(0,1fr)}.pp-form .hotel-settings-form-actions{flex-wrap:wrap}.pp-form button{min-height:44px}}

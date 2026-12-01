@@ -1,9 +1,10 @@
 import './HotelSettings.css';
+import {PublicHotelProfilePanel} from '../components/PublicHotelProfilePanel';
 import {prepareHotelLogo,saveHotelLogo,useHotelLogo} from '../api/hotelLogo';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import {Building2,BedDouble,ShieldCheck,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
+import {Building2,BedDouble,ShieldCheck,Globe,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
 import {useLiveCatalogSummary,useLiveProperty,useLiveRoomTypes} from '../api/liveCatalogQueries';
 import {CatalogCreateDialog,type CatalogCreateMode} from '../components/CatalogCreateDialog';
 import {CatalogEditDialog} from '../components/CatalogEditDialog';
@@ -27,7 +28,7 @@ const normalizeProfile=(draft:UpdateHotelProfileInput):UpdateHotelProfileInput=>
 export function LiveSettings(){
  const {hotelId,user}=useHotelAuth();
  const queryClient=useQueryClient();
- const [tab,setTab]=useState<'general'|'rooms'|'policies'>('general');
+ const [tab,setTab]=useState<'general'|'rooms'|'policies'|'website'>('general');
  const [editingProfile,setEditingProfile]=useState(false);
  const [profile,setProfile]=useState<UpdateHotelProfileInput|null>(null);
  const [saving,setSaving]=useState(false);
@@ -82,7 +83,7 @@ export function LiveSettings(){
  <div className="settings-summary"><div><Building2 size={19}/><span>Property</span><strong>{hotel.name}</strong></div>
  <div><BedDouble size={19}/><span>Registered rooms</span><strong>{data.totalRooms}</strong></div>
  <div><ShieldCheck size={19}/><span>Currency</span><strong>{hotel.currency}</strong></div></div>
- <nav className="hs-tabs" aria-label="Hotel settings sections">{([{id:'general',label:'General',Icon:Building2},{id:'rooms',label:'Rooms & floors',Icon:BedDouble},{id:'policies',label:'Policies',Icon:ShieldCheck}] as const).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={18}/>{label}</button>)}</nav>
+ <nav className="hs-tabs" aria-label="Hotel settings sections">{([{id:'general',label:'General',Icon:Building2},{id:'rooms',label:'Rooms & floors',Icon:BedDouble},{id:'policies',label:'Policies',Icon:ShieldCheck},{id:'website',label:'Website',Icon:Globe}] as const).filter(item=>item.id!=='website'||admin).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={18}/>{label}</button>)}</nav>
  <div className="hs-general" hidden={tab!=='general'}>
  {hotelId&&<HotelBranding key={hotelId} hotelId={hotelId} admin={admin}/>}
  <section className="hotel-settings-profile" aria-labelledby="hotel-profile-title">
@@ -132,6 +133,7 @@ export function LiveSettings(){
   </div>
  </section>
  </div>
+ {tab==='website'&&admin&&hotelId&&<PublicHotelProfilePanel key={hotelId} hotelId={hotelId} internalName={hotel.name}/>}
  <div className="hs-section" hidden={tab!=='policies'}>
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>

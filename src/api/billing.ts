@@ -55,7 +55,7 @@ export function calculateCashChange(paymentMinor:number|null,tenderedMinor:numbe
 const paymentSafetyResult=z.object({data:z.object({
  currency:z.string(),
  payments:z.array(z.object({
-  id,reference:z.string(),method:z.enum(['cash','bank_transfer']),
+  id,reference:z.string(),method:z.enum(['cash','bank_transfer','paymongo']),
   amountMinor:z.number().int().nonnegative(),
   status:z.string(),createdAt:z.string(),
   recordedByName:z.string().nullable(),

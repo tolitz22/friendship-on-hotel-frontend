@@ -204,7 +204,7 @@ export function BillingActions({bookingId,signed,mode='full',targetPayment}:{
     <span>{mode==='review'?'Authorized payment confirmation':'View reviews'}</span></summary>
    <QueryFeedback loading={ledger.isPending} error={ledger.error} onRetry={()=>void ledger.refetch()}/>
    {ledger.data?.data.payments.filter(p=>p.status==='pending_review').map(p=><div className="billing-review-item" key={p.id}>
-    <div><strong>Payment #{p.id} · {p.method==='bank_transfer'?'Bank transfer':'Cash'}</strong>
+    <div><strong>Payment #{p.id} · {p.method==='paymongo'?'PayMongo':p.method==='bank_transfer'?'Bank transfer':'Cash'}</strong>
      <span>{p.reference} · {formatBillingMoney(p.amountMinor,ledger.data!.data.summary.currency)}</span></div>
     {independent&&p.method==='bank_transfer'&&p.recordedBy===user?.id&&<p className="billing-advisory">
      Another administrator must independently confirm the bank-transfer record you created.</p>}

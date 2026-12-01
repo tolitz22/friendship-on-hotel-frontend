@@ -212,7 +212,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const verifiedUnallocated=(data?.payments??[]).filter(p=>p.status==='staff_confirmed'
   &&p.verificationStatus==='verified'
   &&p.amountMinor>(allocatedByPayment.get(p.id)??0));
- const nextPayment=unverified[0]??verifiedUnallocated[0]??null;
+ const nextPayment=unverified.find(p=>p.method!=='paymongo')??verifiedUnallocated.find(p=>p.method!=='paymongo')??verifiedUnallocated[0]??null;
  const pendingOtherReviewer=nextPayment?.verificationStatus==='pending'
   &&nextPayment.verificationPreparedBy===user?.id;
  const nextTask=data?.signed?'signed':unconfirmed.length>0?'confirmation'
@@ -298,7 +298,8 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
   :needsCashInvestigation?'Payment needs investigation'
   :nextTask==='disabled'?'Payment recorded — approval unavailable'
   :nextTask==='signoff'?'Payment verified — checkout ready'
-  :nextTask==='allocation'?'Payment verified — apply to bill'
+  :nextTask==='allocation'&&nextPayment?.method==='paymongo'?'Gateway deposit — finance application pending'
+   :nextTask==='allocation'?'Payment verified — apply to bill'
   :nextTask==='verification'&&cashNeedsReconciliation?'Cash payment recorded — shift review pending'
   :nextTask==='verification'?'Payment confirmed — approval pending'
   :nextTask==='confirmation'?'Payment recorded — confirmation pending'
@@ -835,7 +836,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     {paymentRow&&<div className="settlement-action-panel">
      <h4>Payment #{paymentRow.id}: {paymentRow.method}</h4>
      <p>Verified: {paymentRow.verificationStatus??'not yet'} · Unallocated payment balance: {money(available,data.currency)}</p>
-     {paymentRow.status!=='staff_confirmed'
+     {paymentRow.method==='paymongo'?<p role="status">Gateway payment evidence is provider-verified. Do not collect it again or verify it as a bank transfer. Application of this deposit requires the dedicated gateway receivables workflow.</p>:paymentRow.status!=='staff_confirmed'
       ?<p role="status">This payment must first be confirmed through the existing manager payment review process.</p>
       :paymentRow.verificationStatus===null?<>
        <label>Verification reference

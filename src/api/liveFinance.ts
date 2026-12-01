@@ -22,7 +22,7 @@ export type LiveFolioLedgerResponse={data:{
  summary:LiveLedgerSummary;
  requiresIndependentPaymentReview?:boolean;
  adjustments:Array<{id:string;kind:'debit'|'credit';amountMinor:number;reason:string;createdAt:string}>;
- payments:Array<{id:string;method:'cash'|'bank_transfer';reference:string;amountMinor:number;
+ payments:Array<{id:string;method:'cash'|'bank_transfer'|'paymongo';reference:string;amountMinor:number;
  status:string;recordedBy:string;recordedByName:string|null;reviewedBy:string|null;
  reviewNote:string|null;voidedByName:string|null;voidReason:string|null;createdAt:string}>;
 }};

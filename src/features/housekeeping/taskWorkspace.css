@@ -385,3 +385,18 @@ body:has(.hk-editor[open]) { overflow: hidden; }
 }
 
 .hk-inspection-action-hint{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;color:var(--muted);font-size:12px;line-height:1.5}.hk-inspection-action-hint .btn-inline{min-height:44px}.hk-inspection-step .hk-editor-fields small{grid-column:1/-1;color:var(--muted);font-size:12px;line-height:1.4}
+
+/* Keep staff assignment discoverable and independent of cleaning actions. */
+.hk-assignment-panel{margin-block:12px 16px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--canvas)}
+.hk-assignment-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.hk-assignment-heading h3{display:flex;align-items:center;gap:7px;margin:0;font-size:.95rem;font-weight:700}
+.hk-assignment-heading p{margin:4px 0 0;color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
+.hk-assignment-unassigned{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));border-radius:6px;padding:4px 7px;font-size:.72rem;font-weight:650}
+.hk-assignment-panel .hk-assignment-fields{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:12px;gap:10px}
+.hk-assignment-panel .hk-editor-fields :is(select,input){box-sizing:border-box;background:var(--surface)}
+.hk-assignment-extra{margin-top:8px;color:var(--muted);font-size:.8rem}
+.hk-assignment-extra summary{cursor:pointer;padding:8px 0;min-height:32px}
+.hk-assignment-extra .hk-editor-fields{margin-top:4px}
+.hk-assignment-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+.hk-assignment-actions .hk-workspace-note{margin:0;flex:1 1 140px}
+@media(max-width:520px){.hk-assignment-panel .hk-assignment-fields{grid-template-columns:minmax(0,1fr)}.hk-assignment-actions button{width:100%}}

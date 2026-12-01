@@ -206,7 +206,7 @@ export function LiveHousekeeping(){
  function close(){
   if(reviewLoading||needsReview)return;
   if(saveLock.current){closeAfterSave.current=true;return;}
-  if(selected&&progressDirty){
+  if(selected&&(progressDirty||assignmentChanged)){
    if(!online){setError('Reconnect before closing this task so your changes are not lost.');return;}
    if(!maySave){setError('Your changes could not be saved because task access changed.');return;}
    closeAfterSave.current=true;
@@ -286,12 +286,12 @@ export function LiveHousekeeping(){
     jumpToInspection.current=updated.type==='checkout_clean'&&updated.status==='done'&&selected?.status!=='done';
     if(jumpToInspection.current){setEditorTab('checklist');setShowSavedChecklist(false);}
     if(closeAfterSave.current){
-     setNotice('Task progress saved.');
+     setNotice(assignmentChanged&&!progressDirty?'Assignment saved.':'Task updates saved.');
      finishClose();
     }else{
      setSelected(updated);setForm(fromTask(updated));
      setSaveMessage(updated.status==='done'&&selected?.status!=='done'?'Cleaning completed.'
-      :updated.status==='in_progress'&&selected?.status==='todo'?'Cleaning started.':'Task updates saved.');
+      :updated.status==='in_progress'&&selected?.status==='todo'?'Cleaning started.':assignmentChanged&&!status?'Assignment saved.':'Task updates saved.');
     }
    }else{
     setNotice('Cleaning task created.');
@@ -382,19 +382,20 @@ export function LiveHousekeeping(){
   const timer=window.setTimeout(()=>void save(),250);
   return ()=>window.clearTimeout(timer);
  },[progressDirty,form,selected,saving,online,needsReview,error,maySave]);
- useEffect(()=>{
-  if(!progressDirty&&!saving)return;
-  const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
-  window.addEventListener('beforeunload',warn);
-  return ()=>window.removeEventListener('beforeunload',warn);
- },[progressDirty,saving]);
- const canCompleteCleaning=!!selected&&selected.status!=='done'&&!!form&&canFinishCleaningChecklist(selected,form.checkedItems);
- const inspecting=!!checkoutDone&&!inspectionRecorded;
- const showCleaning=!minimalEditor||editorTab==='checklist'&&(!checkoutDone||showSavedChecklist);
  const assignmentChanged=admin&&!!selected&&!!form&&(
   form.assignedTo!==(selected.assignedTo??'')||form.assignedUserId!==(selected.assignedUserId??'')
   ||form.dueAt!==fromTask(selected).dueAt
  );
+ useEffect(()=>{
+  if(!progressDirty&&!assignmentChanged&&!saving)return;
+  const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+  window.addEventListener('beforeunload',warn);
+  return ()=>window.removeEventListener('beforeunload',warn);
+ },[progressDirty,assignmentChanged,saving]);
+ const canCompleteCleaning=!!selected&&selected.status!=='done'&&!!form&&canFinishCleaningChecklist(selected,form.checkedItems);
+ const inspecting=!!checkoutDone&&!inspectionRecorded;
+ const showCleaning=!minimalEditor||editorTab==='checklist'&&(!checkoutDone||showSavedChecklist);
+
 
  return <>
   {linkedTaskId&&<section aria-label="Direct checkout cleaning task">
@@ -480,8 +481,7 @@ export function LiveHousekeeping(){
     </section>}
     {selected&&!minimalEditor&&<section className="hk-editor-meta" aria-label="Task information">
      {selected.roomType&&<TaskDetail label="Room type" value={selected.roomType}/>}
-     <TaskDetail label="Assigned employee" value={assignedName(selected)}/>
-     <TaskDetail label="Due time" value={dueLabel(selected.dueAt,hotelDate)}/>
+     {!admin&&<><TaskDetail label="Assigned employee" value={assignedName(selected)}/><TaskDetail label="Due time" value={dueLabel(selected.dueAt,hotelDate)}/></>}
      <TaskDetail label="Cleaning status" value={statusNames[selected.status]}/>
     </section>}
     {needsReview&&<section className="hk-editor-feedback" aria-label="Review the latest task">
@@ -516,20 +516,33 @@ export function LiveHousekeeping(){
        {taskTypes.map(type=><option key={type} value={type}>{taskNames[type]}</option>)}
       </select></label>
      </div>:null)}
-     {admin&&<details className="hk-editor-management" open={!selected||undefined}>
-      <summary>{selected?'Manage assignment and due time':'Assignment and due time'}</summary>
-      <div className="hk-editor-fields">
-       <label>Assign staff member<select value={form.assignedUserId} disabled={saving} onChange={event=>change('assignedUserId',event.target.value)}>
-        <option value="">No linked account</option>
-        {form.assignedUserId&&!sortedStaff.some(member=>member.userId===form.assignedUserId)&&<option value={form.assignedUserId}>Current assignee</option>}
-        {sortedStaff.map(member=><option key={member.userId} value={member.userId}>{member.name}{workloadFor(member.userId)!==null?' · '+workloadFor(member.userId)+' active':''}</option>)}
-       </select></label>
-       <label>Additional assigned staff name<input maxLength={120} disabled={saving} value={form.assignedTo} onChange={event=>change('assignedTo',event.target.value)}/></label>
-       <label>Due date and time<input type="datetime-local" disabled={saving} value={form.dueAt} onChange={event=>change('dueAt',event.target.value)}/></label>
-       {workload.isError&&<p role="status">Staff workload is unavailable.</p>}
-      </div>
-     </details>}
-     {minimalEditor&&checkoutDone&&<button type="button" className="hk-saved-checklist-toggle btn-inline" aria-expanded={showSavedChecklist} onClick={()=>setShowSavedChecklist(value=>!value)}>{showSavedChecklist?'Hide completed checklist':'View completed checklist'}</button>}
+     {admin&&<section className="hk-assignment-panel" aria-labelledby="hk-assignment-title">
+       <div className="hk-assignment-heading">
+        <div><h3 id="hk-assignment-title"><UserRound size={17} aria-hidden="true"/> {selected?'Housekeeping assignment':'Assign housekeeping'}</h3>
+         <p>{selected?'Currently assigned: '+assignedName(selected):'Choose who will clean this room.'}</p></div>
+        {selected&&!selected.assignedUserId&&!selected.assignedTo?.trim()&&<span className="hk-assignment-unassigned">Unassigned</span>}
+       </div>
+       <div className="hk-editor-fields hk-assignment-fields">
+        <label>Assign staff member<select value={form.assignedUserId} disabled={saving||needsReview||!staff.isSuccess} onChange={event=>change('assignedUserId',event.target.value)}>
+         <option value="">{staff.isPending?'Loading staff…':'Unassigned — choose staff'}</option>
+         {form.assignedUserId&&!sortedStaff.some(member=>member.userId===form.assignedUserId)&&<option value={form.assignedUserId}>{selected?assignedName(selected):'Current assignee'}</option>}
+         {sortedStaff.map(member=><option key={member.userId} value={member.userId}>{member.name}{workloadFor(member.userId)!==null?' · '+workloadFor(member.userId)+' active tasks':''}</option>)}
+        </select></label>
+        <label>Due date and time (optional)<input type="datetime-local" disabled={saving||needsReview} value={form.dueAt} onChange={event=>change('dueAt',event.target.value)}/></label>
+       </div>
+       {staff.isError&&<p className="hk-workspace-note" role="status">Could not load staff. <button type="button" className="btn-inline" onClick={()=>void staff.refetch()}>Retry staff list</button></p>}
+       {staff.isSuccess&&!sortedStaff.length&&<p className="hk-workspace-note" role="status">No eligible staff accounts. Add or activate a housekeeping employee in Staff management.</p>}
+       {workload.isError&&<p className="hk-workspace-note" role="status">Staff workload is unavailable.</p>}
+       <details className="hk-assignment-extra" open={form.assignedTo.trim()?true:undefined}>
+        <summary>Additional staff name (optional)</summary>
+        <div className="hk-editor-fields"><label>Additional assigned staff name<input maxLength={120} disabled={saving||needsReview} value={form.assignedTo} onChange={event=>change('assignedTo',event.target.value)}/></label></div>
+       </details>
+       {selected&&<div className="hk-assignment-actions">
+        <span className="hk-workspace-note">{assignmentChanged?'Unsaved assignment changes':'Assign staff without starting cleaning.'}</span>
+        <button type="button" className={assignmentChanged?'btn-primary':'btn-inline'} disabled={!assignmentChanged||!online||saving||needsReview} onClick={()=>void save()}>{saving?'Saving…':'Save assignment'}</button>
+       </div>}
+      </section>}
+      {minimalEditor&&checkoutDone&&<button type="button" className="hk-saved-checklist-toggle btn-inline" aria-expanded={showSavedChecklist} onClick={()=>setShowSavedChecklist(value=>!value)}>{showSavedChecklist?'Hide completed checklist':'View completed checklist'}</button>}
      {selected&&<section className="hk-editor-step hk-task-cleaning" aria-labelledby="hk-cleaning-step" hidden={!showCleaning}>
       <div className="hk-editor-step-heading">
        <h3 id="hk-cleaning-step">{minimalEditor?'Cleaning checklist':'1. Cleaning'}</h3>
@@ -636,8 +649,7 @@ export function LiveHousekeeping(){
         disabled={!online||saving||needsReview}>
         {minimalEditor&&selected?.status==='todo'&&<Play size={18} aria-hidden="true"/>}{!selected?'Create task':selected.status==='todo'?'Start cleaning':selected.status==='done'?'Save task updates':'Save progress'}
        </button>}
-      {assignmentChanged&&selected?.status==='todo'&&<button type="button" className="btn-inline"
-       disabled={!online||saving||needsReview} onClick={()=>void save()}>Save assignment</button>}
+      
       {selected&&selected.status!=='done'&&(!minimalEditor||selected.status==='in_progress'||canCompleteCleaning)&&<button type="button" className={canCompleteCleaning&&(!minimalEditor||selected.status==='in_progress')?'btn-primary':'btn-inline'}
        disabled={!online||saving||needsReview||!canCompleteCleaning} onClick={()=>void save('done')}>Complete cleaning</button>}
       {checkoutDone&&!inspectionRecorded&&<button type="button" className="btn-primary"

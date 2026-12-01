@@ -2,7 +2,7 @@ import type {HotelAccessState} from './platformHotelAccess';
 import {initializeSpaCsrf,isCookieAuth,requestJson} from './http';
 
 export interface StaffHotel{id:string;name:string;role:string;permissions?:string[];accessState?:HotelAccessState;}
-export interface ImpersonationSession{id:string;actorId:string;targetUserId:string;hotelId:string;expiresAt:string;readOnly:true;}
+export interface ImpersonationSession{id:string;actorId:string;targetUserId:string;hotelId:string;expiresAt:string;readOnly:true;authMode?:'cookie'|'bearer';}
 export interface StaffProfile{id:string;name:string;email:string;hotels:StaffHotel[];mustChangePassword?:boolean;platformAdmin?:boolean;impersonationEnabled?:boolean;impersonation?:ImpersonationSession|null;}
 export interface AuthLoginResponse{data:{token:string;tokenType:'Bearer';user:{id:string;name:string;email:string}};}
 export interface StaffProfileResponse{data:StaffProfile;}

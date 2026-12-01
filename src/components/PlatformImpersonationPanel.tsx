@@ -1,8 +1,8 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {ShieldAlert,LogIn,LogOut,X} from 'lucide-react';
-import {requestJson,ApiError} from '../api/http';
-import {clearSession} from '../api/session';
+import {requestJson,ApiError,isCookieAuth} from '../api/http';
+import {clearSession,setSessionToken} from '../api/session';
 import type {PlatformHotel} from '../api/platformHotels';
 import {useHotelAuth} from './AuthProvider';
 import './PlatformImpersonationPanel.css';
@@ -10,10 +10,16 @@ import './PlatformImpersonationPanel.css';
 type SupportUser={id:string;name:string;email:string;role:string};
 type SupportRecord={id:string;actor_id:number;target_user_id:number;hotel_id:number;reason:string;started_at:string;expires_at:string;ended_at:string|null;end_reason:string|null};
 
-function switchIdentity(path:string){
+function switchIdentity(path:string,token?:string){
  clearSession();
- try{localStorage.setItem('foh.support.identity',String(Date.now()));}catch{/* Browser storage may be unavailable. */}
+ if(token)setSessionToken(token);
+ if(isCookieAuth()){try{localStorage.setItem('foh.support.identity',String(Date.now()));}catch{/* Browser storage may be unavailable. */}}
  window.location.replace(path);
+}
+type IdentityExchange={data:{authMode:'cookie'|'bearer';token?:string}};
+function exchangedToken(response:IdentityExchange){
+ if(!isCookieAuth()&&(response.data.authMode!=='bearer'||!response.data.token))throw new Error('Missing support session token.');
+ return response.data.token;
 }
 
 export function PlatformImpersonationPanel({hotel,onClose}:{hotel:PlatformHotel;onClose:()=>void}){
@@ -30,8 +36,8 @@ export function PlatformImpersonationPanel({hotel,onClose}:{hotel:PlatformHotel;
   submitting.current=true;setBusy(true);setError('');
   try{
    await client.cancelQueries();
-   await requestJson('/platform/impersonation/start',{method:'POST',body:{hotelId:hotel.id,userId:selected.id,reason:String(fields.get('reason')??'').trim(),password:String(fields.get('password')??'')}});
-   client.clear();switchIdentity('/');
+   const result=await requestJson<IdentityExchange>('/platform/impersonation/start',{method:'POST',body:{hotelId:hotel.id,userId:selected.id,reason:String(fields.get('reason')??'').trim(),password:String(fields.get('password')??'')}});
+   client.clear();switchIdentity('/',exchangedToken(result));
   }catch(failure){
    setError(failure instanceof ApiError&&failure.status===422?'Check your administrator password and support reason.':'Support session could not be confirmed. Refresh before retrying.');
   }finally{submitting.current=false;setBusy(false);}
@@ -56,7 +62,7 @@ export function PlatformImpersonationHistory(){
 export function ImpersonationBanner(){
  const {user,hotelId}=useHotelAuth();
  const client=useQueryClient();
- const [now,setNow]=useState(Date.now),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [now,setNow]=useState(Date.now),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmExit,setConfirmExit]=useState(false);
  const session=user?.impersonation;
  useEffect(()=>{
   if(!session)return;
@@ -66,10 +72,10 @@ export function ImpersonationBanner(){
  if(!session)return null;
  const remaining=Math.max(0,Math.ceil((Date.parse(session.expiresAt)-now)/60000));
  const hotel=user?.hotels.find(h=>h.id===hotelId);
- async function stop(){
+ async function stop(password?:string){
   setBusy(true);setError('');
-  try{await client.cancelQueries();await requestJson('/auth/impersonation/stop',{method:'POST'});client.clear();switchIdentity('/super-admin');}
+  try{await client.cancelQueries();const result=await requestJson<IdentityExchange>('/auth/impersonation/stop',{method:'POST',...(password?{body:{password}}:{})});client.clear();switchIdentity('/super-admin',exchangedToken(result));}
   catch(failure){if(failure instanceof ApiError&&failure.status===401){client.clear();switchIdentity('/');return;}setError('Unable to exit safely. Reload or sign out.');setBusy(false);}
  }
- return <aside className="support-session-banner" aria-label="Impersonation mode"><ShieldAlert size={19}/><div><strong>Impersonation · Read-only</strong><span>{user?.name} · {hotel?.name} · {remaining} min left</span>{error&&<span role="alert">{error}</span>}</div><button type="button" disabled={busy} onClick={()=>void stop()}><LogOut size={16}/> {busy?'Exiting…':'Exit impersonation'}</button></aside>;
+ return <aside className="support-session-banner" aria-label="Impersonation mode"><ShieldAlert size={19}/><div><strong>Impersonation · Read-only</strong><span>{user?.name} · {hotel?.name} · {remaining} min left</span>{error&&<span role="alert">{error}</span>}</div><button type="button" disabled={busy} onClick={()=>{if(session.authMode==='bearer'||!isCookieAuth()){setConfirmExit(true);setError('');}else void stop();}}><LogOut size={16}/> {busy?'Exiting…':'Exit impersonation'}</button>{confirmExit&&<form className="support-exit-form" onSubmit={e=>{e.preventDefault();const fields=new FormData(e.currentTarget);void stop(String(fields.get('password')??''));}}><label>Super Admin password<input type="password" name="password" autoComplete="current-password" required maxLength={72} disabled={busy}/></label><button type="submit" disabled={busy}>{busy?'Restoring…':'Restore Super Admin'}</button><button type="button" disabled={busy} onClick={()=>{setConfirmExit(false);setError('');}}>Cancel</button></form>}</aside>;
 }

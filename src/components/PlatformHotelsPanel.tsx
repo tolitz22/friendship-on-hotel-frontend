@@ -15,7 +15,8 @@ export function PlatformHotelsPanel({userId}:{userId:string}){
  const {user}=useHotelAuth();
  const [supportHotel,setSupportHotel]=useState<PlatformHotel|null>(null);
  const [showHistory,setShowHistory]=useState(false);
- const supportEnabled=user?.impersonationEnabled===true&&isCookieAuth();
+ const memoryOnly=!isCookieAuth()&&import.meta.env.VITE_AUTH_PERSISTENCE==='memory';
+ const supportEnabled=user?.impersonationEnabled===true&&!memoryOnly;
  const [search,setSearch]=useState(''),[applied,setApplied]=useState(''),[page,setPage]=useState(1);
  const [creating,setCreating]=useState(false),[saving,setSaving]=useState(false),[error,setError]=useState(''),[success,setSuccess]=useState('');
  const [accessHotel,setAccessHotel]=useState<PlatformHotel|null>(null);
@@ -43,7 +44,7 @@ export function PlatformHotelsPanel({userId}:{userId:string}){
  return <section className="platform-hotels" aria-label="Customer hotels">
   <div className="platform-title"><div><span className="eyebrow">CUSTOMER MANAGEMENT</span><h1>Hotels</h1><p>Manage customer properties and onboard their first administrator.</p></div><button className="btn-primary" disabled={creating||saving} onClick={()=>{setError('');setSuccess('');setAccessHotel(null);setCreating(true);}}><Plus size={17}/> New hotel</button></div>
   {success&&<div className="panel platform-hotel-feedback" role="status"><ShieldCheck size={19}/><span>{success}</span><button className="icon-btn" aria-label="Dismiss confirmation" onClick={()=>setSuccess('')}><X size={16}/></button></div>}
-  {!supportEnabled&&<p className="platform-note" role="status">Login as user is unavailable: {!isCookieAuth()?'this frontend uses bearer authentication. Impersonation requires secure same-site Sanctum cookie authentication.':'the backend has not enabled impersonation for this browser session. Verify PMS_IMPERSONATION_ENABLED=true and SPA_SESSION_ENABLED=true, then sign in again.'}</p>}
+  {!supportEnabled&&<p className="platform-note" role="status">Login as user is unavailable: {memoryOnly?'support sessions require tab-scoped bearer persistence or cookie authentication.':'the backend has not enabled impersonation for this session. Verify PMS_IMPERSONATION_ENABLED=true, redeploy the backend, then sign in again.'}</p>}
   {supportEnabled&&<div className="platform-support-tools"><button className="btn-inline" type="button" onClick={()=>setShowHistory(v=>!v)}>{showHistory?'Hide support history':'Impersonation history'}</button></div>}
   {supportEnabled&&showHistory&&<PlatformImpersonationHistory/>}
   {supportEnabled&&supportHotel&&<PlatformImpersonationPanel key={supportHotel.id} hotel={supportHotel} onClose={()=>setSupportHotel(null)}/>}

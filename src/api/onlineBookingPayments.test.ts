@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest';
+import {parseOnlineBookingPayments} from './onlineBookingPayments';
+const p={holdId:'123e4567-e89b-42d3-a456-426614174000',reference:'PMS-TEST-example',status:'test_paid',amountMinor:140000,currency:'PHP',mode:'test',holdActive:true,exceptionCode:'sandbox_no_financial_posting',gatewayVerified:true,bookingConfirmed:false,ledgerPosted:false,providerSessionId:'cs_example',providerPaymentId:'pay_example',feeMinor:100,netMinor:139900};
+describe('sandbox payments',()=>{it('enforces tenant scope and nonposting test mode',()=>{const body={data:{hotelId:'2',mode:'test',payments:[p]}};expect(parseOnlineBookingPayments(body,'2')).toHaveLength(1);expect(()=>parseOnlineBookingPayments(body,'3')).toThrow(/another hotel/);expect(()=>parseOnlineBookingPayments({data:{...body.data,payments:[{...p,ledgerPosted:true}]}},'2')).toThrow();});});

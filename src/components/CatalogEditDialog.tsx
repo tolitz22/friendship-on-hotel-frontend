@@ -52,7 +52,11 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   setSaving(true);
   try{
    if(target.kind==='room_type'){
-    await updateLiveRoomType(target.record.id,{name:name.trim(),maxOccupancy:Number(capacity),...(photo!==undefined?{photo}:{})});
+    await updateLiveRoomType(target.record.id,{
+     ...(name.trim()!==target.record.name?{name:name.trim()}:{}),
+     ...(Number(capacity)!==target.record.maxOccupancy?{maxOccupancy:Number(capacity)}:{}),
+     ...(photo!==undefined?{photo}:{}),
+    });
    }else{
     await updateLiveRoom(target.record.id,{
      number:number.trim(),roomTypeId,floor:floor.trim()===''?null:Number(floor),
@@ -70,7 +74,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   }catch(caught){
    if(caught instanceof ApiError){
     setFieldErrors(caught.fieldErrors??{});
-    setError(caught.status===403?'Administrator permission is required.':caught.message);
+    setError(caught.status===403?'Administrator permission is required.':Object.keys(caught.fieldErrors??{}).length?'':caught.message);
    }else setError(caught instanceof Error?caught.message:'Could not update the catalogue.');
   }finally{setSaving(false);}
  }
@@ -79,7 +83,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   <div className="catalog-modal-heading"><h3 id="catalog-edit-title">{target.kind==='room_type'?'Edit room type':'Edit physical room'}</h3>
    <button className="icon-btn" type="button" disabled={saving} onClick={onClose} aria-label="Close edit form"><X size={19}/></button>
   </div>
-  <p>Changes to reservation-linked room types or room capacity may be rejected. All saved changes are recorded in the change history.</p>
+  <p>{target.kind==='room_type'?'Update the name, maximum occupants or picture without changing existing reservation records.':'Update room details. Changing a physical room’s type may be restricted by existing reservations or blocks.'} All saved changes are recorded in the change history.</p>
   <form onSubmit={e=>void save(e)}>
    <div className="guest-fields">
     {target.kind==='room_type'?<>
@@ -93,6 +97,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      <label>Floor (optional)<input type="number" min={0} max={65535} value={floor} onChange={e=>setFloor(e.target.value)} disabled={saving} placeholder="Unassigned"/></label>
     </>}
    </div>
+   {target.kind==='room_type'&&Number(capacity)>0&&Number(capacity)<target.record.maxOccupancy&&<p className="guest-info" role="status">Reducing capacity does not change existing bookings. Review upcoming and in-house guests to ensure they still fit the new limit.</p>}
    {target.kind==='room_type'&&hotelId&&<RoomTypePhotoPicker hotelId={hotelId} typeId={target.record.id} photoHash={target.record.photoHash} draft={photo} disabled={saving} onChange={setPhoto} onBusyChange={setPhotoBusy}/>}
    {Object.entries(fieldErrors).flatMap(([field,values])=>values.map((message,index)=>
     <p key={field+'-'+index} role="alert" className="catalog-field-error">{field}: {message}</p>))}

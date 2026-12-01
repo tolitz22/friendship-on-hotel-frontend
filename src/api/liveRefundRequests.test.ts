@@ -1,0 +1,5 @@
+import {describe,it,expect} from 'vitest';
+import {parseRefundRequests} from './liveRefundRequests';
+const row={holdId:'123e4567-e89b-42d3-a456-426614174000',requestId:'123e4567-e89b-42d3-a456-426614174001',paymentId:'pay_fixture',amountMinor:140000,status:'unknown',reason:'Synthetic expired payment',preparedBy:'1',approvedBy:'2',refundId:null,providerStatus:null,ledgerPosted:false};
+const data={hotelId:'2',enabled:false,verificationEnabled:true,requests:[row]};
+describe('refund release controls',()=>{it('preserves read-only verification when new refund submission is disabled',()=>{const r=parseRefundRequests({data},'2');expect(r.enabled).toBe(false);expect(r.verificationEnabled).toBe(true);expect(r.requests[0].status).toBe('unknown');});it('rejects same-actor approval, a false ledger success, and cross-hotel data',()=>{expect(()=>parseRefundRequests({data:{...data,requests:[{...row,approvedBy:'1'}]}},'2')).toThrow(/authorization/);expect(()=>parseRefundRequests({data:{...data,requests:[{...row,ledgerPosted:true}]}},'2')).toThrow(/posting evidence/);expect(()=>parseRefundRequests({data},'3')).toThrow(/another hotel/);});});

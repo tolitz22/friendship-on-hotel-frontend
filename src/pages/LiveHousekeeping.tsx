@@ -507,6 +507,13 @@ export function LiveHousekeeping(){
     </div>}
     <form id="hk-task-editor-form" hidden={minimalEditor&&editorTab==='details'} onSubmit={(event:FormEvent<HTMLFormElement>)=>{
      event.preventDefault();
+     if(selected&&selected.status!=='todo'){
+      // Explicit save exits the editor; background checklist autosaves stay open.
+      // Reuse the close workflow so failed or conflicting writes keep the draft.
+      if(!progressDirty&&!assignmentChanged&&!saveLock.current&&!needsReview)setNotice('Task updates saved.');
+      close();
+      return;
+     }
      void save(selected?.status==='todo'?'in_progress':undefined);
     }}>
      {admin&&(!selected?<div className="hk-editor-fields">

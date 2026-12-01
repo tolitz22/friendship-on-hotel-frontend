@@ -206,7 +206,7 @@ for (const width of [320, 390, 430, 768, 1440]) {
   await tabs.getByRole('button',{name:/Checklist/}).click();
   await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeChecked();
   await expect(editor.getByText('Task updates saved.')).toBeVisible();
-  await page.keyboard.press('Escape');
+  await editor.getByRole('button',{name:'Save progress',exact:true}).click();
   await expect(editor).toBeHidden();
   await expect(card(page,201).getByRole('button',{name:'Continue cleaning'})).toBeFocused();
   await card(page,201).getByRole('button',{name:'Continue cleaning'}).click();
@@ -284,7 +284,11 @@ test('starts unassigned work, recovers a teammate draft, inspects, audits and fi
  await expect(editor.getByRole('checkbox', { name: 'Remove trash' })).toBeChecked();
  await expect(editor.getByLabel('Handover note')).toHaveValue('Please check the spare towels.');
  await editor.getByRole('button', { name: 'Save progress' }).click();
- await expect(editor.getByText('Task updates saved.')).toBeVisible();
+ await expect(editor).toBeHidden();
+ await card(page, 202).getByRole('button', { name: 'Continue cleaning' }).click();
+ editor = page.getByRole('dialog', { name: 'Room 202' });
+ await expect(editor.getByRole('checkbox', { name: 'Replace bed linens' })).toBeChecked();
+ await expect(editor.getByRole('checkbox', { name: 'Remove trash' })).toBeChecked();
  api.block(true);
  await editor.getByRole('button', { name: 'Complete cleaning', exact: true }).click();
  await expect(editor.getByText('Clear these blockers before inspecting')).toBeVisible();

@@ -1,4 +1,5 @@
 import {useRef,useState,type FormEvent} from 'react';
+import {RecoveryDispositionActions} from './RecoveryDispositionActions';
 import {prepareDisputeRecovery,reviewDisputeRecovery,type GatewayException} from '../api/liveGatewayExceptions';
 const money=(n:number)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(n/100);
 const fields=[['payoutId','Provider payout ID'],['adjustmentId','Provider adjustment ID'],['bankReference','Unique bank credit reference'],['statementReference','Retained bank statement reference'],['statementSha256','Statement SHA-256'],['decisionReference','Recovery decision reference'],['decisionSha256','Decision SHA-256']] as const;
@@ -15,8 +16,8 @@ export function DisputeRecoveryActions({hotelId,exception,onChanged}:{hotelId:st
  await onChanged();setOpen(false);setAttest(false);
  }catch(e){setError(e instanceof Error?e.message:'Unable to reconcile recovery.');}finally{lock.current=false;setBusy(false);}}
  if(!c)return null;
- return <div className="ga-section"><strong>Dispute recovery</strong>{r&&<><small>{r.status==='posted'?'Recovered funds recorded — disposition pending':'Awaiting independent review'} · {money(r.amountMinor)} · {r.bankDate}</small><small>Decision {r.decisionReference} · Bank reference {r.bankReference}</small>{r.journalId&&<small>Journal #{r.journalId}</small>}</>}
- {r?.status==='posted'?<small>Recovered principal is an unapplied guest liability. Do not collect it again; financial disposition review is still required.</small>:!c.enabled?<small>Recovery posting disabled.</small>:!open?<button type="button" className="btn-inline" onClick={()=>setOpen(true)}>{r?'Review recovery':'Prepare standalone recovery'}</button>:<form className="pp-fields" onSubmit={submit}>
+ return <div className="ga-section"><strong>Dispute recovery</strong>{r&&<><small>{r.status==='posted'?(r.requiresDisposition?'Recovered funds — disposition pending':'Recovered funds returned'):'Awaiting independent review'} · {money(r.amountMinor)} · {r.bankDate}</small><small>Decision {r.decisionReference} · Bank reference {r.bankReference}</small>{r.journalId&&<small>Journal #{r.journalId}</small>}</>}
+ {r?.status==='posted'?<RecoveryDispositionActions hotelId={hotelId} exception={exception} onChanged={onChanged}/>:!c.enabled?<small>Recovery posting disabled.</small>:!open?<button type="button" className="btn-inline" onClick={()=>setOpen(true)}>{r?'Review recovery':'Prepare standalone recovery'}</button>:<form className="pp-fields" onSubmit={submit}>
  <small>Only a standalone payout credit for the full principal is supported. Independently confirm the actual recovery decision, adjustment linkage and bank credit. No payment is sent.</small>
  {r?<label>Independent review note<textarea className="wizard-input" required minLength={20} maxLength={500} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/></label>:<>
  <label>Actual bank credit (PHP)<input type="number" min="0.01" step="0.01" required className="wizard-input" value={form.bankAmount} disabled={busy} onChange={e=>edit('bankAmount',e.target.value)}/></label>

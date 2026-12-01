@@ -1,0 +1,19 @@
+import {useRef,useState,type FormEvent} from 'react';
+import {prepareRecoveryDisposition,reviewRecoveryDisposition,type GatewayException} from '../api/liveGatewayExceptions';
+const fields=[['bankReference','Unique bank debit reference'],['statementReference','Retained statement reference'],['statementSha256','Statement SHA-256'],['recipientEvidenceReference','Recipient entitlement and transfer evidence reference'],['recipientEvidenceSha256','Recipient evidence SHA-256']] as const;
+export function RecoveryDispositionActions({hotelId,exception,onChanged}:{hotelId:string;exception:GatewayException;onChanged:()=>Promise<unknown>}){
+ const r=exception.chargeback?.recovery.record,d=r?.disposition.record;
+ const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[checked,setChecked]=useState(false),[error,setError]=useState(''),[note,setNote]=useState('');
+ const [form,setForm]=useState({bankAmount:'',bankDate:'',bankReference:'',statementReference:'',statementSha256:'',recipientEvidenceReference:'',recipientEvidenceSha256:''});
+ const lock=useRef(false);
+ async function submit(e:FormEvent){e.preventDefault();if(lock.current||!checked||!r?.disposition.enabled)return;lock.current=true;setBusy(true);setError('');try{
+ if(d)await reviewRecoveryDisposition(hotelId,exception.id,note.trim());else{const {bankAmount,...input}=form;const bankAmountMinor=Math.round(Number(bankAmount)*100);if(bankAmountMinor!==r.amountMinor)throw new Error('Full original recovered principal required.');await prepareRecoveryDisposition(hotelId,exception.id,{...input,bankAmountMinor});}
+ await onChanged();setOpen(false);setChecked(false);
+ }catch(e){setError(e instanceof Error?e.message:'Unable to reconcile disbursement.');}finally{lock.current=false;setBusy(false);}}
+ if(!r)return null;
+ if(d?.status==='posted')return <small>Guest disbursement recorded · Bank reference {d.bankReference} · Journal #{d.journalId}. No funds sent by PMS.</small>;
+ return <div className="ga-section"><strong>Return recovered guest funds</strong><small>Record an already completed bank disbursement to the verified entitled recipient. Do not refund the original charged-back payment again.</small>{d&&<small>Pending independent review · {d.bankDate} · {d.bankReference}</small>}
+ {!r.disposition.enabled?<small>Disposition posting disabled.</small>:!open?<button type="button" className="btn-inline" onClick={()=>setOpen(true)}>{d?'Review disbursement':'Record disbursement evidence'}</button>:<form className="pp-fields" onSubmit={submit}>{d?<label>Review note<textarea className="wizard-input" required minLength={20} maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label>:<>
+ <label>Actual bank debit (PHP)<input className="wizard-input" type="number" min="0.01" step="0.01" required value={form.bankAmount} onChange={e=>setForm(f=>({...f,bankAmount:e.target.value}))}/></label><label>Bank debit date<input className="wizard-input" type="date" required value={form.bankDate} onChange={e=>setForm(f=>({...f,bankDate:e.target.value}))}/></label>{fields.map(([k,label])=><label key={k}>{label}<input className="wizard-input" required pattern={k.endsWith('Sha256')?'[a-f0-9]{64}':undefined} maxLength={k.endsWith('Sha256')?64:160} value={form[k]} onChange={e=>setForm(f=>({...f,[k]:e.target.value}))}/></label>)}</>}
+ <label className="pp-ready"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>I verified the actual completed bank debit and recipient entitlement against retained evidence.</label>{error&&<p role="alert">{error}</p>}<div className="ga-actions"><button type="button" className="btn-inline" disabled={busy} onClick={()=>setOpen(false)}>Cancel</button><button type="submit" className="btn-primary" disabled={busy||!checked||!!d&&note.trim().length<20}>{d?'Post disposition journal':'Prepare independent review'}</button></div></form>}</div>;
+}

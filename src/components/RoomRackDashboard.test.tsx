@@ -71,3 +71,15 @@ describe('Consolidated Rooms workspace',()=>{
   expect(html).toContain('Housekeeping: not verified');
  });
 });
+
+
+describe('Room rack picture integration',()=>{
+ it('uses the selected room’s hotel-scoped room type picture and retains the default header icon',()=>{
+  expect(rackSource).toContain('type.hotelId===hotelId&&type.id===selectedRoom?.roomTypeId');
+  expect(rackSource).toContain('photoHash={selectedPhotoHash}');
+  expect(rackSource).toContain('<RoomTypePhoto hotelId={hotelId} typeId={room.roomTypeId} photoHash={photoHash}');
+  expect(rackSource).toContain('{photoHash&&<figure');
+  expect(rackSource).toContain('<span className="rack-detail-room-icon"><BedDouble');
+  expect(rackSource.indexOf('className="rack-detail-action-box"')).toBeLessThan(rackSource.indexOf('className="rack-detail-room-photo"'));
+ });
+});

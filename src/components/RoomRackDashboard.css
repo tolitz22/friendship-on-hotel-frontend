@@ -115,3 +115,11 @@
 .rack-action-detail .rack-hk-history a{display:flex;align-items:center;gap:7px;padding:10px 0;border-top:1px solid var(--border)}
 .rack-action-detail .rack-hk-history a>span{display:grid;flex:1;gap:3px}
 .rack-action-detail .rack-hk-history small{font-size:11px;color:var(--muted)}
+
+/* Room-type photo in the selected room only; keep the primary action above it. */
+.rack-action-detail .rack-detail-room-photo{display:grid;gap:0;margin:0;overflow:hidden;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.rack-action-detail .room-type-photo--rack-detail{width:100%;height:clamp(120px,17vh,180px);border:0;border-radius:0;display:grid;background:var(--canvas)}
+.rack-action-detail .room-type-photo--rack-detail img{width:100%;height:100%;object-fit:cover;object-position:center;min-width:0;min-height:0}
+.rack-action-detail .rack-detail-room-photo figcaption{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;color:var(--muted);font-size:11px;line-height:1.4}
+.rack-action-detail .rack-detail-room-photo figcaption span{color:var(--text);font-weight:600;overflow-wrap:anywhere;text-align:right}
+@media(max-width:760px){.rack-action-detail .room-type-photo--rack-detail{height:clamp(112px,16vh,152px)}}

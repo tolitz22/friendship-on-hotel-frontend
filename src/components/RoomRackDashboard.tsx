@@ -11,6 +11,7 @@ import {useRoomRack,type RackRoom} from '../api/roomRack';
 import type {LiveRoom} from '../api/liveCatalog';
 import {useLiveCatalogSummary,useLiveRoomTypes} from '../api/liveCatalogQueries';
 import {RoomReadinessPanel} from './RoomReadinessPanel';
+import {RoomTypePhoto} from './RoomTypePhoto';
 import {RoomHousekeepingActions} from './RoomHousekeepingActions';
 import {RoomInventoryBlockManager} from './RoomInventoryBlockManager';
 import {QueryFeedback} from './QueryFeedback';
@@ -49,9 +50,9 @@ const stateIcon=(tone:ReturnType<typeof roomTone>)=>({
  attention:ClipboardCheck,blocked:ShieldAlert,unknown:Info,
 })[tone];
 
-function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFocus,onBlockChanged,inline=false}:{
+function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFocus,onBlockChanged,photoHash,inline=false}:{
  room:RackRoom;hotelId:string;today:string;canInspect:boolean;onEditRoom?: (room:LiveRoom)=>void;
- onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;inline?:boolean;
+ onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;photoHash?:string|null;inline?:boolean;
 }){
  const dialog=useRef<HTMLElement|null>(null);
  const [view,setView]=useState<'overview'|'readiness'|'manage'>('overview');
@@ -112,6 +113,10 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
    <div className="rack-drawer-scroll" ref={scroll}>
     <div className="rack-detail-view" hidden={view!=='overview'}>
      <section className="rack-detail-action-box"><div><span className="rack-detail-kicker">Next action</span><strong>{problem&&tone!=='occupied'?problem:next==='View room'?'No immediate room action':next}</strong></div>{primary}</section>
+     {photoHash&&<figure className="rack-detail-room-photo">
+      <RoomTypePhoto hotelId={hotelId} typeId={room.roomTypeId} photoHash={photoHash} className="room-type-photo--rack-detail"/>
+      <figcaption>Room type picture <span>{room.roomTypeName}</span></figcaption>
+     </figure>}
      <section className="rack-detail-summary">
       <h3>Room readiness</h3>
       <div><span>Housekeeping</span><strong>{room.cleaning.replaceAll('_',' ')}</strong></div>
@@ -203,7 +208,9 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  },[focusRoomNumber,data,hotelId]);
  const summary=data?.summary;
  const inline=wide&&!!selected&&!!summary;
- const detail=selected&&<RackDrawer key={hotelId+'-'+selected.roomId} room={data?.rooms.find(current=>current.roomId===selected.roomId)??selected} hotelId={hotelId} today={data?.hotelDate??new Date().toISOString().slice(0,10)} canInspect={data?.allowedActions.completeInspection??false} onEditRoom={onEditRoom} onClose={close} restoreFocus={restore} onBlockChanged={()=>{void rack.refetch();}} inline={inline}/>;
+ const selectedRoom=selected?(data?.rooms.find(current=>current.roomId===selected.roomId)??selected):null;
+ const selectedPhotoHash=roomTypes.data?.data.find(type=>type.hotelId===hotelId&&type.id===selectedRoom?.roomTypeId)?.photoHash;
+ const detail=selectedRoom&&<RackDrawer key={hotelId+'-'+selectedRoom.roomId} room={selectedRoom} photoHash={selectedPhotoHash} hotelId={hotelId} today={data?.hotelDate??new Date().toISOString().slice(0,10)} canInspect={data?.allowedActions.completeInspection??false} onEditRoom={onEditRoom} onClose={close} restoreFocus={restore} onBlockChanged={()=>{void rack.refetch();}} inline={inline}/>;
  return <section className="rack-dashboard rack-redesign" aria-label="Live hotel room rack">
   <div className="rack-heading">
    <div><h2>Room status</h2><p>Occupancy, readiness and arrivals at a glance.</p></div>

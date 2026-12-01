@@ -2,6 +2,7 @@ import {useState,useRef} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {CreditCard,RefreshCw,AlertCircle} from 'lucide-react';
 import {getOnlineBookingPayments,reconcileOnlineBookingPayment,type OnlineBookingPayment} from '../api/onlineBookingPayments';
+import {GatewayAccountingPanel} from './GatewayAccountingPanel';
 import './PublicHotelProfilePanel.css';
 import './OnlineBookingHoldsPanel.css';
 import './OnlineBookingPaymentsPanel.css';
@@ -9,6 +10,10 @@ const labels:Record<OnlineBookingPayment['status'],string>={creating:'Creating',
 const requiresReview=(p:OnlineBookingPayment)=>['creation_unknown','expiry_pending','late_test_payment','mismatch'].includes(p.status);
 const canReconcile=(p:OnlineBookingPayment)=>!!p.providerSessionId&&['active','creation_unknown','expiry_pending'].includes(p.status);
 export function OnlineBookingPaymentsPanel({hotelId}:{hotelId:string}){
+ const [tab,setTab]=useState<'sessions'|'accounting'>('sessions');
+ return <><nav className="hs-tabs" aria-label="Payment sections"><button type="button" aria-pressed={tab==='sessions'} onClick={()=>setTab('sessions')}>Checkout sessions</button><button type="button" aria-pressed={tab==='accounting'} onClick={()=>setTab('accounting')}>Gateway accounting</button></nav>{tab==='sessions'?<Sessions hotelId={hotelId}/>:<GatewayAccountingPanel hotelId={hotelId}/>}</>;
+}
+function Sessions({hotelId}:{hotelId:string}){
  const client=useQueryClient();const key=['online-booking-payments',hotelId];
  const q=useQuery({queryKey:key,queryFn:()=>getOnlineBookingPayments(hotelId),retry:false,refetchInterval:30000});
  const [filter,setFilter]=useState<'all'|'review'>('all');const [busy,setBusy]=useState('');const running=useRef(false);const [error,setError]=useState('');

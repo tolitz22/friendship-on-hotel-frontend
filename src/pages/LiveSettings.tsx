@@ -1,8 +1,7 @@
 import './HotelSettings.css';
-import {requestJson} from '../api/http';
-import {prepareHotelLogo} from '../api/hotelLogo';
+import {prepareHotelLogo,saveHotelLogo,useHotelLogo} from '../api/hotelLogo';
 import {useEffect,useState,type FormEvent} from 'react';
-import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import {Building2,BedDouble,ShieldCheck,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
 import {useLiveCatalogSummary,useLiveProperty,useLiveRoomTypes} from '../api/liveCatalogQueries';
@@ -163,8 +162,7 @@ export function LiveSettings(){
 
 function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
  const client=useQueryClient();
- const path='/hotels/'+encodeURIComponent(hotelId)+'/logo';
- const query=useQuery({queryKey:['hotel-logo',hotelId],queryFn:({signal})=>requestJson<{data:string|null}>(path,{signal})});
+ const query=useHotelLogo(hotelId);
  const [draft,setDraft]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
@@ -179,7 +177,7 @@ function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
  async function save(logo:string|null){
   if(!admin||busy)return;
   setBusy(true);setError('');setNotice('');
-  try{const result=await requestJson<{data:string|null}>(path,{method:'PUT',body:{logo}});client.setQueryData(['hotel-logo',hotelId],result);setDraft(null);setNotice(logo?'Hotel logo saved.':'Hotel logo removed.');}
+  try{await saveHotelLogo(client,hotelId,logo);setDraft(null);setNotice(logo?'Hotel logo saved.':'Hotel logo removed.');}
   catch(cause){setError(cause instanceof Error?cause.message:'Unable to save logo.');}finally{setBusy(false);}
  }
  const preview=draft??query.data?.data;

@@ -1,3 +1,28 @@
+import {useQuery,type QueryClient} from '@tanstack/react-query';
+import {requestJson} from './http';
+
+export type HotelLogoResponse={data:string|null};
+export const hotelLogoKey=(hotelId:string|null)=>['hotel-logo',hotelId] as const;
+const hotelLogoPath=(hotelId:string)=>'/hotels/'+encodeURIComponent(hotelId)+'/logo';
+
+export function useHotelLogo(hotelId:string|null,enabled=true){
+ return useQuery({
+  queryKey:hotelLogoKey(hotelId),
+  queryFn:({signal})=>requestJson<HotelLogoResponse>(hotelLogoPath(hotelId!),{signal}),
+  enabled:enabled&&!!hotelId,
+  staleTime:5*60*1000,
+  retry:false,
+ });
+}
+
+export async function saveHotelLogo(client:QueryClient,hotelId:string,logo:string|null){
+ const result=await requestJson<HotelLogoResponse>(hotelLogoPath(hotelId),{method:'PUT',body:{logo}});
+ // Prevent an older in-flight GET from replacing the newly saved logo.
+ await client.cancelQueries({queryKey:hotelLogoKey(hotelId),exact:true});
+ client.setQueryData(hotelLogoKey(hotelId),result);
+ return result;
+}
+
 export const HOTEL_LOGO_MAX_INPUT_BYTES=3*1024*1024;
 export const HOTEL_LOGO_MAX_STORED_BYTES=256*1024;
 export const HOTEL_LOGO_MAX_SIDE=512;

@@ -14,6 +14,8 @@ import {Suspense,useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {useTheme} from './ThemeProvider';
 import {dataMode} from '../api';
 import {useHotelAuth} from './AuthProvider';
+import {useHotelLogo} from '../api/hotelLogo';
+import {HotelBrandMark} from './HotelBrandMark';
 import './PlatformHotelAccessPanel.css';
 import {StaffSignIn} from './StaffSignIn';
 import {HotelChooser} from './HotelChooser';
@@ -105,6 +107,8 @@ export function AppShell(){
  const staffMobile=housekeepingMobile||receptionMobile;
  const accessState=user?.hotels.find(h=>h.id===hotelId)?.accessState;
  const selectedHotelName=user?.hotels.find(h=>h.id===hotelId)?.name??'Hotel';
+ const hotelLogo=useHotelLogo(hotelId,dataMode==='api'&&!!user&&!restoringSession&&!user.mustChangePassword&&pathname!=='/super-admin'&&!!role);
+ const logoSrc=dataMode==='api'?hotelLogo.data?.data:null;
  const mobileTabs=(receptionMobile?[{to:'/' as const,label:'Overview',icon:Home},{to:'/front-desk' as const,label:'Front desk',icon:Hotel},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]:[{to:'/' as const,label:'Home',icon:Home},{to:'/housekeeping' as const,label:'Tasks',icon:ClipboardCheck},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]).filter(item=>canViewWorkspacePath(role,item.to,effectivePermissions));
  const canMessage=dataMode==='api'&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
  const showMessageShortcut=canMessage&&pathname!=='/messages'&&!open;
@@ -207,7 +211,7 @@ export function AppShell(){
   <aside id="workspace-sidebar" className={'sidebar'+(open?' sidebar-open':'')}
    role={open?'dialog':undefined} aria-modal={open||undefined}
    aria-label={open?'Workspace navigation':undefined} onKeyDown={handleNavigationKey}>
-   <div className="brand"><div className="brand-mark">FO</div>
+   <div className="brand"><HotelBrandMark logo={logoSrc} hotelName={selectedHotelName}/>
     <div><strong>FRIENDSHIP</strong><span>ON HOTEL · PMS</span></div>
     <button ref={closeButton} type="button" className="close-mobile" aria-label="Close menu" onClick={closeNavigation}><X size={20}/></button>
    </div>
@@ -257,7 +261,7 @@ export function AppShell(){
     <div className="topbar-left">
      <button ref={menuButton} className="icon-btn mobile-menu" type="button" onClick={()=>{menuTrigger.current='header';setOpen(true);}}
       aria-label="Open navigation" aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-sidebar"><Menu size={20}/></button>
-     {staffMobile&&<div className="hk-mobile-brand"><span className="hk-mobile-brand-mark" aria-hidden="true"><Hotel size={22}/></span><span className="hk-mobile-brand-name">{selectedHotelName}</span></div>}
+     {staffMobile&&<div className="hk-mobile-brand"><HotelBrandMark logo={logoSrc} hotelName={selectedHotelName} mobile/><span className="hk-mobile-brand-name">{selectedHotelName}</span></div>}
      <div className="topbar-heading"><span className="eyebrow">FRIENDSHIP ON HOTEL</span><h1>{current}</h1></div>
     </div>
     <div className="topbar-actions">

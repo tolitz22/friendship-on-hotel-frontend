@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest';
+import {parseOnlineBookingRequests} from './onlineBookingRequests';
+const request={holdId:'123e4567-e89b-42d3-a456-426614174000',status:'pending',reference:null,checkIn:'2026-12-04',checkOut:'2026-12-05',roomTypeId:'1',expiresAt:'2026-12-02T01:15:00+08:00',guest:{firstName:'Demo',lastName:'Guest',email:'demo@example.test',phone:'123'},roomTotalMinor:250000,currency:'PHP',reservationId:null};
+describe('website requests',()=>{it('rejects cross-hotel and inconsistent confirmations',()=>{const body={data:{hotelId:'2',requests:[request],limit:100}};expect(parseOnlineBookingRequests(body,'2')).toHaveLength(1);expect(()=>parseOnlineBookingRequests(body,'3')).toThrow(/another hotel/);expect(()=>parseOnlineBookingRequests({data:{...body.data,requests:[{...request,status:'confirmed'}]}},'2')).toThrow(/Inconsistent/);});});

@@ -1,0 +1,7 @@
+.ob-panel{max-width:860px}
+.ob-status{display:flex;align-items:flex-start;gap:12px}
+.ob-status>svg{flex:none;margin-top:2px;color:var(--muted)}
+.ob-section{display:grid;gap:12px;padding:16px;border:1px solid var(--border);border-radius:10px;min-width:0}
+.ob-section h4{margin:0;font-size:14px}
+.ob-section>.pp-grid{min-width:0}
+@media(max-width:640px){.ob-section{padding:12px}.ob-panel .hotel-settings-form-actions button{min-height:44px}}

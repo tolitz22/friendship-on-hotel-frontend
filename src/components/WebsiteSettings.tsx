@@ -1,16 +1,18 @@
 import {useState} from 'react';
-import {Globe,BedDouble} from 'lucide-react';
+import {Globe,BedDouble,CalendarCheck} from 'lucide-react';
 import {PublicHotelProfilePanel} from './PublicHotelProfilePanel';
 import {PublicRoomTypePanel} from './PublicRoomTypePanel';
+import {OnlineBookingSettingsPanel} from './OnlineBookingSettingsPanel';
 import type {LiveRoomType} from '../api/liveCatalog';
 
 export function WebsiteSettings({hotelId,internalName,roomTypes,roomsLoading}:{hotelId:string;internalName:string;roomTypes:LiveRoomType[];roomsLoading:boolean}){
- const [section,setSection]=useState<'profile'|'rooms'>('profile');
+ const [section,setSection]=useState<'profile'|'rooms'|'booking'>('profile');
  return <div className="hs-section">
   <nav className="hs-tabs" aria-label="Website sections">
    <button type="button" aria-pressed={section==='profile'} onClick={()=>setSection('profile')}><Globe size={17}/> Property profile</button>
    <button type="button" aria-pressed={section==='rooms'} onClick={()=>setSection('rooms')}><BedDouble size={17}/> Room listings</button>
+   <button type="button" aria-pressed={section==='booking'} onClick={()=>setSection('booking')}><CalendarCheck size={17}/> Booking settings</button>
   </nav>
-  {section==='profile'?<PublicHotelProfilePanel hotelId={hotelId} internalName={internalName}/>:<PublicRoomTypePanel hotelId={hotelId} roomTypes={roomTypes} loading={roomsLoading}/>}
+  {section==='profile'?<PublicHotelProfilePanel hotelId={hotelId} internalName={internalName}/>:section==='rooms'?<PublicRoomTypePanel hotelId={hotelId} roomTypes={roomTypes} loading={roomsLoading}/>:<OnlineBookingSettingsPanel hotelId={hotelId}/>}
  </div>;
 }

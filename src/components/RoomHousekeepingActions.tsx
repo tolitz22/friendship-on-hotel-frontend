@@ -1,8 +1,9 @@
 import {useRef,useState} from 'react';
+import {StaffMultiSelect} from './StaffMultiSelect';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {ArrowRight,ClipboardCheck,Plus,Users} from 'lucide-react';
 import {Link} from '@tanstack/react-router';
-import {createHousekeepingTask,listHousekeepingTasks,parseLiveHousekeeping,parseUpdatedHousekeeping,patchLiveHousekeeping,type LiveHousekeepingTask} from '../api/liveHousekeeping';
+import {createHousekeepingTask,listHousekeepingTasks,parseLiveHousekeeping,parseUpdatedHousekeeping,patchLiveHousekeeping,housekeepingAssigneeIds,type LiveHousekeepingTask} from '../api/liveHousekeeping';
 import {listHotelStaff} from '../api/liveStaff';
 import {readSession} from '../api/session';
 import type {RackRoom} from '../api/roomRack';
@@ -29,7 +30,7 @@ export function RoomHousekeepingActions({room,hotelId,onChanged}:{room:RackRoom;
  const eligible=(staff.data?.data??[]).filter(m=>m.isActive&&m.accountActive&&(m.role==='admin'||m.role==='housekeeping'&&m.permissions.includes('housekeeping.assigned'))).sort((a,b)=>a.name.localeCompare(b.name));
  const [mode,setMode]=useState<'view'|'create'|'assign'>('view');
  const [target,setTarget]=useState<LiveHousekeepingTask|null>(null);
- const [assignee,setAssignee]=useState('');
+ const [assignees,setAssignees]=useState<string[]>([]);
  const [note,setNote]=useState('');
  const [busy,setBusy]=useState(false);
  const lock=useRef(false);
@@ -55,24 +56,24 @@ export function RoomHousekeepingActions({room,hotelId,onChanged}:{room:RackRoom;
   onChanged();
  };
  const start=(task?:LiveHousekeepingTask)=>{
-  setTarget(task??null);setAssignee(task?.assignedUserId??'');setNote('');setError('');setMessage('');setMode(task?'assign':'create');
+  setTarget(task??null);setAssignees(task?housekeepingAssigneeIds(task):[]);setNote('');setError('');setMessage('');setMode(task?'assign':'create');
  };
  const save=async()=>{
-  if(lock.current||readSession().hotelId!==hotelId||!staff.isSuccess||assignee&&!eligible.some(m=>m.userId===assignee))return;
+  if(lock.current||readSession().hotelId!==hotelId||!staff.isSuccess||assignees.some(id=>!eligible.some(m=>m.userId===id)))return;
   lock.current=true;setBusy(true);setError('');setMessage('');
   try{
    const fresh=await roomTasks(hotelId,room);
    if(readSession().hotelId!==hotelId)throw new Error('Hotel changed. Reopen the room.');
    if(mode==='create'){
     if(fresh.active.length||(!occupied&&fresh.pending.length)||room.openHousekeepingTaskId)throw new Error('Existing housekeeping work found. Open the existing task instead.');
-    const result=await createHousekeepingTask({roomId:room.roomId,type:occupied?'stayover':'checkout_clean',assignedTo:null,assignedUserId:assignee||null,dueAt:null,note:note.trim()||null,roomQuickRequest:true});
+    const result=await createHousekeepingTask({roomId:room.roomId,type:occupied?'stayover':'checkout_clean',assignedTo:null,assignedUserIds:assignees,dueAt:null,note:note.trim()||null,roomQuickRequest:true});
     const created=parseUpdatedHousekeeping(result,hotelId,result.data.id);
     if(created.roomId!==room.roomId)throw new Error('Task response belongs to another room.');
     setMessage('Cleaning task created.');
    }else if(mode==='assign'&&target){
     const current=fresh.active.find(t=>t.id===target.id);
     if(!current||current.revision!==target.revision)throw new Error('Task changed. Refresh and reopen the assignment.');
-    await patchLiveHousekeeping(hotelId,current,{expectedRevision:current.revision,assignedUserId:assignee||null,assignedTo:null});
+    await patchLiveHousekeeping(hotelId,current,{expectedRevision:current.revision,assignedUserIds:assignees,assignedTo:null});
     setMessage('Assignment saved.');
    }
    setMode('view');await refresh();
@@ -97,11 +98,11 @@ export function RoomHousekeepingActions({room,hotelId,onChanged}:{room:RackRoom;
    {room.openHousekeepingTaskId&&!active.some(t=>t.id===room.openHousekeepingTaskId)&&<Link className="btn-inline" to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>Open existing task <ArrowRight size={14}/></Link>}
    {mode==='view'&&!hasWork&&<button type="button" className="rack-hk-request" onClick={()=>start()}><Plus size={16}/>{occupied?'Request stayover cleaning':'Request cleaning'}</button>}
    {mode!=='view'&&<form className="rack-hk-form" onSubmit={e=>{e.preventDefault();void save();}}>
-    <strong>{mode==='assign'?'Assign housekeeper':occupied?'Request stayover cleaning':'Request room cleaning'}</strong>
+    <strong>{mode==='assign'?'Assign housekeeping staff':occupied?'Request stayover cleaning':'Request room cleaning'}</strong>
     {staff.isError&&<p role="alert">Staff list unavailable. <button type="button" className="btn-inline" onClick={()=>void staff.refetch()}>Retry</button></p>}
-    <label>Assign to<select value={assignee} disabled={busy||!staff.isSuccess} onChange={e=>setAssignee(e.target.value)}>
-     <option value="">Unassigned</option>{eligible.map(m=><option key={m.userId} value={m.userId}>{m.name}</option>)}
-    </select></label>
+    <StaffMultiSelect label="Assign staff" value={assignees} onChange={setAssignees} disabled={busy||!staff.isSuccess}
+     options={eligible.map(member=>({id:member.userId,name:member.name}))}
+     selectedOptions={target?.assignedStaff??(target?.assignedUserId?[{id:target.assignedUserId,name:target.assignedName??'Current assignee'}]:[])}/>
     {mode==='create'&&<label>Instructions (optional)<textarea rows={2} maxLength={2000} disabled={busy} value={note} onChange={e=>setNote(e.target.value)}/></label>}
     <div className="rack-hk-buttons"><button type="button" className="btn-inline" disabled={busy} onClick={()=>setMode('view')}>Cancel</button><button className="btn-primary" type="submit" disabled={busy||!staff.isSuccess||mode==='create'&&hasWork}>{busy?'Saving…':mode==='assign'?'Save assignment':'Create task'}</button></div>
    </form>}

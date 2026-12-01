@@ -4,7 +4,7 @@ import {AlertTriangle,ArrowRight,BedDouble,CheckCircle2,ClipboardCheck,Clock3,Re
 import {useHotelAuth} from '../components/AuthProvider';
 import {dueLabel,taskNames} from '../features/housekeeping/taskDisplay';
 import '../features/housekeeping/shiftWorkspace.css';
-import {getPersonalHousekeepingDashboard,listHousekeepingTasks,parseLiveHousekeeping,patchLiveHousekeeping,type LiveHousekeepingTask,type PersonalHousekeepingDashboard} from '../api/liveHousekeeping';
+import {getPersonalHousekeepingDashboard,listHousekeepingTasks,parseLiveHousekeeping,patchLiveHousekeeping,isAssignedHousekeeping,type LiveHousekeepingTask,type PersonalHousekeepingDashboard} from '../api/liveHousekeeping';
 import {ApiError} from '../api/http';
 import {readSession} from '../api/session';
 import {useNetworkStatus} from '../features/housekeeping/useNetworkStatus';
@@ -31,19 +31,19 @@ export function HousekeepingDashboard(){
   queryFn:async()=>{
    if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
    const result=parseLiveHousekeeping(await listHousekeepingTasks(1,5,{mine:1,queue:'pending_inspection',sort:'priority'}),hotelId!);
-   if(result.data.some(task=>task.assignedUserId!==user?.id||task.type!=='checkout_clean'||task.status!=='done'||task.pendingInspection!==true))throw new Error('Inspection queue scope mismatch.');
+   if(result.data.some(task=>!isAssignedHousekeeping(task,user?.id)||task.type!=='checkout_clean'||task.status!=='done'||task.pendingInspection!==true))throw new Error('Inspection queue scope mismatch.');
    return result;
   },retry:false,refetchInterval:30000,refetchIntervalInBackground:false,
  });
  const start=useMutation({
   mutationFn:(task:LiveHousekeepingTask)=>{
-   if(!online||!hotelId||!canWork||task.assignedUserId!==user?.id||task.status!=='todo')
+   if(!online||!hotelId||!canWork||!isAssignedHousekeeping(task,user?.id)||task.status!=='todo')
     throw new Error('This task cannot be started by your account.');
    return patchLiveHousekeeping(hotelId,task,{expectedRevision:task.revision,status:'in_progress'});
   },
   retry:false,
   onSuccess:task=>{
-   if(readSession().hotelId===hotelId&&task.assignedUserId===user?.id)
+   if(readSession().hotelId===hotelId&&isAssignedHousekeeping(task,user?.id))
     void navigate({to:'/housekeeping',search:{task:task.id}});
   },
   onSettled:()=>{

@@ -48,6 +48,12 @@ export function describeAuditChanges(before:Record<string,unknown>|null,after:Re
 const checklistLabels:Record<string,string>={trash:'Remove trash',linens:'Replace bed linens',bed:'Make bed',bathroom:'Clean bathroom',towels:'Refresh towels',amenities:'Replenish amenities',floors:'Clean floors',surfaces:'Disinfect surfaces',fixtures:'Check fixtures'};
 export function housekeepingAuditChanges(before:Record<string,unknown>|null,after:Record<string,unknown>,items?:readonly {key:string;label:string}[]):Change[]{
  const result:Change[]=[];
+ const roster=(state:Record<string,unknown>|null)=>Array.isArray(state?.assignedUserIds)?state.assignedUserIds.filter((id):id is string=>typeof id==='string'):(typeof state?.assignedUserId==='string'?[state.assignedUserId]:[]);
+ const prevTeam=roster(before),nextTeam=roster(after);
+ if(Array.isArray(after.assignedUserIds)&&(prevTeam.length!==nextTeam.length||prevTeam[0]!==nextTeam[0]||prevTeam.some(id=>!nextTeam.includes(id)))){
+  const label=(ids:string[])=>ids.length?ids.length+' staff · '+ids.map(id=>'#'+id).join(', '):'Unassigned';
+  result.push({label:'Assigned team',from:before===null?null:label(prevTeam),to:label(nextTeam)});
+ }
  const old=before?.checkedItems,next=after.checkedItems;
  if(Array.isArray(old)&&Array.isArray(next)){
   const label=(key:string)=>items?.find(item=>item.key===key)?.label??checklistLabels[key]??'Checklist item '+key;

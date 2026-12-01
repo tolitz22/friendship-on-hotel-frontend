@@ -8,7 +8,7 @@ export interface CleaningChecklistItem{key:string;label:string;checkedBy:string|
 export interface LiveHousekeepingTask{
  id:string;hotelId:string;roomId:string;roomNumber:string;type:HousekeepingType;
  status:HousekeepingStatus;assignedTo:string|null;assignedUserId:string|null;dueAt:string|null;completedAt:string|null;
- roomType?:string|null;floor?:number|null;assignedName?:string|null;
+ roomType?:string|null;floor?:number|null;assignedName?:string|null;assignedUserIds?:string[];assignedStaff?:{id:string;name:string}[];
  revision:number;createdAt:string;arrivalToday?:boolean;overdue?:boolean;pendingInspection?:boolean;
  checklist?:CleaningChecklistItem[];completedBy?:string|null;
 }
@@ -23,11 +23,11 @@ export type HousekeepingList=CollectionResponse<LiveHousekeepingTask>&{
  meta:CollectionResponse<LiveHousekeepingTask>['meta']&{determinesRoomReadiness:false;pastDueCount?:number;pendingInspectionCount?:number;summary?:HousekeepingSummary;floors?:number[];assignees?:{id:string;name:string}[]};
 };
 export interface CreateHousekeepingInput{
- roomId:string;type:HousekeepingType;assignedTo:string|null;assignedUserId?:string|null;dueAt:string|null;note?:string|null;roomQuickRequest?:boolean;
+ roomId:string;type:HousekeepingType;assignedTo:string|null;assignedUserId?:string|null;assignedUserIds?:string[];dueAt:string|null;note?:string|null;roomQuickRequest?:boolean;
 }
 export interface UpdateHousekeepingInput{
  expectedRevision:number;status?:HousekeepingStatus;checkedItems?:string[];
- assignedTo?:string|null;assignedUserId?:string|null;dueAt?:string|null;note?:string|null;
+ assignedTo?:string|null;assignedUserId?:string|null;assignedUserIds?:string[];dueAt?:string|null;note?:string|null;
 }
 export const listHousekeepingTasks=(page=1,perPage=50,filter:TaskFilter={})=>getJson<HousekeepingList>(
  hotelPath('/housekeeping-tasks'),{page,per_page:perPage,status:filter.status,type:filter.type,q:filter.q,mine:filter.mine,queue:filter.queue,sort:filter.sort,assignee:filter.assignee,floor:filter.floor,room:filter.room,due_date:filter.dueDate,overview:filter.overview });
@@ -58,6 +58,7 @@ const taskSchema=z.object({
  type:z.enum(['checkout_clean','stayover','inspection']),
  status:z.enum(['todo','in_progress','done']),
  assignedTo:z.string().nullable(),assignedUserId:idSchema.nullable(),
+ assignedUserIds:z.array(idSchema).max(20).refine(ids=>new Set(ids).size===ids.length).optional(),assignedStaff:z.array(z.object({id:idSchema,name:z.string()})).max(20).optional(),
  dueAt:z.string().nullable(),completedAt:z.string().nullable(),
  revision:z.number().int().positive(),createdAt:z.string(),
  arrivalToday:z.boolean().optional(),overdue:z.boolean().optional(),pendingInspection:z.boolean().optional(),
@@ -103,8 +104,17 @@ export function parseHousekeepingHistory(value:unknown){return historySchema.par
 export function nextLiveHousekeepingStatus(current:HousekeepingStatus):HousekeepingStatus|null{
  return current==='todo'?'in_progress':current==='in_progress'?'done':null;
 }
+export function housekeepingAssigneeIds(task:Pick<LiveHousekeepingTask,'assignedUserId'|'assignedUserIds'>):string[]{
+ return task.assignedUserIds??(task.assignedUserId?[task.assignedUserId]:[]);
+}
+export function isAssignedHousekeeping(task:Pick<LiveHousekeepingTask,'assignedUserId'|'assignedUserIds'>,userId:string|null|undefined):boolean{
+ return !!userId&&housekeepingAssigneeIds(task).includes(userId);
+}
+export function sameHousekeepingAssignees(a:readonly string[],b:readonly string[]):boolean{
+ return a.length===b.length&&a[0]===b[0]&&a.every(id=>b.includes(id));
+}
 export function canProgressHousekeeping(task:LiveHousekeepingTask,admin:boolean,userId:string|null){
- return task.status!=='done'&&(admin||userId!==null&&task.assignedUserId===userId);
+ return task.status!=='done'&&(admin||isAssignedHousekeeping(task,userId));
 }
 export function useLiveHousekeeping(page:number,filter:TaskFilter){
  const {hotelId}=readSession();
@@ -171,7 +181,7 @@ export type PersonalHousekeepingDashboard=z.infer<typeof personalDashboardSchema
 export function parsePersonalHousekeepingDashboard(value:unknown,hotelId:string,userId:string){
  const {data}=personalDashboardSchema.parse(value);
  if(data.hotelId!==hotelId||data.userId!==userId||
-    data.tasks.some(task=>task.hotelId!==hotelId||task.assignedUserId!==userId||task.status==='done')||
+    data.tasks.some(task=>task.hotelId!==hotelId||!isAssignedHousekeeping(task,userId)||task.status==='done')||
     data.activeTotal!==data.summary.todo+data.summary.inProgress||
     data.summary.urgentRooms>data.activeTotal||
     data.tasks.length!==Math.min(12,data.activeTotal)||

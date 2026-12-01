@@ -18,7 +18,8 @@ export function parseHousekeepingManagerReport(value:unknown,hotelId:string,days
   (['checkoutCompleted','stayoverCompleted','inspectionsCompleted','cleaningSamples','turnoverSamples'] as const).some(key=>total(key)!==s[key])||
   [s,...data.daily,...data.staff].some(row=>row.cleaningSamples>row.checkoutCompleted+row.stayoverCompleted||(row.cleaningSamples===0)!==(row.averageCleaningMinutes===null))||
   [s,...data.daily].some(row=>(row.turnoverSamples===0)!==(row.averageTurnoverMinutes===null))||
-  (['todo','inProgress','overdue','checkoutCompleted','stayoverCompleted','cleaningSamples'] as const).some(key=>data.staff.reduce((n,row)=>n+row[key],0)!==s[key]))
+  (['todo','inProgress','overdue'] as const).some(key=>data.staff.reduce((n,row)=>n+row[key],0)<s[key])||
+  (['checkoutCompleted','stayoverCompleted','cleaningSamples'] as const).some(key=>data.staff.reduce((n,row)=>n+row[key],0)!==s[key]))
   throw new Error('Housekeeping report totals or scope do not reconcile.');
  return data;
 }

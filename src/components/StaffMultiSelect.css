@@ -1,0 +1,20 @@
+.staff-multi{display:grid;gap:6px;min-width:0;color:inherit}
+.staff-multi-label{font-size:.85rem;font-weight:600}
+.staff-multi-field,.staff-multi-menu{border:1px solid color-mix(in srgb,currentColor 22%,transparent);border-radius:9px;padding:8px}
+.staff-multi-field{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:44px}
+.staff-multi-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:.82rem;border-radius:6px;padding:4px 7px;background:color-mix(in srgb,currentColor 9%,transparent);overflow-wrap:anywhere}
+.staff-multi-chip button,.staff-multi-trigger,.staff-multi-option{background:transparent;color:inherit;border:0;cursor:pointer;display:flex;align-items:center;gap:6px}
+.staff-multi-chip button{padding:3px}
+.staff-multi-trigger{min-height:30px;padding:3px 5px;flex:1;justify-content:space-between;text-align:left}
+.staff-multi-menu{display:grid;gap:8px}
+.staff-multi-search{display:flex;align-items:center;gap:6px}
+.staff-multi-search input{min-width:0;width:100%;font:inherit}
+.staff-multi-list{display:grid;gap:2px;max-height:220px;overflow:auto}
+.staff-multi-option{text-align:left;min-height:44px;padding:8px;border-radius:6px}
+.staff-multi-option[aria-pressed=true],.staff-multi-option:hover{background:color-mix(in srgb,currentColor 9%,transparent)}
+.staff-multi-check{flex:0 0 18px;height:18px;border-radius:4px;border:1px solid currentColor;display:grid;place-items:center}
+.staff-multi-option small{display:block;opacity:.7}
+.staff-multi-hint,.staff-multi-list p{font-size:.78rem;opacity:.75;margin:0}
+.staff-multi-done{justify-self:end}
+.staff-multi button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.staff-multi button:disabled{cursor:not-allowed;opacity:.5}

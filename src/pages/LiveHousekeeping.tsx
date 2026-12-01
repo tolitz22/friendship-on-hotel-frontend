@@ -4,6 +4,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useNavigate,useSearch} from '@tanstack/react-router';
 import {ArrowLeft,ArrowRight,BedDouble,CheckCircle2,Clock3,History,Play,Plus,RefreshCcw,UserRound,X} from 'lucide-react';
 import {useHotelAuth} from '../components/AuthProvider';
+import {StaffMultiSelect} from '../components/StaffMultiSelect';
 import {HousekeepingIssueReport} from '../components/HousekeepingIssueReport';
 import {useNetworkStatus} from '../features/housekeeping/useNetworkStatus';
 import {HousekeepingManagerReport} from '../components/HousekeepingManagerReport';
@@ -12,7 +13,7 @@ import {hotelToday} from '../features/reservations/calendarDate';
 import {
  createHousekeepingTask,getHousekeepingHistory,getHousekeepingTask,listHousekeepingTasks,updateHousekeepingTask,completeHousekeepingInspection,
  type LiveHousekeepingTask,type HousekeepingStatus,type HousekeepingType,type TaskFilter,getHousekeepingWorkload,
- parseLiveHousekeeping,parseUpdatedHousekeeping,useDirectHousekeepingTask,canFinishCleaningChecklist,
+ parseLiveHousekeeping,parseUpdatedHousekeeping,useDirectHousekeepingTask,canFinishCleaningChecklist,housekeepingAssigneeIds,sameHousekeepingAssignees,
 } from '../api/liveHousekeeping';
 import {ApiError,getJson} from '../api/http';
 import {hotelPath,readSession} from '../api/session';
@@ -27,11 +28,11 @@ import '../features/housekeeping/taskWorkspace.css';
 
 const taskTypes:HousekeepingType[]=['checkout_clean','stayover'];
 type FormState={roomId:string;type:HousekeepingType;
- assignedTo:string;assignedUserId:string;dueAt:string;note:string;checkedItems:string[]};
-const empty=():FormState=>({roomId:'',type:'checkout_clean',assignedTo:'',assignedUserId:'',dueAt:'',note:'',checkedItems:[]});
+ assignedTo:string;assignedUserIds:string[];dueAt:string;note:string;checkedItems:string[]};
+const empty=():FormState=>({roomId:'',type:'checkout_clean',assignedTo:'',assignedUserIds:[],dueAt:'',note:'',checkedItems:[]});
 const fromTask=(task:LiveHousekeepingTask):FormState=>({
  roomId:task.roomId,type:task.type,
- assignedTo:task.assignedTo??'',assignedUserId:task.assignedUserId??'',dueAt:task.dueAt?task.dueAt.replace('T',' ').slice(0,16):'',note:'',
+ assignedTo:task.assignedTo??'',assignedUserIds:housekeepingAssigneeIds(task),dueAt:task.dueAt?task.dueAt.replace('T',' ').slice(0,16):'',note:'',
  checkedItems:task.checklist?.filter(item=>item.checkedAt!==null).map(item=>item.key)??[],
 });
 const formatDue=(value:string)=>value.trim()===''?null:value.replace('T',' ')+':00';
@@ -234,7 +235,8 @@ export function LiveHousekeeping(){
   const next=fromTask(latest);
   if(keepDraft){
    const base=fromTask(selected);
-   for(const key of ['assignedUserId','assignedTo','dueAt','note'] as const){
+   if(!sameHousekeepingAssignees(form.assignedUserIds,base.assignedUserIds))next.assignedUserIds=form.assignedUserIds;
+   for(const key of ['assignedTo','dueAt','note'] as const){
     if(form[key]!==base[key])next[key]=form[key];
    }
    if(latest.status!=='done'){
@@ -267,7 +269,7 @@ export function LiveHousekeeping(){
   const base=selected?fromTask(selected):null;
   const assignmentFields=admin&&base?{
    ...(form.assignedTo!==base.assignedTo?{assignedTo:form.assignedTo.trim()||null}:{}),
-   ...(form.assignedUserId!==base.assignedUserId?{assignedUserId:form.assignedUserId||null}:{}),
+   ...(!sameHousekeepingAssignees(form.assignedUserIds,base.assignedUserIds)?{assignedUserIds:form.assignedUserIds}:{}),
    ...(form.dueAt!==base.dueAt?{dueAt:formatDue(form.dueAt)}:{}),
   }:{};
   saveLock.current=true;
@@ -278,7 +280,7 @@ export function LiveHousekeeping(){
    }),hotelId,selected.id):null;
    if(!selected)await createHousekeepingTask({
     roomId:form.roomId,type:form.type,assignedTo:form.assignedTo.trim()||null,
-    assignedUserId:form.assignedUserId||null,dueAt:formatDue(form.dueAt),note:form.note.trim()||null,
+    assignedUserIds:form.assignedUserIds,dueAt:formatDue(form.dueAt),note:form.note.trim()||null,
    });
    if(readSession().hotelId!==hotelId)return;
    setPage(1);
@@ -367,6 +369,7 @@ export function LiveHousekeeping(){
   }finally{setSaving(false);}
  }
  const assignedName=(task:LiveHousekeepingTask)=>{
+  if(task.assignedStaff?.length)return task.assignedStaff.map(member=>member.id===user?.id?'You':member.name).join(', ');
   if(task.assignedUserId===user?.id)return 'You';
   const staffName=task.assignedName??staff.data?.data.find(person=>person.userId===task.assignedUserId)?.name;
   return staffName||task.assignedTo?.trim()||(task.assignedUserId?'Assigned employee':'Unassigned');
@@ -383,7 +386,7 @@ export function LiveHousekeeping(){
   return ()=>window.clearTimeout(timer);
  },[progressDirty,form,selected,saving,online,needsReview,error,maySave]);
  const assignmentChanged=admin&&!!selected&&!!form&&(
-  form.assignedTo!==(selected.assignedTo??'')||form.assignedUserId!==(selected.assignedUserId??'')
+  form.assignedTo!==(selected.assignedTo??'')||!sameHousekeepingAssignees(form.assignedUserIds,housekeepingAssigneeIds(selected))
   ||form.dueAt!==fromTask(selected).dueAt
  );
  useEffect(()=>{
@@ -519,15 +522,13 @@ export function LiveHousekeeping(){
      {admin&&<section className="hk-assignment-panel" aria-labelledby="hk-assignment-title">
        <div className="hk-assignment-heading">
         <div><h3 id="hk-assignment-title"><UserRound size={17} aria-hidden="true"/> {selected?'Housekeeping assignment':'Assign housekeeping'}</h3>
-         <p>{selected?'Currently assigned: '+assignedName(selected):'Choose who will clean this room.'}</p></div>
+         <p>{selected?'Currently assigned: '+assignedName(selected):'Choose one or more employees to clean this room.'}</p></div>
         {selected&&!selected.assignedUserId&&!selected.assignedTo?.trim()&&<span className="hk-assignment-unassigned">Unassigned</span>}
        </div>
        <div className="hk-editor-fields hk-assignment-fields">
-        <label>Assign staff member<select value={form.assignedUserId} disabled={saving||needsReview||!staff.isSuccess} onChange={event=>change('assignedUserId',event.target.value)}>
-         <option value="">{staff.isPending?'Loading staff…':'Unassigned — choose staff'}</option>
-         {form.assignedUserId&&!sortedStaff.some(member=>member.userId===form.assignedUserId)&&<option value={form.assignedUserId}>{selected?assignedName(selected):'Current assignee'}</option>}
-         {sortedStaff.map(member=><option key={member.userId} value={member.userId}>{member.name}{workloadFor(member.userId)!==null?' · '+workloadFor(member.userId)+' active tasks':''}</option>)}
-        </select></label>
+        <StaffMultiSelect label="Assign staff" value={form.assignedUserIds} disabled={saving||needsReview||!staff.isSuccess} onChange={ids=>change('assignedUserIds',ids)}
+         options={sortedStaff.map(member=>({id:member.userId,name:member.name,detail:workloadFor(member.userId)!==null?workloadFor(member.userId)+' active tasks':undefined}))}
+         selectedOptions={selected?.assignedStaff??(selected?.assignedUserId?[{id:selected.assignedUserId,name:selected.assignedName??'Current assignee'}]:[])}/>
         <label>Due date and time (optional)<input type="datetime-local" disabled={saving||needsReview} value={form.dueAt} onChange={event=>change('dueAt',event.target.value)}/></label>
        </div>
        {staff.isError&&<p className="hk-workspace-note" role="status">Could not load staff. <button type="button" className="btn-inline" onClick={()=>void staff.refetch()}>Retry staff list</button></p>}

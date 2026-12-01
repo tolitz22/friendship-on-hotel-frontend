@@ -82,7 +82,7 @@ export function AppShell(){
  const [bookingSearch,setBookingSearch]=useState('');
  const adminProfile=useRef<HTMLDetailsElement>(null);
  const {user,hotelId,selectHotel,signOut,pending,restoringSession}=useHotelAuth();
- useStaffRealtime(dataMode==='api'&&!user?.mustChangePassword?hotelId:null,user?.id);
+ useStaffRealtime(dataMode==='api'&&!user?.mustChangePassword&&!user?.impersonation?hotelId:null,user?.id);
  const messageInbox=useMessageInbox(user?.impersonation?null:hotelId,user?.id);
  const unreadMessages=messageInbox.data?.data.reduce((sum,c)=>sum+Number(c.unread),0)??0;
  const [open,setOpen]=useState(false);
@@ -281,7 +281,7 @@ export function AppShell(){
      <button className="icon-btn topbar-action-theme" type="button" aria-label={theme==='light'?'Switch to dark mode':'Switch to light mode'} onClick={toggle}>
       {theme==='light'?<Moon size={19}/>:<Sun size={19}/>}
      </button>
-     {dataMode==='api'&&hotelId&&user&&(role==='admin'||role==='front_desk'||role==='housekeeping')&&
+     {dataMode==='api'&&hotelId&&user&&!user.impersonation&&(role==='admin'||role==='front_desk'||role==='housekeeping')&&
       <StaffNotifications key={user.id+':'+hotelId} userId={user.id} hotelId={hotelId} canPush={admin} housekeeping={role==='housekeeping'} promptHost={notificationPromptHost}/>}
      {dataMode==='api'
       ?<button className="icon-btn topbar-action-signout" type="button" aria-label="Sign out" title="Sign out" disabled={pending} onClick={()=>void signOut()}><LogOut size={18}/></button>

@@ -1,5 +1,6 @@
 import './HotelSettings.css';
 import {requestJson} from '../api/http';
+import {prepareHotelLogo} from '../api/hotelLogo';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
@@ -171,12 +172,9 @@ function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
  async function choose(file:File|undefined){
   if(!file)return;
   setError('');setNotice('');setDraft(null);
-  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>524288){setError('Choose a PNG, JPG or WebP image up to 512 KB.');return;}
   setBusy(true);
-  try{
-   const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read image.'));reader.readAsDataURL(file);});
-   setDraft(data);
-  }catch{setError('Could not read image.');}finally{setBusy(false);}
+  try{setDraft(await prepareHotelLogo(file));}
+  catch(cause){setError(cause instanceof Error?cause.message:'Could not prepare logo.');}finally{setBusy(false);}
  }
  async function save(logo:string|null){
   if(!admin||busy)return;
@@ -195,13 +193,13 @@ function HotelBranding({hotelId,admin}:{hotelId:string;admin:boolean}){
    </div>
    {admin&&<div className="hs-logo-controls">
     <label className="hs-upload">Choose logo <input type="file" accept="image/png,image/jpeg,image/webp" disabled={busy||!query.isSuccess} onChange={e=>{void choose(e.currentTarget.files?.[0]);e.currentTarget.value='';}} style={{maxWidth:'100%'}}/></label>
-    <small>PNG, JPG or WebP · 512 KB maximum · 2048 px per side</small>
+    <small>PNG, JPG or WebP · up to 3 MB · automatically optimized for display</small>
     <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
      {draft&&<><button type="button" className="btn-primary" disabled={busy} onClick={()=>void save(draft)}>Save logo</button><button type="button" className="btn-inline" disabled={busy} onClick={()=>setDraft(null)}>Cancel</button></>}
      {!draft&&query.data?.data&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>{if(window.confirm('Remove the hotel logo?'))void save(null);}}>Remove logo</button>}
     </div>
    </div>}
   </div>
-  {busy&&<p role="status">Processing logo…</p>}{error&&<p role="alert" className="auth-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
+  {busy&&<p role="status">Preparing or saving optimized logo…</p>}{error&&<p role="alert" className="auth-error">{error}</p>}{notice&&<p role="status">{notice}</p>}
  </section>;
 }

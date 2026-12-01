@@ -1,0 +1,26 @@
+.pr-panel{min-width:0;max-width:960px}
+.pr-select{display:grid;gap:6px;font-size:13px;font-weight:600;margin:12px 0}
+.pr-select select{max-width:360px;width:100%}
+.pr-editor{display:grid;gap:14px;min-width:0}
+.pr-gallery-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.pr-gallery-heading h4{margin:0 0 4px}
+.pr-gallery{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.pr-photo{border:1px solid var(--border);border-radius:10px;overflow:hidden;min-width:0}
+.pr-image,.pr-preview-image{position:relative;aspect-ratio:16/10;display:grid;place-items:center;overflow:hidden;background:var(--canvas)}
+.pr-image img,.pr-preview-image>img{width:100%;height:100%;object-fit:cover}
+.pr-cover{position:absolute;top:7px;left:7px;padding:4px 8px;border-radius:6px;background:var(--surface);font-size:11px;font-weight:700}
+.pr-photo-actions{display:flex;gap:3px;padding:5px;justify-content:space-between;flex-wrap:wrap}
+.pr-photo-actions button{padding:6px;min-width:30px}
+.pr-fields .pr-upload,.pr-upload{display:flex;align-items:center;gap:7px;position:relative;overflow:hidden;border:1px solid var(--border);padding:8px;border-radius:8px;cursor:pointer;font-size:13px}
+.pr-upload input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.pr-upload:has(input:disabled){opacity:.5;cursor:not-allowed}
+.pr-empty-gallery{display:flex;align-items:center;gap:12px;padding:12px;border:1px dashed var(--border);border-radius:10px}
+.pr-preview{display:grid;gap:8px;border:1px solid var(--border);border-radius:12px;padding:14px;max-width:440px;overflow-wrap:anywhere}
+.pr-preview>div:first-child{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pr-preview small{color:var(--muted)}
+.pr-preview h4,.pr-preview p{margin:0}
+.pr-preview p{font-size:13px;line-height:1.5}
+.pr-preview-image{border-radius:8px;color:var(--muted)}
+.pr-amenities{display:flex;flex-wrap:wrap;gap:6px}
+.pr-amenities span{padding:5px 8px;border-radius:6px;background:var(--canvas);font-size:12px}
+@media(max-width:640px){.pr-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.pr-photo-actions button{min-height:36px}.pr-gallery-heading{align-items:flex-start}}

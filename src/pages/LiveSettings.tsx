@@ -1,5 +1,5 @@
 import './HotelSettings.css';
-import {PublicHotelProfilePanel} from '../components/PublicHotelProfilePanel';
+import {WebsiteSettings} from '../components/WebsiteSettings';
 import {prepareHotelLogo,saveHotelLogo,useHotelLogo} from '../api/hotelLogo';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
@@ -133,7 +133,7 @@ export function LiveSettings(){
   </div>
  </section>
  </div>
- {tab==='website'&&admin&&hotelId&&<PublicHotelProfilePanel key={hotelId} hotelId={hotelId} internalName={hotel.name}/>}
+ {tab==='website'&&admin&&hotelId&&<WebsiteSettings key={hotelId} hotelId={hotelId} internalName={hotel.name} roomTypes={roomTypes.data?.data??[]} roomsLoading={roomTypes.isPending}/>}
  <div className="hs-section" hidden={tab!=='policies'}>
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>

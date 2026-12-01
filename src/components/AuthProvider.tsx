@@ -44,7 +44,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    try{
     const profile=(await fetchStaffProfile()).data;
     if(cancelled)return;
-    await resetPushForDifferentAccount(profile.id);
+    if(!profile.impersonation)await resetPushForDifferentAccount(profile.id);
     if(cancelled)return;
     setUser(profile);
     const previousHotel=readSession().hotelId;
@@ -73,7 +73,8 @@ export function AuthProvider({children}:{children:ReactNode}){
   const refresh=async()=>{
    try{
     const profile=(await fetchStaffProfile()).data;
-    if(disposed||profile.id!==user.id)return;
+    if(disposed)return;
+    if(profile.id!==user.id||profile.impersonation?.id!==user.impersonation?.id){clearSession();queryClient.clear();window.location.replace(profile.platformAdmin?'/super-admin':'/');return;}
     setUser(profile);
     if(hotelId&&!profile.hotels.some(h=>h.id===hotelId)){
      setSessionHotel(null);setHotelId(null);queryClient.clear();
@@ -84,7 +85,13 @@ export function AuthProvider({children}:{children:ReactNode}){
   window.addEventListener('focus',onFocus);
   const interval=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);
   return ()=>{disposed=true;window.removeEventListener('focus',onFocus);window.clearInterval(interval);};
- },[user?.id,hotelId,queryClient]);
+ },[user?.id,user?.impersonation?.id,hotelId,queryClient]);
+ useEffect(()=>{
+  if(!cookieMode)return;
+  const onIdentityChange=(e:StorageEvent)=>{if(e.key==='foh.support.identity'){clearSession();queryClient.clear();window.location.replace('/');}};
+  window.addEventListener('storage',onIdentityChange);
+  return ()=>window.removeEventListener('storage',onIdentityChange);
+ },[cookieMode,queryClient]);
  const signIn=async(email:string,password:string)=>{
   setPending(true);
   clearSession();setUser(null);setHotelId(null);queryClient.clear();
@@ -100,7 +107,7 @@ export function AuthProvider({children}:{children:ReactNode}){
    }
    loggedIn=true;
    const profile=(await fetchStaffProfile()).data;
-   await resetPushForDifferentAccount(profile.id);
+   if(!profile.impersonation)await resetPushForDifferentAccount(profile.id);
    setUser(profile);
    const linked=requestedNotificationHotel(window.location.pathname,window.location.search,profile.hotels);
    const scoped=hasScopedBookingLink(window.location.pathname,window.location.search);

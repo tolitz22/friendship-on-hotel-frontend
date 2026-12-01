@@ -1,3 +1,4 @@
+import {ImpersonationBanner} from './components/PlatformImpersonationPanel';
 import {parseGroupDetailTab} from './features/groups/groupNavigation';
 import {Messages} from './pages/Messages';
 import {SuperAdminDashboard} from './pages/SuperAdminDashboard';
@@ -195,4 +196,4 @@ installFrontendErrorTracking();
 ReactDOM.createRoot(document.getElementById('root')!,{
  onCaughtError:error=>reportFrontendError('react_render',{error}),
  onUncaughtError:error=>reportFrontendError('react_render',{error}),
-}).render(<React.StrictMode><ThemeProvider><QueryClientProvider client={client}><AuthProvider><RouterProvider router={router}/></AuthProvider></QueryClientProvider></ThemeProvider></React.StrictMode>);
+}).render(<React.StrictMode><ThemeProvider><QueryClientProvider client={client}><AuthProvider><ImpersonationBanner/><RouterProvider router={router}/></AuthProvider></QueryClientProvider></ThemeProvider></React.StrictMode>);

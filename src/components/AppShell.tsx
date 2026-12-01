@@ -83,7 +83,7 @@ export function AppShell(){
  const adminProfile=useRef<HTMLDetailsElement>(null);
  const {user,hotelId,selectHotel,signOut,pending,restoringSession}=useHotelAuth();
  useStaffRealtime(dataMode==='api'&&!user?.mustChangePassword?hotelId:null,user?.id);
- const messageInbox=useMessageInbox(hotelId,user?.id);
+ const messageInbox=useMessageInbox(user?.impersonation?null:hotelId,user?.id);
  const unreadMessages=messageInbox.data?.data.reduce((sum,c)=>sum+Number(c.unread),0)??0;
  const [open,setOpen]=useState(false);
  const [avatarOwner,setAvatarOwner]=useState<string|null>(null);
@@ -117,7 +117,7 @@ export function AppShell(){
  const openAvatar=()=>{if(!user)return;setOpen(false);if(adminProfile.current)adminProfile.current.open=false;setAvatarOwner(user.id);};
  useEffect(()=>setAvatarOwner(null),[user?.id]);
  const mobileTabs=(receptionMobile?[{to:'/' as const,label:'Overview',icon:Home},{to:'/front-desk' as const,label:'Front desk',icon:Hotel},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]:[{to:'/' as const,label:'Home',icon:Home},{to:'/housekeeping' as const,label:'Tasks',icon:ClipboardCheck},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]).filter(item=>canViewWorkspacePath(role,item.to,effectivePermissions));
- const canMessage=dataMode==='api'&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
+ const canMessage=dataMode==='api'&&!user?.impersonation&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
  const showMessageShortcut=canMessage&&pathname!=='/messages'&&!open;
  const messageScope=hotelId+':'+user?.id;
  const previousUnread=useRef<{scope:string;count:number}|null>(null);

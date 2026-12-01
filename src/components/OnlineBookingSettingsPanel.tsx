@@ -5,18 +5,19 @@ import {getOnlineBookingSettings,saveOnlineBookingSettings,validateOnlineBooking
 import {ApiError} from '../api/http';
 import './PublicHotelProfilePanel.css';
 import './OnlineBookingSettingsPanel.css';
+import {GuestConfirmationEmailPanel} from './GuestConfirmationEmailPanel';
 
 const key=(hotelId:string)=>['online-booking-settings',hotelId];
 const draftFrom=(settings:OnlineBookingSettings)=>onlineBookingInputSchema.parse(settings);
 
 export function OnlineBookingSettingsPanel({hotelId}:{hotelId:string}){
  const query=useQuery({queryKey:key(hotelId),queryFn:()=>getOnlineBookingSettings(hotelId),retry:false,refetchOnWindowFocus:false,refetchOnReconnect:false});
- return <section className="hotel-settings-profile public-profile ob-panel" aria-labelledby="ob-settings-title">
+ return <><section className="hotel-settings-profile public-profile ob-panel" aria-labelledby="ob-settings-title">
   <div className="hotel-settings-profile-heading"><div><h3 id="ob-settings-title"><CalendarCheck size={19}/> Online booking settings</h3><p>Configure how future website reservations will be accepted.</p></div></div>
   {query.isPending&&<p role="status">Loading booking settings…</p>}
   {query.isError&&<p role="alert">Could not load booking settings. <button type="button" className="btn-inline" onClick={()=>void query.refetch()}>Retry</button></p>}
   {query.data&&<Editor key={hotelId+':'+query.data.revision} saved={query.data} reload={()=>void query.refetch()}/>}
- </section>;
+ </section><GuestConfirmationEmailPanel hotelId={hotelId}/></>;
 }
 function Editor({saved,reload}:{saved:OnlineBookingSettings;reload:()=>void}){
  const client=useQueryClient();

@@ -1,3 +1,4 @@
+import {bookingSourceLabel,bookingSources,bookingSourceSchema} from '../api/bookingSource';
 import {useMemo,useState} from 'react';
 import {Link} from '@tanstack/react-router';
 import {AlertTriangle,ArrowRight,BedDouble,CalendarDays,ChevronLeft,ChevronRight,ClipboardList,LogIn,LogOut,Plus,RefreshCw,Search,RotateCcw,X} from 'lucide-react';
@@ -67,7 +68,7 @@ export function LiveBookingsWorkspace({
   checked_out:rows.filter(row=>row.lifecycleState==='checked_out').length,
   cancelled:rows.filter(row=>row.lifecycleState==='cancelled').length,
  };
- const filtersActive=search.trim().length>0||filter!=='all'||!!dates.from||!!dates.to||dates.field!=='created_at'||dates.sortBy!=='created_at'||dates.direction!=='desc';
+ const filtersActive=!!dates.source||search.trim().length>0||filter!=='all'||!!dates.from||!!dates.to||dates.field!=='created_at'||dates.sortBy!=='created_at'||dates.direction!=='desc';
  return <div className="bk-workspace">
   <div className="bk-overview">
    <section className={'bk-room-panel'+(showSnapshot?' bk-snapshot-expanded':'')} aria-label="Room assignment snapshot">
@@ -169,6 +170,9 @@ export function LiveBookingsWorkspace({
      <option value="check_out:asc">Check-out · earliest first</option><option value="check_out:desc">Check-out · latest first</option>
      <option value="updated_at:desc">Updated · newest first</option><option value="updated_at:asc">Updated · oldest first</option>
     </select></label>
+     <label style={{display:'flex',alignItems:'center',gap:8,fontSize:12,fontWeight:600}}>Source <select className="wizard-input" aria-label="Booking source filter" value={dates.source??''} onChange={event=>onDates({...dates,source:event.target.value?bookingSourceSchema.parse(event.target.value):undefined})}>
+      <option value="">All sources</option>{bookingSources.map(source=><option key={source} value={source}>{bookingSourceLabel(source)}</option>)}
+     </select></label>
      <button type="button" className="btn-inline" aria-label="Refresh bookings" title="Refresh bookings" disabled={isFetching} onClick={onRefresh}><RefreshCw size={16}/></button>
     </div>
     {showDates&&<div id="booking-date-filters" style={{display:'grid',gap:12,padding:12,border:'1px solid var(--border, #e2e8f0)',borderRadius:10}}>
@@ -210,7 +214,7 @@ export function LiveBookingsWorkspace({
    {!isPending&&!isError&&!searching&&rows.length>0&&<div className="bk-table-scroll">
     <table className="bk-table">
      <thead><tr><th>Guest / Booking</th><th>Room</th><th>Stay dates</th><th>Date created</th>
-      <th>Status</th><th>Contact</th><th>Next step</th><th>Actions</th></tr></thead>
+      <th>Status</th><th>Source</th><th>Contact</th><th>Next step</th><th>Actions</th></tr></thead>
      <tbody>{rows.map(record=><tr key={record.id}>
       <td><button type="button" className="bk-guest-link" onClick={()=>onOpen(record.id)}>
        {record.guestName?.trim()||'Guest details unavailable'}</button>
@@ -223,6 +227,7 @@ export function LiveBookingsWorkspace({
       <td>{record.createdDate?readableDate(record.createdDate):'—'}</td>
       <td><span className={'bk-state bk-state-'+(record.lifecycleState??'unknown').replaceAll('_','-')}>
        {lifecycleName(record.lifecycleState)}</span></td>
+      <td>{bookingSourceLabel(record.bookingSource)}</td>
       <td><span className="bk-contact">{record.guestPhone?.trim()||'Not provided'}</span></td>
       <td><span className="bk-next">{nextReservationAction(record)}</span></td>
       <td><div className="bk-actions">
@@ -246,6 +251,7 @@ export function LiveBookingsWorkspace({
       <div><dt>Room</dt><dd>{record.assignedRoomNumber?'Room '+record.assignedRoomNumber:'Unassigned'}<small>{record.roomTypeName??'Room type #'+record.roomTypeId}</small></dd></div>
       <div><dt>Stay dates</dt><dd>{readableDate(record.checkIn)}<small>to {readableDate(record.checkOut)}</small></dd></div>
       <div><dt>Date created</dt><dd>{record.createdDate?readableDate(record.createdDate):'—'}</dd></div>
+      <div><dt>Source</dt><dd>{bookingSourceLabel(record.bookingSource)}</dd></div>
       <div><dt>Contact</dt><dd>{record.guestPhone?.trim()||'Not provided'}</dd></div>
       <div><dt>Next step</dt><dd>{nextReservationAction(record)}</dd></div>
      </dl>

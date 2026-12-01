@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import {bookingSourceSchema,staffBookingSourceSchema} from './bookingSource';
+import type {StaffBookingSource} from './bookingSource';
 import {paymentPlanSchema} from './bookingPaymentPlan';
 import type {BookingPaymentPlan} from './bookingPaymentPlan';
 import {requestJson} from './http';
@@ -10,15 +12,15 @@ const id=z.string().regex(/^[1-9]\d*$/);
 const responseSchema=z.object({data:z.object({
  id,reference:z.string().min(1),hotelId:id,guestId:id,roomTypeId:id,
  assignedRoomId:id.nullable(),checkIn:z.iso.date(),checkOut:z.iso.date(),
- status:z.literal('confirmed'),idempotentReplay:z.boolean(),paymentPlan:paymentPlanSchema.optional(),
+ status:z.literal('confirmed'),bookingSource:bookingSourceSchema.optional(),idempotentReplay:z.boolean(),paymentPlan:paymentPlanSchema.optional(),
 })});
 export type ConfirmedBooking=z.infer<typeof responseSchema>['data'];
-export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string};
+export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string;bookingSource?:StaffBookingSource};
 export type ReviewedPricing={dynamicQuoteToken:string;corporateCode?:string;promoCode?:string};
 export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing;taxReviewToken?:string;paymentPlan?:BookingPaymentPlan};
 export type BookingPayload={
  idempotencyKey:string;guestId:number;roomTypeId:number;ratePlanId:number;
- checkIn:string;checkOut:string;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;paymentPlan?:BookingPaymentPlan;
+ checkIn:string;checkOut:string;bookingSource?:StaffBookingSource;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;paymentPlan?:BookingPaymentPlan;
 };
 
 function numericId(value:string):number{
@@ -43,6 +45,7 @@ export function buildBookingPayload(submission:BookingSubmission):BookingPayload
   ratePlanId:numericId(selection.ratePlanId),
   checkIn:selection.checkIn,
   checkOut:selection.checkOut,
+  ...(selection.bookingSource!==undefined?{bookingSource:staffBookingSourceSchema.parse(selection.bookingSource)}:{}),
   ...(pricing?{...pricing}:{}),
   ...(taxReviewToken?{taxReviewToken}:{}),
   ...(paymentPlan?{paymentPlan:{...paymentPlan}}:{}),
@@ -57,6 +60,7 @@ export function parseBookingResult(body:unknown,submission:BookingSubmission):Co
   ||booking.checkOut!==selection.checkOut){
   throw new Error('Booking response does not match the submitted property, guest or stay. Verify in the hotel records.');
  }
+ if(selection.bookingSource!==undefined&&booking.bookingSource!==selection.bookingSource)throw new Error('Booking source was not confirmed. Reconcile the booking before retrying.');
  if(submission.paymentPlan&&(!booking.paymentPlan||booking.paymentPlan.advanceMinor!==submission.paymentPlan.advanceMinor||booking.paymentPlan.advanceTiming!==submission.paymentPlan.advanceTiming||booking.paymentPlan.securityMinor!==submission.paymentPlan.securityMinor))throw new Error('Booking payment plan was not confirmed. Reconcile the booking before retrying.');
  return booking;
 }

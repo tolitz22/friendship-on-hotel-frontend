@@ -93,3 +93,11 @@ describe('booking payment collection plan',()=>{
   expect(parseBookingResult({data:{...booking.data,paymentPlan:attempt.paymentPlan}},attempt).paymentPlan?.securityMinor).toBe(100000);
  });
 });
+
+
+it('preserves and verifies the selected staff booking source in the immutable request',()=>{
+ const attempt=makeBookingSubmission('4',{...selection,bookingSource:'phone'},'booking-source-key');
+ expect(buildBookingPayload(attempt).bookingSource).toBe('phone');
+ expect(parseBookingResult({data:{...booking.data,bookingSource:'phone'}},attempt).bookingSource).toBe('phone');
+ expect(()=>parseBookingResult({data:{...booking.data,bookingSource:'walk_in'}},attempt)).toThrow(/source/);
+});

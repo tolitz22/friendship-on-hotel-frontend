@@ -1,3 +1,4 @@
+import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
@@ -663,6 +664,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       <span>Manager note: {record.earlyCheckIn.managerNote}</span>
      </div>}
      <div className="stay-facts-item"><small>Reservation reference</small><strong>{record.reference}</strong></div>
+     <div className="stay-facts-item"><small>Booking source</small><strong>{bookingSourceLabel(record.bookingSource)}</strong></div>
     </section>
     {canDo('finance.read')&&<BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/>}
     <div className="stay-side-tip"><ShieldCheck size={17}/>

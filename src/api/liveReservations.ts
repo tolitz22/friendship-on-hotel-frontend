@@ -1,6 +1,8 @@
 import {verifiedTaxPreview,parseTaxChargeState} from './bookingTaxPreview';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
+import {bookingSourceSchema} from './bookingSource';
+import type {BookingSource} from './bookingSource';
 import {paymentPlanSchema} from './bookingPaymentPlan';
 import {getJson} from './http';
 import {hotelPath,readSession} from './session';
@@ -24,6 +26,7 @@ const record=z.object({
  checkIn:day,checkOut:day,
  createdAt:z.string().nullable().optional(),updatedAt:z.string().nullable().optional(),createdDate:day.nullable().optional(),
  lifecycleState:z.string().nullable(),
+ bookingSource:bookingSourceSchema.optional(),
  paymentPlan:paymentPlanSchema.nullable().optional(),
  noShowEligibleAt:z.iso.datetime({offset:true}).nullable().optional(),
  noShowReviewRequired:z.boolean().optional(),
@@ -117,7 +120,7 @@ export function parseQuote(value:unknown,stay:LiveStay,ratePlanId:string){
 }
 
 export type ReservationListFilter='all'|'needs_room'|'arrivals'|'in_house'|'completed'|'checked_out'|'cancelled'|'no_show';
-export type BookingDateOptions={field:'created_at'|'updated_at'|'check_in'|'check_out'|'stay';from:string;to:string;sortBy:'created_at'|'updated_at'|'check_in'|'check_out';direction:'asc'|'desc'};
+export type BookingDateOptions={field:'created_at'|'updated_at'|'check_in'|'check_out'|'stay';from:string;to:string;sortBy:'created_at'|'updated_at'|'check_in'|'check_out';direction:'asc'|'desc';source?:BookingSource};
 export const defaultBookingDates:BookingDateOptions={field:'created_at',from:'',to:'',sortBy:'created_at',direction:'desc'};
 export function useLiveReservationRecords(page:number,search='',filter:ReservationListFilter='all',dates:BookingDateOptions=defaultBookingDates){
  const {hotelId}=readSession();
@@ -125,7 +128,7 @@ export function useLiveReservationRecords(page:number,search='',filter:Reservati
   queryKey:['live','reservation-records',hotelId,page,search,filter,dates],
   enabled:!!hotelId,
   queryFn:async()=>parseRecords(await getJson<unknown>(
-   hotelPath('/reservation-records'),{page,per_page:20,search:search||undefined,filter,date_field:dates.field,date_from:dates.from||undefined,date_to:dates.to||undefined,sort_by:dates.sortBy,sort_dir:dates.direction}
+   hotelPath('/reservation-records'),{page,per_page:20,search:search||undefined,filter,date_field:dates.field,date_from:dates.from||undefined,date_to:dates.to||undefined,sort_by:dates.sortBy,sort_dir:dates.direction,booking_source:dates.source}
   ),hotelId!),
   retry:false,
  });

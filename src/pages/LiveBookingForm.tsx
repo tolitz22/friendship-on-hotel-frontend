@@ -1,3 +1,4 @@
+import {bookingSourceLabel,staffBookingSources,staffBookingSourceSchema} from '../api/bookingSource';
 import {displayRatePlanName} from '../lib/ratePlanLabels';
 import {useLiveProperty} from '../api/liveCatalogQueries';
 import {readableDate} from '../lib/format';
@@ -30,7 +31,7 @@ import {addDays,hotelToday} from '../features/reservations/calendarDate';
 const initialSelection=(today:string,guestId='',requestedDay?:string,requestedOut?:string):BookingSelection=>{
  const checkIn=requestedDay&&requestedDay>=today?requestedDay:today;
  const checkOut=requestedOut&&requestedOut>checkIn&&requestedOut<=addDays(checkIn,31)?requestedOut:addDays(checkIn,1);
- return {guestId,roomTypeId:'',ratePlanId:'',checkIn,checkOut};
+ return {guestId,roomTypeId:'',ratePlanId:'',checkIn,checkOut,bookingSource:'direct'};
 };
 
 const displayMoney=(minor:number,currency:string)=>currency==='PHP'
@@ -267,6 +268,10 @@ export function LiveBookingForm(){
         <BookingGuestPicker key={hotelId??'none'} value={selection.guestId}
          selectedGuest={guest} disabled={locked} onChange={id=>edit('guestId',id)}/>
         {usingLinkedGuest&&linkedGuest.isError&&<small role="alert">Could not verify this guest. Select another guest.</small>}
+        <div style={{marginTop:12}}><label htmlFor="booking-source" className="rb-label">Booking source</label>
+         <select id="booking-source" className="wizard-input" value={selection.bookingSource??'direct'} disabled={locked} onChange={event=>{if(!locked)setSelection(previous=>({...previous,bookingSource:staffBookingSourceSchema.parse(event.target.value)}));}}>
+          {staffBookingSources.map(source=><option key={source} value={source}>{bookingSourceLabel(source)}</option>)}
+         </select><small className="rb-hint">Where did this reservation originate?</small></div>
         <p className="rb-hint">Don't see the guest? <Link to="/guests">Search guest directory</Link>{canRegisterGuest?' or register a new guest above.':' or ask an authorized staff member to register the guest.'}</p>
        </div>
        <div className="rb-section">
@@ -332,7 +337,8 @@ export function LiveBookingForm(){
     </div>
     <aside className="rb-summary" aria-label="Booking summary">
      <h4>Booking summary</h4>
-     <div className="rb-summary-row"><span>Guest</span><strong>{guest?guest.firstName+' '+guest.lastName:'Not selected'}</strong></div>
+     <div className="rb-summary-row"><span>Booking source</span><strong>{bookingSourceLabel(selection.bookingSource)}</strong></div>
+      <div className="rb-summary-row"><span>Guest</span><strong>{guest?guest.firstName+' '+guest.lastName:'Not selected'}</strong></div>
      <div className="rb-summary-row"><span>Dates</span><strong>{readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</strong></div>
      <div className="rb-summary-row"><span>Duration</span><strong>{nights?`${nights} ${nights===1?'night':'nights'}`:'—'}</strong></div>
      <div className="rb-summary-row"><span>Room</span><strong>{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?'Preferred '+suggestedRoom.number:types.data.data.find(item=>item.id===selection.roomTypeId)?.name??'Not selected'}</strong></div>

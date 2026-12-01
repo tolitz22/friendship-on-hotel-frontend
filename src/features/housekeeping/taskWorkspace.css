@@ -392,7 +392,10 @@ body:has(.hk-editor[open]) { overflow: hidden; }
 .hk-assignment-heading h3{display:flex;align-items:center;gap:7px;margin:0;font-size:.95rem;font-weight:700}
 .hk-assignment-heading p{margin:4px 0 0;color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}
 .hk-assignment-unassigned{color:var(--text);background:color-mix(in srgb,var(--accent) 14%,var(--surface));border:1px solid color-mix(in srgb,var(--accent) 45%,var(--border));border-radius:6px;padding:4px 7px;font-size:.72rem;font-weight:650}
-.hk-assignment-panel .hk-assignment-fields{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);margin-top:12px;gap:10px}
+.hk-assignment-panel .hk-assignment-fields{grid-template-columns:minmax(0,1fr);align-items:start;margin-top:12px;gap:12px}
+.hk-assignment-fields>.hk-assignment-due{align-content:start;align-self:start;max-width:320px;width:100%;grid-template-rows:auto 44px}
+.hk-assignment-fields>.hk-assignment-due input{height:44px;max-height:44px;align-self:start}
+.hk-assignment-panel .hk-editor-fields .staff-multi-label{display:block}
 .hk-assignment-panel .hk-editor-fields :is(select,input){box-sizing:border-box;background:var(--surface)}
 .hk-assignment-extra{margin-top:8px;color:var(--muted);font-size:.8rem}
 .hk-assignment-extra summary{cursor:pointer;padding:8px 0;min-height:32px}

@@ -529,7 +529,7 @@ export function LiveHousekeeping(){
         <StaffMultiSelect label="Assign staff" value={form.assignedUserIds} disabled={saving||needsReview||!staff.isSuccess} onChange={ids=>change('assignedUserIds',ids)}
          options={sortedStaff.map(member=>({id:member.userId,name:member.name,detail:workloadFor(member.userId)!==null?workloadFor(member.userId)+' active tasks':undefined}))}
          selectedOptions={selected?.assignedStaff??(selected?.assignedUserId?[{id:selected.assignedUserId,name:selected.assignedName??'Current assignee'}]:[])}/>
-        <label>Due date and time (optional)<input type="datetime-local" disabled={saving||needsReview} value={form.dueAt} onChange={event=>change('dueAt',event.target.value)}/></label>
+        <label className="hk-assignment-due">Due date and time (optional)<input type="datetime-local" disabled={saving||needsReview} value={form.dueAt} onChange={event=>change('dueAt',event.target.value)}/></label>
        </div>
        {staff.isError&&<p className="hk-workspace-note" role="status">Could not load staff. <button type="button" className="btn-inline" onClick={()=>void staff.refetch()}>Retry staff list</button></p>}
        {staff.isSuccess&&!sortedStaff.length&&<p className="hk-workspace-note" role="status">No eligible staff accounts. Add or activate a housekeeping employee in Staff management.</p>}

@@ -1,3 +1,4 @@
+import {displayRatePlanName} from '../lib/ratePlanLabels';
 import {useLiveProperty} from '../api/liveCatalogQueries';
 import {readableDate} from '../lib/format';
 import './LiveBookingForm.css';
@@ -309,7 +310,7 @@ export function LiveBookingForm(){
            onChange={event=>edit('ratePlanId',event.target.value)}>
            <option value="">Choose a rate…</option>
            {activeRates.map(item=><option key={item.id} value={item.id}>
-            {item.name} · {displayMoney(item.nightlyMinor,item.currency)}
+            {displayRatePlanName(item,activeRates)} · {displayMoney(item.nightlyMinor,item.currency)}
            </option>)}
           </select></div>
         </div>
@@ -367,7 +368,7 @@ export function LiveBookingForm(){
        <div className="rb-review-card-head"><h4>Guest & stay</h4><button type="button" className="btn-inline" disabled={locked} onClick={()=>{setChecked(null);setStep(1);}}>Edit details</button></div>
        <div className="rb-guest-line"><span className="rb-review-symbol"><UserPlus size={19} aria-hidden="true"/></span><div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div></div>
        <div className="rb-stay-dates"><div><small>Check-in</small><strong>{readableDate(selection.checkIn)}</strong></div><div className="rb-stay-duration"><CalendarDays size={16} aria-hidden="true"/><span>{nights} {nights===1?'night':'nights'}</span></div><div><small>Check-out</small><strong>{readableDate(selection.checkOut)}</strong></div></div>
-       <div className="rb-review-room"><BedDouble size={19} aria-hidden="true"/><div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong><small>{rate?.name??'Selected rate'}{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?' · Preferred room '+suggestedRoom.number:''}</small></div></div>
+       <div className="rb-review-room"><BedDouble size={19} aria-hidden="true"/><div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong><small>{rate?displayRatePlanName(rate,activeRates):'Selected rate'}{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?' · Preferred room '+suggestedRoom.number:''}</small></div></div>
       </section>
     {dynamicBookingEnabled&&reviewed&&<section className="rb-review-card rb-review-prices">
      <div className="rb-review-card-head"><h4>Nightly rates</h4><small>{nights} {nights===1?'night':'nights'}</small></div>

@@ -1,3 +1,4 @@
+import {displayRatePlanOption} from '../lib/ratePlanLabels';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {CalendarDays,ChevronLeft,ChevronRight,RefreshCw,SlidersHorizontal,Info,MousePointer2} from 'lucide-react';
@@ -63,7 +64,7 @@ function CalendarWorkspace({hotelId}:{hotelId:string}){
   <div className="rc-preview-notice"><Info size={17}/><div><strong>Pricing preview</strong><span>Rate changes are saved but do not affect live booking charges yet.</span></div></div>
   <QueryFeedback loading={plans.isPending||types.isPending} error={plans.error??types.error}/>
   <section className="rc-controls panel" aria-label="Calendar controls">
-   <label className="wizard-label">Room type & rate plan<select className="wizard-input" value={planId} disabled={save.isPending} onChange={e=>{reset();setPlanId(e.target.value);}}><option value="">Select rate plan</option>{activePlans.map(p=><option key={p.id} value={p.id}>{types.data?.data.find(t=>t.id===p.roomTypeId)?.name??p.roomTypeId} · {p.name}</option>)}</select></label>
+   <label className="wizard-label">Room type & rate plan<select className="wizard-input" value={planId} disabled={save.isPending} onChange={e=>{reset();setPlanId(e.target.value);}}><option value="">Select rate plan</option>{activePlans.map(p=><option key={p.id} value={p.id}>{displayRatePlanOption(p,types.data?.data??[],plans.data?.data??[])}</option>)}</select></label>
    <div className="rc-month"><button className="btn-inline rc-icon" type="button" disabled={save.isPending} onClick={()=>changeMonth(shift(month,-1))} aria-label="Previous month"><ChevronLeft size={18}/></button><strong>{new Date(from+'T00:00:00Z').toLocaleDateString('en-PH',{month:'long',year:'numeric',timeZone:'UTC'})}</strong><button className="btn-inline rc-icon" type="button" disabled={save.isPending} onClick={()=>changeMonth(shift(month,1))} aria-label="Next month"><ChevronRight size={18}/></button><button className="btn-inline" type="button" disabled={save.isPending} onClick={()=>changeMonth(today.slice(0,7))}>Today</button><button className="btn-inline rc-icon" type="button" disabled={!plan||save.isPending||calendar.isFetching} aria-label="Refresh rates" onClick={()=>{setReplace(false);void calendar.refetch();}}><RefreshCw size={16}/></button></div>
   </section>
   {plans.isSuccess&&!activePlans.length&&<Panel title="No active rate plans"><p>Configure a room rate plan before managing nightly prices.</p><Link to="/settings" className="btn-inline">Hotel settings</Link></Panel>}

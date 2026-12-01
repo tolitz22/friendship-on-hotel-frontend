@@ -1,3 +1,4 @@
+import {displayRatePlanOption} from '../lib/ratePlanLabels';
 import './SeasonalRateManager.css';
 import {Plus,Calculator,CalendarDays,Info} from 'lucide-react';
 import {useState,type FormEvent} from 'react';
@@ -41,7 +42,7 @@ export function SeasonalRateManager({hotelId}:{hotelId:string}){
   <div className="rr-notice"><Info size={18}/><div><strong>Preview only</strong><p>Rate rules do not change live booking charges yet.</p><details><summary>How pricing priority works</summary><p>Date override → holiday → seasonal → weekend → base rate. Holidays are configured manually. An eligible corporate or promotional rate replaces the public rate for the entire stay; codes cannot be combined.</p></details></div></div>
   <QueryFeedback loading={plans.isPending||types.isPending} error={plans.error??types.error}/>
   <label className="wizard-label rr-plan">Rate plan<select className="wizard-input" value={planId} disabled={busy} onChange={e=>{reset();setView('rules');setPlanId(e.target.value);setPage(1);}}>
-   <option value="">Select a rate plan</option>{plans.data?.data.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{types.data?.data.find(t=>t.id===p.roomTypeId)?.name??p.roomTypeId} · {p.name}</option>)}
+   <option value="">Select a rate plan</option>{plans.data?.data.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{displayRatePlanOption(p,types.data?.data??[],plans.data?.data??[])}</option>)}
   </select></label>
   {plans.isSuccess&&!plans.data.data.some(p=>p.active)&&<p>No active rate plans are configured.</p>}
   {plan&&<>

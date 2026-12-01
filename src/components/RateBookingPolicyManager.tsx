@@ -1,3 +1,4 @@
+import {displayRatePlanOption} from '../lib/ratePlanLabels';
 import {useState,type FormEvent} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {getJson,requestJson} from '../api/http';
@@ -43,7 +44,7 @@ export function RateBookingPolicyManager({hotelId}:{hotelId:string}){
  return <Panel title="Cancellation & deposit policies">
   <p className="guest-info">Preview only. Policies are saved per rate plan as immutable versions. Amounts are based on room subtotal before taxes and fees; no deposits, fees or refunds are posted.</p>
   <QueryFeedback loading={plans.isPending||types.isPending} error={plans.error??types.error}/>
-  <label className="wizard-label">Policy rate plan<select className="wizard-input" value={planId} disabled={busy} onChange={e=>{setPlanId(e.target.value);setPage(1);setDraft(null);setPreview(null);setNotice('');save.reset();quote.reset();}}><option value="">Select rate plan</option>{plans.data?.data.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{types.data?.data.find(t=>t.id===p.roomTypeId)?.name??p.roomTypeId} · {p.name}</option>)}</select></label>
+  <label className="wizard-label">Policy rate plan<select className="wizard-input" value={planId} disabled={busy} onChange={e=>{setPlanId(e.target.value);setPage(1);setDraft(null);setPreview(null);setNotice('');save.reset();quote.reset();}}><option value="">Select rate plan</option>{plans.data?.data.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{displayRatePlanOption(p,types.data?.data??[],plans.data?.data??[])}</option>)}</select></label>
   {plan&&<>
    <QueryFeedback loading={current.isPending} error={current.error}/>
    {current.isSuccess&&<div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap',margin:'12px 0'}}><strong>{latest?'Current policy · v'+latest.version:'No policy configured'}</strong><button className="btn-primary" type="button" disabled={busy||!!draft} onClick={()=>{setNotice('');save.reset();setDraft(makeDraft(latest));}}>{latest?'Edit policy':'Configure policy'}</button></div>}

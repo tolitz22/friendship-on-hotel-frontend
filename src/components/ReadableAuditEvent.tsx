@@ -104,7 +104,7 @@ type CashDetail={label:string;value:string};
 const cashEventTitle=(event:string):string=>({
  opened:'Cashier shift opened',cash_received:'Cash payment recorded',expense_payout:'Recorded hotel expense payout',
  submitted:'Cash counted and shift submitted',
- reconciled:'Manager reconciled the drawer',flagged:'Manager flagged a discrepancy',
+ reconciled:'Manager reconciled the drawer',flagged:'Manager flagged a discrepancy',recount_submitted:'Cashier submitted a recount',variance_disposition:'Manager posted a cash variance journal',
 }[event]??headline(event));
 export function cashEventDetails(event:string,details:unknown):CashDetail[]{
  if(!details||typeof details!=='object'||Array.isArray(details))return [];

@@ -2,7 +2,7 @@ import {BookingTaxSnapshotPanel} from './BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Link} from '@tanstack/react-router';
+import {Link,useNavigate} from '@tanstack/react-router';
 import {z} from 'zod';
 import {AlertTriangle,CheckCircle2,ClipboardCheck,Printer,RefreshCw,ShieldCheck,Wallet,Banknote,ArrowRight,X} from 'lucide-react';
 import {getJson,requestJson} from '../api/http';
@@ -15,6 +15,7 @@ import {BillingActions} from './BillingActions';
 import {NoShowFinancialReview} from './NoShowFinancialReview';
 import {parseBillingAmount} from '../api/billing';
 import {isGuestBillSettled} from '../features/billing/reviewedPaymentSettlement';
+import {canResumeCheckoutAfterCash} from '../features/billing/checkoutContinuation';
 import {readableDate,readableDateTime,statusLabel} from '../lib/format';
 import './settlement-print.css';
 
@@ -72,6 +73,7 @@ const statement=z.object({
  signedAt:z.string().nullable(),signedBy:id.nullable(),
  isTaxInvoice:z.literal(false),bankOrGatewayApiVerified:z.literal(false),
  paymentEvidenceIndependentlyReviewed:z.boolean(),settlementWorkflowEnabled:z.boolean(),
+ requiresIndependentPaymentReview:z.boolean().optional().default(true),
  simplifiedCashierModeEnabled:z.boolean().optional().default(false),
  routineCashCheckoutEligible:z.boolean().optional().default(false),
  routineCashCheckoutReason:z.string().nullable().optional(),
@@ -130,9 +132,15 @@ export function financialCheckoutBlock(data:Statement):string|null{
  return null;
 }
 
-export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bookingId:string;requestedAction?:'signoff'|'no-show';requestedPayment?:string}){
+export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bookingId:string;requestedAction?:'signoff'|'no-show'|'checkout';requestedPayment?:string}){
  const {hotelId,user}=useHotelAuth();
  const client=useQueryClient();
+ const navigate=useNavigate();
+ const checkoutContext=requestedAction==='checkout';
+ const enteredCheckout=useRef(false);
+ const mounted=useRef(false);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{enteredCheckout.current=false;},[hotelId,bookingId,checkoutContext]);
  const manager=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const canReviewNoShow=manager&&user?.hotels.some(h=>h.id===hotelId&&(h.permissions===undefined||h.permissions.includes('finance.read')));
  const [selected,setSelected]=useState('');
@@ -169,7 +177,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  },[hotelId,bookingId]);
  const query=useSettlementStatement(hotelId,bookingId);
  // Do not show cached dates or prices while fresh folio data is loading.
- const data=query.isFetching?undefined:query.data;
+ const data=query.isFetching&&activeDialog!=='payment'?undefined:query.data;
  useEffect(()=>{
   if(requestedAction==='signoff'&&manager&&data?.settlementWorkflowEnabled&&!data.signed)
    setActiveDialog('signoff');
@@ -222,13 +230,14 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const cashNeedsReconciliation=!!nextCashPayment&&cashShiftStatus!=='reconciled';
  const recorderIsCurrent=!!nextPayment&&
   data?.cashShiftContexts.find(row=>row.paymentId===nextPayment.id)?.recordedBy===user?.id;
- const cannotVerifyOwn=!!nextPayment&&(pendingOtherReviewer||recorderIsCurrent);
+ const requiresIndependent=(p:Payment)=>p.method!=='bank_transfer'||data?.requiresIndependentPaymentReview!==false;
+ const cannotVerifyOwn=!!nextPayment&&requiresIndependent(nextPayment)&&(pendingOtherReviewer||recorderIsCurrent);
  const hasExistingMoney=recordedTotal>0;
  const extraBalanceMinor=Math.max(0,(data?.netRecordedChargesMinor??0)-recordedTotal);
  const canCollectExtra=extraBalanceMinor>0&&!data?.signed&&
   ['confirmed','checked_in'].includes(data?.status??'');
  const canReviewPendingTransfer=manager&&unconfirmed.some(payment=>payment.method==='bank_transfer'&&
-  data?.cashShiftContexts.find(row=>row.paymentId===payment.id)?.recordedBy!==user?.id);
+  (!requiresIndependent(payment)||data?.cashShiftContexts.find(row=>row.paymentId===payment.id)?.recordedBy!==user?.id));
  // Operational handoff: a payment is already recorded; the question is WHO
  // can complete the next control. Never confuse staff confirmation with
  // independently verified funds or a completed checkout.
@@ -260,6 +269,23 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const cashAuditValid=data?.routineCashCheckoutAudit?.integrityValid!==false;
  const guestBillSettled=!!data&&isGuestBillSettled(data);
  const checkoutBlock=data?financialCheckoutBlock(data):null;
+ useEffect(()=>{
+  if(!checkoutContext||enteredCheckout.current||query.isFetching||!query.isSuccess||!data)return;
+  enteredCheckout.current=true;
+  if(data.status==='checked_in'&&canCollectExtra&&unconfirmed.length===0&&user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role)))setActiveDialog('payment');
+ },[checkoutContext,query.isFetching,query.isSuccess,data,canCollectExtra,unconfirmed.length,user,hotelId]);
+ async function resumeCheckoutAfterCash(){
+  closeDialog();
+  setSuccess('Cash payment saved. Checking the updated guest bill…');
+  const refreshed=await query.refetch({cancelRefetch:false});
+  if(!mounted.current||!active())return;
+  const current=refreshed.isSuccess&&!refreshed.isFetching?refreshed.data:undefined;
+  const canCheckout=!!user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role)&&(h.permissions===undefined||h.permissions.includes('booking.check_out')));
+  if(current&&canResumeCheckoutAfterCash(current,financialCheckoutBlock(current),canCheckout)){
+   void navigate({to:'/reservations',search:{booking:bookingId,hotel:hotelId??undefined,deskAction:'check-out'},replace:true});return;
+  }
+  setSuccess(current?'Cash payment saved. Review any remaining billing requirements before checkout.':'Cash payment saved. Refresh the bill to verify checkout readiness; do not record the same payment again.');
+ }
  const paymentStatus=data?.signed
   ?data.signedSnapshotIntegrity?'Financial approval complete':'Account requires investigation'
   :routineCashCheckedOut?!cashAuditValid?'Guest checked out — audit investigation needed'
@@ -325,9 +351,9 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
   :nextTask==='confirmation'
    ?'The payment is already recorded. An authorized manager needs to review the supporting receipt, not collect the money again.'
   :nextTask==='verification'
-   ?'The cash reconciliation or supporting evidence is ready for an authorized independent verification.'
+   ?'The cash reconciliation or supporting evidence is ready for authorized verification.'
   :nextTask==='allocation'
-   ?'The funds were independently verified. Apply them to the guest charges; do not record another receipt.'
+   ?'The funds were verified. Apply them to the guest charges; do not record another receipt.'
   :nextTask==='signoff'
    ?'Payment review is complete. The guest can check out when all billing checks pass; separate manager signature is optional.'
   :nextTask==='disabled'
@@ -391,6 +417,20 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     client.invalidateQueries({queryKey:['live','payment-safety',hotelId,bookingId]}),
     client.invalidateQueries({queryKey:['live','cashier-shifts',hotelId]}),
    ]).catch(()=>{});
+   if(checkoutContext&&path.endsWith('/allocations')){
+    // The committed allocation must never be presented as failed if refresh fails.
+    try{
+     const refreshed=await query.refetch({cancelRefetch:false});
+     if(mounted.current&&active()&&refreshed.isSuccess&&!refreshed.isFetching&&refreshed.data){
+      const current=refreshed.data;
+      const canCheckout=!!user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role)&&(h.permissions===undefined||h.permissions.includes('booking.check_out')));
+      if(canResumeCheckoutAfterCash(current,financialCheckoutBlock(current),canCheckout)){
+       closeDialog();
+       void navigate({to:'/reservations',search:{booking:bookingId,hotel:hotelId??undefined,deskAction:'check-out'},replace:true});
+      }
+     }
+    }catch{if(mounted.current&&active())setSuccess('Payment allocation saved. Refresh the guest bill before checkout.');}
+   }
    return true;
   }catch(e){if(active())setError(e instanceof Error?e.message:'Settlement action failed.');return false;}
   finally{setBusy(false);}
@@ -408,6 +448,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     onClick={()=>void query.refetch()}><RefreshCw size={15}/> Refresh</button>
   </div>
   <QueryFeedback loading={query.isPending||query.isFetching} error={query.error} onRetry={()=>void query.refetch()}/>
+  {checkoutContext&&success&&<p role="status" className="stay-feedback-success"><CheckCircle2 size={17}/>{success}</p>}
   {requestedPayment&&query.data&&manager&&!query.data.signed&&
    <BillingActions key={requestedPayment} bookingId={bookingId} signed={false} mode="target" targetPayment={requestedPayment}/>}
   {requestedPayment&&query.data&&(query.data.signed||!manager)&&<p role="status">
@@ -533,8 +574,8 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
        <strong>{routineCashReady||routineCashCheckedOut
         ?cashShiftStatus==='reconciled'?'Drawer reconciled':cashShiftStatus==='submitted'?'Cash count awaiting independent review'
          :cashShiftStatus==='open'?'Cash drawer still open':'Requires investigation'
-        :data.verifiedPaymentsMinor>0?'Independently verified'
-        :confirmedPendingVerification.length>0?'Staff-confirmed; independent verification pending'
+        :data.verifiedPaymentsMinor>0?'Verified evidence'
+        :confirmedPendingVerification.length>0?'Staff-confirmed; verification pending'
         :unconfirmed.length>0?'Awaiting staff confirmation':'Awaiting review'}</strong></div>
       <div><ClipboardCheck size={15}/> {routineCashReady||routineCashCheckedOut?'Operational checkout':'Applied to bill'}
        <strong>{routineCashCheckedOut?'Guest checked out'
@@ -589,12 +630,12 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     <div className="billing-account-totals">
      <div><span>Recorded charges</span><strong>{money(data.netRecordedChargesMinor,data.currency)}</strong></div>
      <div><span>Recorded payment evidence</span><strong>{money(recordedTotal,data.currency)}</strong></div>
-     <div><span>Independently reviewed funds</span><strong>{money(verifiedTotal,data.currency)}</strong></div>
+     <div><span>Verified funds</span><strong>{money(verifiedTotal,data.currency)}</strong></div>
      <div><span>Verified funds applied to charges</span><strong>{money(data.verifiedAllocatedMinor,data.currency)}</strong></div>
      <div className="billing-account-difference"><span>Charges not covered by verified allocations — not an instruction to charge again</span>
       <strong>{money(data.remainingMinor,data.currency)}</strong></div>
     </div>
-    <p className="desk-muted">Payment evidence, staff confirmation, independent verification and allocation
+    <p className="desk-muted">Payment evidence, staff confirmation, evidence verification and allocation
      are separate stages. An unallocated amount does not mean the guest needs to pay twice.</p>
    </details>
    {(activeDialog==='payment'||activeDialog==='charges'||activeDialog==='correction')&&<div className="billing-modal-backdrop">
@@ -610,7 +651,8 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
      </div>
      {activeDialog==='payment'
       ?<RecordGuestPayment key={hotelId+'-payment-'+bookingId} bookingId={bookingId}
-        currency={data.currency} signed={data.signed} recordedDifferenceMinor={data.remainingMinor}
+        currency={data.currency} signed={data.signed} recordedDifferenceMinor={checkoutContext?extraBalanceMinor:data.remainingMinor}
+        checkoutContext={checkoutContext} onCashSaved={()=>void resumeCheckoutAfterCash()}
         onDone={()=>{closeDialog();void query.refetch();}}/>
       :activeDialog==='correction'
        ?<BillingActions bookingId={bookingId} signed={data.signed}/>
@@ -783,7 +825,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     {reviewStage==='confirmation'&&<BillingActions bookingId={bookingId} signed={data.signed} mode="review"/>}
     {reviewStage==='allocation'&&<>
     <h4>Verification & payment allocation</h4>
-    <p className="desk-muted">Bank transfer evidence requires a different administrator to verify the supporting statement. Cash evidence requires a reconciled shift. These controls never initiate a bank payment or refund.</p>
+    <p className="desk-muted">{data.requiresIndependentPaymentReview?'Bank transfer evidence requires a different administrator to verify the supporting statement.':'An authorized administrator may verify a routine bank payment after checking the actual bank statement, including a payment they recorded.'} Cash evidence requires a reconciled shift. These controls never initiate a bank payment or refund.</p>
     <div className="settlement-payment-choice">
      {data.payments.map(p=><button type="button" key={p.id} className={'btn-inline'+(selected===p.id?' active':'')}
       disabled={busy} onClick={()=>selectPayment(p)}>
@@ -816,20 +858,20 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
         onClick={()=>void mutation(endpoint+'/payment-records/'+paymentRow.id+'/verification',{
          evidenceKind:paymentRow.method==='cash'?'cash_shift':'bank_statement',
          evidenceReference:reference.trim(),
-        },'Verification submitted. Independent manager review is required.')}>
-        Submit independent verification request
+        },'Verification evidence saved. Review it against the actual receipt.')}>
+        Save verification evidence
        </button>
       </>:paymentRow.verificationStatus==='pending'?<>
-       <p>Prepared by manager #{paymentRow.verificationPreparedBy}. A different manager must approve it.</p>
-       <label>Independent review note
+       <p>Prepared by manager #{paymentRow.verificationPreparedBy}. {requiresIndependent(paymentRow)?'A different manager must verify it.':'An authorized administrator can verify after checking the actual bank credit.'}</p>
+       <label>Verification review note
         <textarea className="wizard-input" rows={2} value={reviewNote} onChange={e=>setReviewNote(e.target.value)}/>
        </label>
        <div className="desk-tools">
         <button type="button" className="btn-primary" disabled={busy||!data.settlementWorkflowEnabled||
-         reviewNote.trim().length<10||paymentRow.verificationPreparedBy===user?.id}
+         reviewNote.trim().length<10||(requiresIndependent(paymentRow)&&(paymentRow.verificationPreparedBy===user?.id||data.cashShiftContexts.find(row=>row.paymentId===paymentRow.id)?.recordedBy===user?.id))}
          onClick={()=>void mutation(endpoint+'/settlement-verifications/'+paymentRow.verificationId+'/review',{
           decision:'verify',note:reviewNote.trim(),
-         },'Supporting payment evidence independently reviewed.')}>
+         },'Supporting payment evidence verified.')}>
          <ShieldCheck size={15}/> Verify evidence
         </button>
         <button type="button" className="btn-inline" disabled={busy||!data.settlementWorkflowEnabled||reviewNote.trim().length<10}
@@ -840,7 +882,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
         </button>
        </div>
       </>:paymentRow.verificationStatus==='verified'?<>
-       <p className="night-audit-clean"><CheckCircle2 size={15}/> Independently reviewed evidence. Allocate this verified payment to the guest, company, or group.</p>
+       <p className="night-audit-clean"><CheckCircle2 size={15}/> Verified evidence. Allocate this verified payment to the guest, company, or group.</p>
        <div className="desk-tools">
         <label>Payer
          <select className="wizard-input" value={payerKind} onChange={e=>setPayerKind(e.target.value)}>
@@ -891,8 +933,8 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     <ol>
      <li><strong>1. Staff confirmation</strong><span>{data.payments.some(p=>p.status==='staff_confirmed')
       ?'Staff-confirmed payment recorded':'Awaiting a staff-confirmed payment'}</span></li>
-     <li><strong>2. Independent evidence review</strong><span>{data.payments.some(p=>p.status==='staff_confirmed'&&p.verificationStatus==='verified')
-      ?'At least one payment reviewed independently':'No independently reviewed payment yet'}</span></li>
+     <li><strong>2. Evidence verification</strong><span>{data.payments.some(p=>p.status==='staff_confirmed'&&p.verificationStatus==='verified')
+      ?'At least one payment verified':'No verified payment yet'}</span></li>
      <li><strong>3. Payment allocation</strong><span>{data.verifiedAllocatedMinor>0
       ?money(data.verifiedAllocatedMinor,data.currency)+' allocated to recorded charges'
       :'No verified funds allocated yet'}</span></li>
@@ -1004,15 +1046,15 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
        {activeDialog==='signoff'&&<>
     <div className="settlement-signoff" id="settlement-final-authorization">
      <h4>Final settlement authorization</h4>
-     <p>Signing freezes the statement and prevents ordinary corrections, new collections, and refund reviews. The booking must be checked in and at or after its departure date.</p>
+     <p>Signing freezes the statement and prevents ordinary corrections, new collections, and refund reviews. Sign after checkout or once the in-house guest reaches their scheduled departure date.</p>
      <label className="night-review-ack"><input type="checkbox" checked={ack} disabled={busy}
       onChange={e=>setAck(e.target.checked)}/>
-      <span>I independently reviewed the folio, tax treatment, verified payment evidence, deposit allocations, outstanding refunds, and the remaining balance.</span>
+      <span>I reviewed the folio, tax treatment, verified payment evidence, deposit allocations, outstanding refunds, and the remaining balance.</span>
      </label>
      <button type="button" className="btn-primary"
       disabled={!ack||!data.canSignOff||!data.settlementWorkflowEnabled||busy}
       onClick={()=>void mutation(endpoint+'/settlement-signoff',{acknowledged:true},
-       'Guest folio signed. Checkout may proceed if all stay controls pass.')}>
+       'Final guest folio signed.')}>
       <ClipboardCheck size={16}/> Sign final settlement statement
      </button>
     </div>

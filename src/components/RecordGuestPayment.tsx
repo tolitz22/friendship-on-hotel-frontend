@@ -13,9 +13,10 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone}:{
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved}:{
  bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
  onDone?:()=>void;
+ checkoutContext?:boolean;onCashSaved?:()=>void;
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -23,7 +24,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const manager=role==='admin';
  const client=useQueryClient();
  const [method,setMethod]=useState<Method>('cash');
- const [amount,setAmount]=useState('');
+ const [amount,setAmount]=useState(()=>checkoutContext&&currency==='PHP'&&recordedDifferenceMinor>0?(recordedDifferenceMinor/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
  const [bankReference,setBankReference]=useState('');
  const [openingFloat,setOpeningFloat]=useState('0.00');
@@ -82,7 +83,8 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    if(readSession().hotelId!==hotelId)return;
    setOpeningConfirmed(false);
    setNotice('Your cash drawer is open. You can now record this guest’s cash payment.');
-   refresh();
+   void client.invalidateQueries({queryKey:['live','current-cashier-shift',hotelId]});
+   void client.invalidateQueries({queryKey:['live','cashier-shifts',hotelId]});
   }catch(e){
    if(readSession().hotelId===hotelId)setError(
     (e instanceof Error?e.message:'Unable to open your cash drawer.')+
@@ -92,6 +94,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  async function submitPayment(){
   if(!canSubmit||amountMinor===null||!hotelId)return;
   const requestKey=idempotencyKey.current;
+  let cashConfirmed=false;
   setBusy(true);setError('');setNotice('');
   try{
    if(method==='cash'){
@@ -102,6 +105,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
      ...(potentialDuplicate&&allowSecond?{duplicateOverrideReason:duplicateReason.trim()}:{}),
     });
     if(readSession().hotelId!==hotelId)return;
+    cashConfirmed=result.status==='staff_confirmed';
     setNotice('Cash receipt #'+result.paymentId+' saved. Cash handed over: '+
      formatBillingMoney(result.cashTenderedMinor??tenderedMinor!,currency)+
      '. Change to return: '+formatBillingMoney(result.changeGivenMinor??changeMinor,currency)+
@@ -113,7 +117,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     await recordBankEvidence(bookingId,requestKey,bankReference.trim(),amountMinor,
      potentialDuplicate&&allowSecond?duplicateReason.trim():undefined);
     if(readSession().hotelId!==hotelId)return;
-    setNotice('Bank-transfer evidence recorded. An independent manager must review it before settlement.');
+    setNotice('Bank-transfer evidence recorded. An authorized manager must check the actual bank credit before settlement.');
    }
    setPaymentSaved(true);
    idempotencyKey.current=crypto.randomUUID();
@@ -125,6 +129,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     (e instanceof Error?e.message:'The payment result could not be confirmed.')+
     ' Check the payment history before retrying. Retrying without changing the details uses the same request reference.');
   }finally{setBusy(false);}
+  if(cashConfirmed&&checkoutContext&&readSession().hotelId===hotelId)onCashSaved?.();
  }
  if(!allowed||signed)return null;
  return <section className="billing-payment-workflow" aria-label="Record guest payment">
@@ -158,7 +163,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
       I counted the opening cash in my drawer.</label>
      <button type="button" className="btn-primary" onClick={()=>void startShift()}
       disabled={busy||floatMinor===null||!openingConfirmed}>{busy?'Opening…':'Open my cash drawer'}</button>
-     <Link to="/cashier-shifts" search={{booking:bookingId,hotel:hotelId??undefined}}>
+     <Link to="/cashier-shifts" search={{booking:bookingId,hotel:hotelId??undefined,action:checkoutContext?'checkout':undefined}}>
       View cashier shifts <ArrowRight size={14}/></Link>
     </div>}
   </div>}

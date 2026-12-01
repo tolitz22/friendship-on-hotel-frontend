@@ -41,6 +41,9 @@ const shift=z.object({
  openingFloatMinor:z.number().int().nonnegative(),expectedCashMinor:z.number().int().nullable(),
  countedCashMinor:z.number().int().nonnegative().nullable(),varianceMinor:z.number().int().nullable(),
  receiptCount:z.number().int().nonnegative(),unconfirmedReceiptCount:z.number().int().nonnegative(),
+ varianceDispositionEnabled:z.boolean().optional(),
+ varianceDisposition:z.object({journalId:id,recountId:id,treatment:z.enum(['shortage_expense','overage_income']),varianceMinor:z.number().int(),expectedCashMinor:z.number().int(),countedCashMinor:z.number().int(),note:z.string(),evidenceReference:z.string(),independentReview:z.literal(true),originalCountedCashMinor:z.number().int(),originalVarianceMinor:z.number().int()}).nullable().optional(),
+ latestRecount:z.object({id,actorId:id,countedCashMinor:z.number().int().nonnegative(),evidenceReference:z.string(),note:z.string()}).nullable().optional(),
  closingNote:z.string().nullable(),managerNote:z.string().nullable(),reviewedBy:id.nullable(),
  openedAt:z.string(),submittedAt:z.string().nullable(),reconciledAt:z.string().nullable(),
  receipts:z.array(receipt).optional(),
@@ -145,4 +148,30 @@ export async function getCashShiftHistory(hotelId:string,shiftId:string){
   id,actorId:id,actorName:z.string().nullable().optional(),event:z.string(),details:z.unknown(),createdAt:z.string(),
  }))}).parse(await getJson<unknown>(
   hotelPath('/cashier-shifts/'+encodeURIComponent(shiftId)+'/history')));
+}
+
+export async function submitFlaggedRecount(hotelId:string,shiftId:string,countedCashMinor:number,evidenceReference:string,note:string){
+ if(readSession().hotelId!==hotelId)throw new Error('Property changed.');
+ const data=z.object({data:shift}).parse(await requestJson<unknown>(hotelPath('/cashier-shifts/'+encodeURIComponent(shiftId)+'/recount'),{
+  method:'POST',body:{countedCashMinor,evidenceReference,note},
+ })).data;
+ if(data.hotelId!==hotelId||data.id!==shiftId)throw new Error('Unexpected shift returned.');
+ return data;
+}
+export async function approveFlaggedRecount(hotelId:string,shiftId:string,recountId:string,note:string){
+ if(readSession().hotelId!==hotelId)throw new Error('Property changed.');
+ const data=z.object({data:shift}).parse(await requestJson<unknown>(hotelPath('/cashier-shifts/'+encodeURIComponent(shiftId)+'/approve-recount'),{
+  method:'POST',body:{recountId,note},
+ })).data;
+ if(data.hotelId!==hotelId||data.id!==shiftId)throw new Error('Unexpected shift returned.');
+ return data;
+}
+
+export async function approveCashVariance(hotelId:string,shiftId:string,recountId:string,treatment:'shortage_expense'|'overage_income',note:string){
+ if(readSession().hotelId!==hotelId)throw new Error('Property changed.');
+ const data=z.object({data:shift}).parse(await requestJson<unknown>(hotelPath('/cashier-shifts/'+encodeURIComponent(shiftId)+'/approve-variance'),{
+  method:'POST',body:{recountId,treatment,note,confirmed:true},
+ })).data;
+ if(data.hotelId!==hotelId||data.id!==shiftId)throw new Error('Unexpected shift returned.');
+ return data;
 }

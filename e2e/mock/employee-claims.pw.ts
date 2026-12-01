@@ -32,7 +32,9 @@ test('staff see personal claims and lose access when switching to a restricted p
  await expect(nav.getByRole('link',{name:'My expense claims'})).toBeVisible();
  await expect(nav.getByRole('link',{name:'Expenses',exact:true})).toHaveCount(0);
  if(isMobile){
-  await page.getByRole('combobox',{name:'Switch hotel'}).selectOption('2');
+  await page.getByRole('dialog',{name:'Workspace navigation'}).getByRole('combobox',{name:'Switch hotel'}).selectOption('2');
+  const close=page.getByRole('button',{name:'Close menu'});
+  if(await close.isVisible())await close.click();
  }else await page.getByRole('combobox',{name:'Selected hotel'}).selectOption('2');
  await expect(page.getByRole('button',{name:'Submit expense claim'})).toHaveCount(0);
  if(isMobile)await page.getByRole('button',{name:'Open navigation'}).click();

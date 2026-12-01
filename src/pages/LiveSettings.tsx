@@ -14,12 +14,14 @@ import {RateBookingPolicyManager} from '../components/RateBookingPolicyManager';
 import {SeasonalRateManager} from '../components/SeasonalRateManager';
 import {QueryFeedback} from '../components/QueryFeedback';
 
-const hotelProfile=(hotel:{name:string;address:string|null;contactEmail:string|null;contactPhone:string|null}):UpdateHotelProfileInput=>({
+const hotelProfile=(hotel:{name:string;address:string|null;contactEmail:string|null;contactPhone:string|null;requireIndependentPaymentReview?:boolean}):UpdateHotelProfileInput=>({
  name:hotel.name,address:hotel.address??'',contactEmail:hotel.contactEmail??'',contactPhone:hotel.contactPhone??'',
+ requireIndependentPaymentReview:hotel.requireIndependentPaymentReview??true,
 });
 const normalizeProfile=(draft:UpdateHotelProfileInput):UpdateHotelProfileInput=>({
  name:draft.name.trim(),address:draft.address?.trim()||null,
  contactEmail:draft.contactEmail?.trim()||null,contactPhone:draft.contactPhone?.trim()||null,
+ requireIndependentPaymentReview:draft.requireIndependentPaymentReview??true,
 });
 export function LiveSettings(){
  const {hotelId,user}=useHotelAuth();
@@ -63,6 +65,8 @@ export function LiveSettings(){
    await Promise.all([
     queryClient.invalidateQueries({queryKey:['live-property',currentHotel]}),
     queryClient.invalidateQueries({queryKey:['live-catalog',currentHotel]}),
+    queryClient.invalidateQueries({queryKey:['live','folio-ledger',currentHotel]}),
+    queryClient.invalidateQueries({queryKey:['live','settlement-statement',currentHotel]}),
    ]);
    setEditingProfile(false);setProfile(null);
    setProfileNotice('Hotel details saved successfully.');
@@ -102,6 +106,10 @@ export function LiveSettings(){
     <label>Contact phone<input type="tel" maxLength={40} disabled={saving}
      placeholder="Hotel contact number" value={profile.contactPhone??''}
      onChange={event=>setProfile(prev=>prev?{...prev,contactPhone:event.target.value}:prev)}/></label>
+    <label className="billing-payment-ack"><input type="checkbox" checked={profile.requireIndependentPaymentReview??true}
+     disabled={saving} onChange={event=>setProfile(prev=>prev?{...prev,requireIndependentPaymentReview:event.target.checked}:prev)}/>
+     Require a second administrator for routine bank payment review</label>
+    <p className="desk-muted">When off, one authorized administrator may confirm and verify actual bank receipts. Refunds, voids, exceptional bookings and cash reconciliation keep their existing safeguards.</p>
     {profileError&&<p className="auth-error" role="alert">{profileError}</p>}
     <div className="hotel-settings-form-actions">
      <button type="button" className="btn-inline" onClick={cancelEditing} disabled={saving}><X size={15}/> Cancel</button>
@@ -114,6 +122,7 @@ export function LiveSettings(){
     <div><dt>Address</dt><dd>{hotel.address||'Not provided'}</dd></div>
     <div><dt>Contact email</dt><dd>{hotel.contactEmail||'Not provided'}</dd></div>
     <div><dt>Contact phone</dt><dd>{hotel.contactPhone||'Not provided'}</dd></div>
+    <div><dt>Routine payment review</dt><dd>{hotel.requireIndependentPaymentReview===false?'One authorized administrator':'Independent administrator required'}</dd></div>
    </dl>}
   <div className="hotel-settings-fixed">
    <span><strong>Timezone</strong> {hotel.timeZone}</span>

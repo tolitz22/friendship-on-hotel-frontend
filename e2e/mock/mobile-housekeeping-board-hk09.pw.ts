@@ -56,7 +56,7 @@ for(const width of [320,390,430,760,1440]){
   await expect(board.getByRole('link',{name:'Open my task'})).toHaveAttribute('href',/housekeeping.*task=(?:%22)?7(?:%22)?(?:&|$)/);
   await board.getByRole('group',{name:'Room status filters'}).getByRole('button',{name:'My tasks'}).click();
   await expect(board.getByRole('heading',{name:'Room 302',exact:true})).toHaveCount(0);
-  await expect(board.getByText('1 of 2 rooms').first()).toBeVisible();
+  await expect(board.locator('.hk-rb-result')).toContainText('1 of 2 rooms');
   expect(await board.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
   const target=board.getByRole('link',{name:'Open my task'});
   expect((await target.boundingBox())?.height??0).toBeGreaterThanOrEqual(44);

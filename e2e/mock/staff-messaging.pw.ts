@@ -167,15 +167,15 @@ test('requires explicit acknowledgement and isolates drafts on property switch',
  await expect(history.getByText('Acknowledged',{exact:true})).toBeVisible();
  expect(requests.some(p=>p.endsWith('/announcements/1/acknowledge'))).toBe(true);
  await page.getByRole('textbox',{name:'Write a message'}).fill('Private draft');
- // The AppShell property selector has the accessible name Selected hotel.
- let properties=page.getByRole('combobox',{name:/Selected hotel|Current hotel|Switch hotel/});
- if(!await properties.first().isVisible()){
-  const menu=page.getByRole('button',{name:/open navigation|menu/i}).first();
-  if(await menu.isVisible())await menu.click();
+ // Staff mobile workspace exposes property selection in its navigation dialog.
+ const property=page.getByRole('combobox',{name:'Selected hotel',exact:true});
+ if(await property.isVisible())await property.selectOption('2');
+ else{
+  await page.getByRole('button',{name:'Open navigation',exact:true}).click();
+  await page.getByRole('dialog',{name:'Workspace navigation'}).getByRole('combobox',{name:'Switch hotel',exact:true}).selectOption('2');
+  const close=page.getByRole('button',{name:'Close menu',exact:true});
+  if(await close.isVisible())await close.click();
  }
- properties=page.getByRole('combobox',{name:/Selected hotel|Current hotel|Switch hotel/});
- const property=await properties.count()>1?properties.last():properties;
- await property.selectOption('2');
  await expect(page.getByText('No conversations yet.',{exact:true})).toBeVisible();
  await expect(page.getByText('QA private notice',{exact:true})).toHaveCount(0);
  await expect(page.getByRole('textbox',{name:'Write a message'})).toHaveCount(0);

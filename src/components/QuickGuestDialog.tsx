@@ -11,7 +11,8 @@ import type {Guest} from '../api/types';
 export function QuickGuestDialog({onClose,onCreated}:{
  onClose:()=>void;onCreated:(guest:Guest)=>void;
 }){
- const {hotelId}=useHotelAuth();
+ const {hotelId,user}=useHotelAuth();
+ const canRegister=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('guest.create')===true&&h.permissions.includes('guest.read')));
  const client=useQueryClient();
  const [firstName,setFirstName]=useState('');
  const [lastName,setLastName]=useState('');
@@ -46,7 +47,7 @@ export function QuickGuestDialog({onClose,onCreated}:{
  },[busy,onClose]);
  async function submit(event:FormEvent){
   event.preventDefault();
-  if(busy||!hotelId)return;
+  if(busy||!hotelId||!canRegister)return;
   setError('');setFields({});setBusy(true);
   const originalHotel=hotelId;
   try{
@@ -96,7 +97,7 @@ export function QuickGuestDialog({onClose,onCreated}:{
     </div>
     {error&&<p role="alert" className="auth-error">{error}</p>}
     <footer className="qg-actions"><button type="button" className="btn-inline" disabled={busy} onClick={onClose}>Cancel</button>
-     <button type="submit" className="btn-primary" disabled={busy}><UserPlus size={16}/>{busy?'Saving guest…':'Save and select guest'}</button>
+     <button type="submit" className="btn-primary" disabled={busy||!canRegister}><UserPlus size={16}/>{busy?'Saving guest…':'Save and select guest'}</button>
     </footer>
    </form>
   </section>

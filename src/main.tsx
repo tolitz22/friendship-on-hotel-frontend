@@ -130,11 +130,12 @@ const functionalRoutes=[
  createRoute({getParentRoute:()=>root,path:'/operational-exceptions',validateSearch:(value:Record<string,unknown>):{tab?:'activity'}=>({tab:value.tab==='activity'?'activity':undefined}),component:OperationalExceptions}),
  createRoute({getParentRoute:()=>root,path:'/manager-approvals',validateSearch:(value:Record<string,unknown>):{approval?:string;hotel?:string;push?:string}=>({approval:normalizeBillingBookingId(value.approval),hotel:normalizeBillingBookingId(value.hotel),push:normalizeBillingBookingId(value.push)==='1'?'1':undefined}),component:ManagerApprovals}),
  createRoute({getParentRoute:()=>root,path:'/cashier-shifts',
-  validateSearch:(value:Record<string,unknown>):{booking?:string;hotel?:string;shift?:string;push?:string}=>({
+  validateSearch:(value:Record<string,unknown>):{booking?:string;hotel?:string;shift?:string;action?:'checkout';push?:string}=>({
    push:normalizeBillingBookingId(value.push)==='1'?'1':undefined,
    booking:normalizeBillingBookingId(value.booking),
    hotel:normalizeBillingBookingId(value.hotel),
    shift:normalizeBillingBookingId(value.shift),
+   action:value.action==='checkout'?'checkout':undefined,
   }),component:CashierShifts}),
  createRoute({getParentRoute:()=>root,path:'/occupancy-verification',
   validateSearch:(value:Record<string,unknown>):{room?:string;date?:string}=>({
@@ -153,11 +154,11 @@ const functionalRoutes=[
  createRoute({getParentRoute:()=>root,path:'/guests',component:Guests}),
  createRoute({getParentRoute:()=>root,path:'/guests/$guestId/stays',component:GuestStays}),
  createRoute({getParentRoute:()=>root,path:'/billing',
-  validateSearch:(value:Record<string,unknown>):{booking?:string;payment?:string;action?:'signoff'|'no-show';group?:string;hotel?:string;checkIn?:string;checkOut?:string;push?:string}=>({
+  validateSearch:(value:Record<string,unknown>):{booking?:string;payment?:string;action?:'signoff'|'no-show'|'checkout';group?:string;hotel?:string;checkIn?:string;checkOut?:string;push?:string}=>({
    push:normalizeBillingBookingId(value.push)==='1'?'1':undefined,
    booking:normalizeBillingBookingId(value.booking),
    payment:normalizeBillingBookingId(value.payment),
-   action:value.action==='signoff'||value.action==='no-show'?value.action:undefined,
+   action:value.action==='signoff'||value.action==='no-show'||value.action==='checkout'?value.action:undefined,
    group:typeof value.group==='string'&&/^[1-9][0-9]*$/.test(value.group)?value.group:undefined,
    hotel:normalizeBillingBookingId(value.hotel),
    checkIn:typeof value.checkIn==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value.checkIn)?value.checkIn:undefined,

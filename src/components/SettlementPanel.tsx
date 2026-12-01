@@ -298,7 +298,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
   :needsCashInvestigation?'Payment needs investigation'
   :nextTask==='disabled'?'Payment recorded — approval unavailable'
   :nextTask==='signoff'?'Payment verified — checkout ready'
-  :nextTask==='allocation'&&nextPayment?.method==='paymongo'?'Gateway deposit — finance application pending'
+  :nextTask==='allocation'&&nextPayment?.method==='paymongo'?'Gateway deposit — apply to approved charges'
    :nextTask==='allocation'?'Payment verified — apply to bill'
   :nextTask==='verification'&&cashNeedsReconciliation?'Cash payment recorded — shift review pending'
   :nextTask==='verification'?'Payment confirmed — approval pending'
@@ -836,7 +836,15 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     {paymentRow&&<div className="settlement-action-panel">
      <h4>Payment #{paymentRow.id}: {paymentRow.method}</h4>
      <p>Verified: {paymentRow.verificationStatus??'not yet'} · Unallocated payment balance: {money(available,data.currency)}</p>
-     {paymentRow.method==='paymongo'?<p role="status">Gateway payment evidence is provider-verified. Do not collect it again or verify it as a bank transfer. Application of this deposit requires the dedicated gateway receivables workflow.</p>:paymentRow.status!=='staff_confirmed'
+     {paymentRow.method==='paymongo'?<>
+       <p role="status">PayMongo evidence is provider-verified. Do not collect this amount again. Apply the deposit only to approved room-night receivables; unapplied funds remain a liability.</p>
+       {paymentRow.verificationStatus==='verified'&&available>0&&<button type="button" className="btn-primary"
+        disabled={busy||!data.settlementWorkflowEnabled||!['checked_in','checked_out'].includes(data.status)}
+        onClick={()=>void mutation(endpoint+'/payment-records/'+paymentRow.id+'/gateway-application',{},'Gateway application checked. Review the updated allocations and remaining deposit.')}>
+        Apply to approved room nights
+       </button>}
+       <small className="desk-muted">Future or unapproved nights are not allocated. Adjusted, refunded or previously allocated folios may require finance reconciliation.</small>
+      </>:paymentRow.status!=='staff_confirmed'
       ?<p role="status">This payment must first be confirmed through the existing manager payment review process.</p>
       :paymentRow.verificationStatus===null?<>
        <label>Verification reference

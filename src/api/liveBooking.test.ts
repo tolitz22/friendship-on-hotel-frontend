@@ -81,3 +81,15 @@ describe('Phase 66G.2 reviewed pricing payload',()=>{
   expect(()=>buildBookingPayload(makeBookingSubmission('4',selection,'dynamic-key-0003',{dynamicQuoteToken:'a'.repeat(64),corporateCode:'CORP',promoCode:'SALE'}))).toThrow(/Invalid reviewed pricing/);
  });
 });
+
+
+describe('booking payment collection plan',()=>{
+ it('preserves the original plan in retries and verifies the saved plan',()=>{
+  const plan={advanceMinor:200000,advanceTiming:'after_booking' as const,securityMinor:100000};
+  const attempt=makeBookingSubmission('4',selection,'booking-plan-key',undefined,undefined,plan);
+  plan.advanceMinor=0;
+  expect(buildBookingPayload(attempt).paymentPlan?.advanceMinor).toBe(200000);
+  expect(()=>parseBookingResult(booking,attempt)).toThrow(/payment plan/);
+  expect(parseBookingResult({data:{...booking.data,paymentPlan:attempt.paymentPlan}},attempt).paymentPlan?.securityMinor).toBe(100000);
+ });
+});

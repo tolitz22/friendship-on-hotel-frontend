@@ -1,6 +1,7 @@
 import {verifiedTaxPreview,parseTaxChargeState} from './bookingTaxPreview';
 import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
+import {paymentPlanSchema} from './bookingPaymentPlan';
 import {getJson} from './http';
 import {hotelPath,readSession} from './session';
 
@@ -23,6 +24,7 @@ const record=z.object({
  checkIn:day,checkOut:day,
  createdAt:z.string().nullable().optional(),updatedAt:z.string().nullable().optional(),createdDate:day.nullable().optional(),
  lifecycleState:z.string().nullable(),
+ paymentPlan:paymentPlanSchema.nullable().optional(),
  noShowEligibleAt:z.iso.datetime({offset:true}).nullable().optional(),
  noShowReviewRequired:z.boolean().optional(),
  earlyCheckIn:z.object({

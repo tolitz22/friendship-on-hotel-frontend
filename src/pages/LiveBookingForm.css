@@ -55,3 +55,25 @@
 .rb-flow .rb-complete>svg{margin-inline:auto;display:block;margin-bottom:10px}
 @media(max-width:1050px){.rb-flow .rb-layout,.rb-flow .rb-review-layout{grid-template-columns:minmax(0,1fr)}.rb-flow .rb-review-confirm,.rb-flow .rb-summary{position:static}}
 @media(max-width:660px){.rb-flow .rb-top,.rb-flow .rb-layout,.rb-flow .rb-review{padding:12px}.rb-flow .rb-main,.rb-flow .rb-review-card,.rb-flow .rb-review-confirm{padding:13px}.rb-flow .rb-steps{padding:12px;gap:7px;flex-wrap:nowrap}.rb-flow .rb-step{font-size:10px;gap:4px}.rb-flow .rb-step b{width:25px;height:25px}.rb-flow .rb-step:not(:last-child)::after{display:none}.rb-flow .rb-review-heading h4{font-size:19px}.rb-flow .rb-stay-dates{padding:10px;gap:5px}.rb-flow .rb-stay-dates strong{font-size:12px}.rb-flow .rb-review-grand>strong{font-size:26px}.rb-flow .rb-complete{margin:12px}}
+
+/* Four-step booking flow; use the current application theme tokens. */
+.rb-flow .rb-wizard-footer{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.rb-flow .rb-wizard-footer .rb-main-action{margin-left:auto}
+.rb-flow .rb-wizard-footer small{flex-basis:100%}
+.rb-flow .rb-payment-plan{display:grid;gap:12px}
+.rb-flow .rb-payment-plan h4{margin:0;font-size:15px}
+.rb-flow .rb-payment-plan h4 small{color:var(--muted);font-size:12px;font-weight:400;margin-left:6px}
+.rb-flow .rb-payment-plan .rb-label{display:grid;gap:6px}
+.rb-flow .rb-payment-plan hr{width:100%;border:0;border-top:1px solid var(--border);margin:8px 0}
+.rb-flow .rb-complete .billing-payment-workflow{text-align:left;margin:20px 0}
+@media(max-width:640px){.rb-flow .rb-steps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rb-flow .rb-step::after{display:none}.rb-flow .rb-wizard-footer .rb-main-action{margin-left:0;flex:1}.rb-flow .rb-payment-plan .rb-grid{grid-template-columns:1fr}}
+
+.rb-flow .rb-room-options{display:grid;gap:10px;margin:8px 0 12px}
+.rb-flow .rb-room-option{display:flex;align-items:center;gap:12px;border:1px solid var(--border);background:var(--surface);padding:14px;border-radius:10px;cursor:pointer}
+.rb-flow .rb-room-option.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--surface))}
+.rb-flow .rb-room-option input{accent-color:var(--accent);flex:none}
+.rb-flow .rb-room-icon{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:8px;background:var(--canvas);color:var(--muted)}
+.rb-flow .rb-room-description{display:grid;gap:4px;flex:1;min-width:0}
+.rb-flow .rb-room-price{display:grid;gap:4px;text-align:right;font-size:14px;font-weight:700}
+.rb-flow .rb-room-price small,.rb-flow .rb-room-description small{font-size:11px;color:var(--muted);font-weight:400}
+@media(max-width:640px){.rb-flow .rb-room-option{gap:8px;padding:10px}.rb-flow .rb-room-icon{width:32px;height:32px}.rb-flow .rb-room-icon svg{width:18px}.rb-flow .rb-room-price{font-size:12px}}

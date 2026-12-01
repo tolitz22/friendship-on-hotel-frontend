@@ -1,4 +1,6 @@
 import {z} from 'zod';
+import {paymentPlanSchema} from './bookingPaymentPlan';
+import type {BookingPaymentPlan} from './bookingPaymentPlan';
 import {requestJson} from './http';
 import {hotelPath,readSession} from './session';
 import {validLiveStay} from './liveReservations';
@@ -8,15 +10,15 @@ const id=z.string().regex(/^[1-9]\d*$/);
 const responseSchema=z.object({data:z.object({
  id,reference:z.string().min(1),hotelId:id,guestId:id,roomTypeId:id,
  assignedRoomId:id.nullable(),checkIn:z.iso.date(),checkOut:z.iso.date(),
- status:z.literal('confirmed'),idempotentReplay:z.boolean(),
+ status:z.literal('confirmed'),idempotentReplay:z.boolean(),paymentPlan:paymentPlanSchema.optional(),
 })});
 export type ConfirmedBooking=z.infer<typeof responseSchema>['data'];
 export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string};
 export type ReviewedPricing={dynamicQuoteToken:string;corporateCode?:string;promoCode?:string};
-export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing;taxReviewToken?:string};
+export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing;taxReviewToken?:string;paymentPlan?:BookingPaymentPlan};
 export type BookingPayload={
  idempotencyKey:string;guestId:number;roomTypeId:number;ratePlanId:number;
- checkIn:string;checkOut:string;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;
+ checkIn:string;checkOut:string;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;paymentPlan?:BookingPaymentPlan;
 };
 
 function numericId(value:string):number{
@@ -27,7 +29,8 @@ function numericId(value:string):number{
 }
 
 export function buildBookingPayload(submission:BookingSubmission):BookingPayload{
- const {selection,key,pricing,taxReviewToken}=submission;
+ const {selection,key,pricing,taxReviewToken,paymentPlan}=submission;
+ if(paymentPlan)paymentPlanSchema.parse(paymentPlan);
  if(taxReviewToken!==undefined&&!/^[a-f0-9]{64}$/.test(taxReviewToken))throw new Error('Invalid tax review token. Request a new quote.');
  if(pricing&&(!/^[a-f0-9]{64}$/.test(pricing.dynamicQuoteToken)||(pricing.corporateCode&&pricing.promoCode)||[pricing.corporateCode,pricing.promoCode].some(code=>code!==undefined&&!/^[A-Z0-9_-]{1,40}$/.test(code))))throw new Error('Invalid reviewed pricing. Request a new quote.');
  numericId(submission.hotelId);
@@ -42,6 +45,7 @@ export function buildBookingPayload(submission:BookingSubmission):BookingPayload
   checkOut:selection.checkOut,
   ...(pricing?{...pricing}:{}),
   ...(taxReviewToken?{taxReviewToken}:{}),
+  ...(paymentPlan?{paymentPlan:{...paymentPlan}}:{}),
  };
 }
 
@@ -53,6 +57,7 @@ export function parseBookingResult(body:unknown,submission:BookingSubmission):Co
   ||booking.checkOut!==selection.checkOut){
   throw new Error('Booking response does not match the submitted property, guest or stay. Verify in the hotel records.');
  }
+ if(submission.paymentPlan&&(!booking.paymentPlan||booking.paymentPlan.advanceMinor!==submission.paymentPlan.advanceMinor||booking.paymentPlan.advanceTiming!==submission.paymentPlan.advanceTiming||booking.paymentPlan.securityMinor!==submission.paymentPlan.securityMinor))throw new Error('Booking payment plan was not confirmed. Reconcile the booking before retrying.');
  return booking;
 }
 
@@ -66,6 +71,6 @@ export async function createLiveBooking(submission:BookingSubmission):Promise<Co
  return parseBookingResult(result,submission);
 }
 
-export function makeBookingSubmission(hotelId:string,selection:BookingSelection,key:string,pricing?:ReviewedPricing,taxReviewToken?:string):BookingSubmission{
- return {hotelId,selection:{...selection},key,...(pricing?{pricing:{...pricing}}:{}),...(taxReviewToken?{taxReviewToken}:{})};
+export function makeBookingSubmission(hotelId:string,selection:BookingSelection,key:string,pricing?:ReviewedPricing,taxReviewToken?:string,paymentPlan?:BookingPaymentPlan):BookingSubmission{
+ return {hotelId,selection:{...selection},key,...(pricing?{pricing:{...pricing}}:{}),...(taxReviewToken?{taxReviewToken}:{}),...(paymentPlan?{paymentPlan:{...paymentPlan}}:{})};
 }

@@ -303,6 +303,12 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   {deskAction&&<p className="stay-entry-note" role="status">
    Opened from the front desk queue. Review the details before confirming a change.
   </p>}
+   {record.paymentPlan&&(record.paymentPlan.advanceMinor>0||record.paymentPlan.securityMinor>0)&&<section className="stay-operation-impact" aria-label="Original booking collection plan">
+    <h3>Booking collection plan</h3>
+    {record.paymentPlan.advanceMinor>0&&<p>Planned advance: {(record.paymentPlan.advanceMinor/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'})} · {record.paymentPlan.advanceTiming==='check_in'?'at check-in':'after booking'}. Check actual receipts in Billing.</p>}
+    {record.paymentPlan.securityMinor>0&&<p>Refundable security deposit requirement: {(record.paymentPlan.securityMinor/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'})} at check-in. This is a requirement only, not proof of collection.</p>}
+    <Link to="/billing" search={{booking:record.id}}>View actual guest payments</Link>
+   </section>}
 
   {allowStayAction&&isConfirmed&&!expiredStay&&<section className="stay-next-strip" aria-label="Recommended next step">
    <span className={'stay-next-strip-icon '+(

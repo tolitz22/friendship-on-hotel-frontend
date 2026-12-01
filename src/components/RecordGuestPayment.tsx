@@ -13,10 +13,10 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved}:{
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor}:{
  bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
  onDone?:()=>void;
- checkoutContext?:boolean;onCashSaved?:()=>void;
+ checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -24,7 +24,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const manager=role==='admin';
  const client=useQueryClient();
  const [method,setMethod]=useState<Method>('cash');
- const [amount,setAmount]=useState(()=>checkoutContext&&currency==='PHP'&&recordedDifferenceMinor>0?(recordedDifferenceMinor/100).toFixed(2):'');
+ const [amount,setAmount]=useState(()=>currency==='PHP'&&(initialAmountMinor??(checkoutContext?recordedDifferenceMinor:0))>0?((initialAmountMinor??recordedDifferenceMinor)/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
  const [bankReference,setBankReference]=useState('');
  const [openingFloat,setOpeningFloat]=useState('0.00');

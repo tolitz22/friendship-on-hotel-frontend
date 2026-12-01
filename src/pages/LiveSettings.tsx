@@ -7,6 +7,7 @@ import {Building2,BedDouble,ShieldCheck,Plus,Save,X,Pencil,CalendarClock,Users,R
 import {useLiveCatalogSummary,useLiveProperty,useLiveRoomTypes} from '../api/liveCatalogQueries';
 import {CatalogCreateDialog,type CatalogCreateMode} from '../components/CatalogCreateDialog';
 import {CatalogEditDialog} from '../components/CatalogEditDialog';
+import {RoomTypePhoto} from '../components/RoomTypePhoto';
 import {updateLiveProperty,type LiveRoomType,type UpdateHotelProfileInput} from '../api/liveCatalog';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Heading,Panel} from '../components/ui';
@@ -147,11 +148,11 @@ export function LiveSettings(){
  </div>
  <div className="hs-section" hidden={tab!=='rooms'}>
  <Panel title="Registered room types"><div className="table-scroll"><table><thead><tr><th>Type</th><th>Capacity</th><th>Rooms</th>{admin&&<th>Action</th>}</tr></thead><tbody>
-  {data.roomTypes.map(t=><tr key={t.id}><td>{t.name}</td><td>{t.maxOccupancy}</td><td>{t.roomCount}</td>{admin&&<td><button className="guest-edit-button" type="button" onClick={()=>{const record=roomTypes.data?.data.find(rt=>rt.id===t.id);if(record)setEditingType(record);}}>Edit</button></td>}</tr>)}
+  {data.roomTypes.map(t=><tr key={t.id}><td><span className="room-type-photo-table">{tab==='rooms'&&hotelId&&<RoomTypePhoto hotelId={hotelId} typeId={t.id} photoHash={roomTypes.data?.data.find(rt=>rt.id===t.id)?.photoHash}/>}<span>{t.name}</span></span></td><td>{t.maxOccupancy}</td><td>{t.roomCount}</td>{admin&&<td><button className="guest-edit-button" type="button" onClick={()=>{const record=roomTypes.data?.data.find(rt=>rt.id===t.id);if(record)setEditingType(record);}}>Edit</button></td>}</tr>)}
   </tbody></table></div></Panel>
   <Panel title="Registered floors"><div className="settings-floor-grid">{data.floors.map((floor,i)=><div key={floor.number??'unknown-'+i}><span>{floor.number===null?'Unassigned floor':'Floor '+floor.number}</span><strong>{floor.roomCount} room(s)</strong></div>)}
   {data.floors.length===0&&<p>No rooms registered yet.</p>}</div></Panel>
-  {admin&&<p className="guest-info">Add and edit room types above. Edit individual rooms from the Rooms dashboard.</p>}
+  {admin&&<p className="guest-info">Add and edit room types above, including the optional room picture shown during booking. Edit individual rooms from the Rooms dashboard.</p>}
  </div>
  </>}
  {editingType&&admin&&<CatalogEditDialog key={'edit-'+hotelId+'-'+editingType.id} target={{kind:'room_type',record:editingType}} roomTypes={roomTypes.data?.data??[]} onClose={()=>setEditingType(null)} onSaved={()=>setEditingType(null)}/>}

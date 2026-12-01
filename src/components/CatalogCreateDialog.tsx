@@ -6,6 +6,7 @@ import {fetchSubscriptionCapacity,capacityBlocked} from '../api/subscriptionCapa
 import {SubscriptionCapacityMeter} from './SubscriptionCapacityMeter';
 import {createLiveRoom,createLiveRoomType,type LiveRoomType} from '../api/liveCatalog';
 import {useHotelAuth} from './AuthProvider';
+import {RoomTypePhotoPicker} from './RoomTypePhoto';
 
 export type CatalogCreateMode='room'|'type';
 
@@ -29,6 +30,8 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
  const [roomTypeId,setRoomTypeId]=useState(roomTypes[0]?.id??'');
  const [floor,setFloor]=useState('');
  const [pending,setPending]=useState(false);
+ const [photo,setPhoto]=useState<string|null|undefined>(undefined);
+ const [photoBusy,setPhotoBusy]=useState(false);
  const [error,setError]=useState('');
  const [fieldErrors,setFieldErrors]=useState<Record<string,string[]>>({});
  // Keep a selection valid if the room types arrive after opening the dialog.
@@ -38,7 +41,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
 
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
-  if(!authorized||pending||roomFull)return;
+  if(!authorized||pending||photoBusy||roomFull)return;
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(mode==='type'){
@@ -53,7 +56,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
   if(Object.keys(errors).length){setFieldErrors(errors);return;}
   setPending(true);
   try{
-   if(mode==='type')await createLiveRoomType({name:name.trim(),maxOccupancy:Number(occupancy)});
+   if(mode==='type')await createLiveRoomType({name:name.trim(),maxOccupancy:Number(occupancy),...(photo!==undefined?{photo}:{})});
    else await createLiveRoom({roomTypeId,number:number.trim(),floor:floor.trim()===''?null:Number(floor)});
    // Refresh every catalogue view. No live cache may retain old counts.
    await Promise.all([
@@ -61,6 +64,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
     queryClient.invalidateQueries({queryKey:['live-catalog']}),
     queryClient.invalidateQueries({queryKey:['live-rooms']}),
     queryClient.invalidateQueries({queryKey:['live-room-types']}),
+    queryClient.invalidateQueries({queryKey:['live','room-types',hotelId]}),
    ]);
    onCreated();
   }catch(caught){
@@ -89,11 +93,12 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
       <label>Floor (optional)<input type="number" min={0} max={65535} step={1} value={floor} onChange={e=>setFloor(e.target.value)} disabled={pending} placeholder="Unassigned"/></label>
      </>}
     </div>
+    {mode==='type'&&hotelId&&<RoomTypePhotoPicker hotelId={hotelId} draft={photo} disabled={pending} onChange={setPhoto} onBusyChange={setPhotoBusy}/>}
     {mode==='room'&&usage?.assigned&&<div className="hotel-capacity-notice"><SubscriptionCapacityMeter label="Registered rooms" resource={usage.rooms} enforced={usage.enforced}/>{roomFull&&<p>Room limit reached. Contact your PMS provider to increase capacity.</p>}</div>}
     {Object.entries(fieldErrors).map(([field,messages])=>messages.map((message,i)=><p key={field+'-'+i} className="catalog-field-error" role="alert">{field}: {message}</p>))}
     {error&&<p className="auth-error" role="alert">{error}</p>}
     <div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={pending} onClick={onClose}>Cancel</button>
-     <button className="btn-primary" type="submit" disabled={pending||roomFull||(mode==='room'&&roomTypes.length===0)}><Plus size={16}/>{pending?'Saving…':mode==='type'?'Create room type':'Create room'}</button>
+     <button className="btn-primary" type="submit" disabled={pending||photoBusy||roomFull||(mode==='room'&&roomTypes.length===0)}><Plus size={16}/>{pending?'Saving…':mode==='type'?'Create room type':'Create room'}</button>
     </div>
    </form>
   </section>

@@ -4,6 +4,7 @@ import {History,Pencil,X} from 'lucide-react';
 import {ApiError} from '../api/http';
 import {getCatalogAudit,updateLiveRoom,updateLiveRoomType,type LiveRoom,type LiveRoomType} from '../api/liveCatalog';
 import {useHotelAuth} from './AuthProvider';
+import {RoomTypePhotoPicker} from './RoomTypePhoto';
 import {listHotelStaff} from '../api/liveStaff';
 import {ReadableAuditEvent} from './ReadableAuditEvent';
 
@@ -21,6 +22,8 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const [floor,setFloor]=useState(target.kind==='room'?(target.record.floor?.toString()??''):'');
  const [roomTypeId,setRoomTypeId]=useState(target.kind==='room'?target.record.roomTypeId:'');
  const [saving,setSaving]=useState(false);
+ const [photo,setPhoto]=useState<string|null|undefined>(undefined);
+ const [photoBusy,setPhotoBusy]=useState(false);
  const [error,setError]=useState('');
  const [fieldErrors,setFieldErrors]=useState<Record<string,string[]>>({});
  const [showHistory,setShowHistory]=useState(false);
@@ -32,7 +35,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  useEffect(()=>{setError('');setFieldErrors({});setShowHistory(false);},[hotelId,target.record.id,target.kind]);
 
  async function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!admin||saving)return;
+  e.preventDefault();if(!admin||saving||photoBusy)return;
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
@@ -49,7 +52,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   setSaving(true);
   try{
    if(target.kind==='room_type'){
-    await updateLiveRoomType(target.record.id,{name:name.trim(),maxOccupancy:Number(capacity)});
+    await updateLiveRoomType(target.record.id,{name:name.trim(),maxOccupancy:Number(capacity),...(photo!==undefined?{photo}:{})});
    }else{
     await updateLiveRoom(target.record.id,{
      number:number.trim(),roomTypeId,floor:floor.trim()===''?null:Number(floor),
@@ -58,6 +61,8 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
    await Promise.all([
     queryClient.invalidateQueries({queryKey:['live-catalog']}),
     queryClient.invalidateQueries({queryKey:['live-room-types']}),
+    queryClient.invalidateQueries({queryKey:['live','room-types',hotelId]}),
+
     queryClient.invalidateQueries({queryKey:['live-rooms']}),
     queryClient.invalidateQueries({queryKey:['catalog-audit']}),
    ]);
@@ -88,11 +93,12 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      <label>Floor (optional)<input type="number" min={0} max={65535} value={floor} onChange={e=>setFloor(e.target.value)} disabled={saving} placeholder="Unassigned"/></label>
     </>}
    </div>
+   {target.kind==='room_type'&&hotelId&&<RoomTypePhotoPicker hotelId={hotelId} typeId={target.record.id} photoHash={target.record.photoHash} draft={photo} disabled={saving} onChange={setPhoto} onBusyChange={setPhotoBusy}/>}
    {Object.entries(fieldErrors).flatMap(([field,values])=>values.map((message,index)=>
     <p key={field+'-'+index} role="alert" className="catalog-field-error">{field}: {message}</p>))}
    {error&&<p role="alert" className="auth-error">{error}</p>}
    <div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={saving} onClick={onClose}>Cancel</button>
-    <button type="submit" className="btn-primary" disabled={saving}><Pencil size={15}/>{saving?'Saving…':'Save changes'}</button></div>
+    <button type="submit" className="btn-primary" disabled={saving||photoBusy}><Pencil size={15}/>{saving?'Saving…':'Save changes'}</button></div>
   </form>
   <div className="catalog-audit-section">
    <button type="button" className="btn-inline" onClick={()=>setShowHistory(!showHistory)}><History size={15}/>{showHistory?'Hide history':'View edit history'}</button>

@@ -1,6 +1,7 @@
 import {useLiveProperty} from '../api/liveCatalogQueries';
 import {readableDate} from '../lib/format';
 import './LiveBookingForm.css';
+import {RoomTypePhoto} from '../components/RoomTypePhoto';
 import {plannedAmount} from '../api/bookingPaymentPlan';
 import type {BookingPaymentPlan} from '../api/bookingPaymentPlan';
 import {RecordGuestPayment} from '../components/RecordGuestPayment';
@@ -295,7 +296,7 @@ export function LiveBookingForm(){
           const firstRate=itemRates.reduce<(typeof itemRates)[number]|undefined>((lowest,r)=>!lowest||r.nightlyMinor<lowest.nightlyMinor?r:lowest,undefined);
           return <label key={item.id} className={'rb-room-option'+(selection.roomTypeId===item.id?' selected':'')}>
            <input type="radio" name="book-roomtype" value={item.id} checked={selection.roomTypeId===item.id} disabled={locked||!firstRate} onChange={()=>edit('roomTypeId',item.id)}/>
-           <span className="rb-room-icon"><BedDouble size={24}/></span>
+           <RoomTypePhoto hotelId={item.hotelId} typeId={item.id} photoHash={item.photoHash} className="room-type-photo--booking"/>
            <span className="rb-room-description"><strong>{item.name}</strong><small>Up to {item.maxOccupancy} guests · {firstRate?'Rate available':'No active rate'}</small></span>
            <span className="rb-room-price">{firstRate?displayMoney(firstRate.nightlyMinor,firstRate.currency):'—'}<small>{firstRate?' / night · base rate':''}</small></span>
           </label>;

@@ -7,7 +7,7 @@ export interface LiveProperty{
  timeZone:string;currency:string;
  requireIndependentPaymentReview?:boolean;
 }
-export interface LiveRoomType{id:Id;hotelId:Id;name:string;maxOccupancy:number;}
+export interface LiveRoomType{id:Id;hotelId:Id;name:string;maxOccupancy:number;photoHash?:string|null;}
 export interface LiveRoom{id:Id;hotelId:Id;number:string;floor:number|null;roomTypeId:Id;roomTypeName:string;maxOccupancy:number;}
 export interface LiveCatalogSummary{
  hotelId:Id;totalRooms:number;totalRoomTypes:number;
@@ -30,7 +30,7 @@ export const getLiveRooms=(filters:LiveRoomFilters={})=>getJson<CollectionRespon
  hotelPath('/rooms'),{page:filters.page,per_page:filters.perPage,floor:filters.floor,search:filters.search});
 export const getLiveCatalogSummary=()=>getJson<LiveCatalogSummaryResponse>(hotelPath('/catalog-summary'));
 
-export interface CreateRoomTypeInput{name:string;maxOccupancy:number;}
+export interface CreateRoomTypeInput{name:string;maxOccupancy:number;photo?:string|null;}
 export interface CreateRoomInput{roomTypeId:string;number:string;floor:number|null;}
 export const createLiveRoomType=(body:CreateRoomTypeInput)=>requestJson<ItemResponse<LiveRoomType>>(
  hotelPath('/room-types'),{method:'POST',body});
@@ -38,7 +38,7 @@ export const createLiveRoom=(body:CreateRoomInput)=>requestJson<ItemResponse<Liv
  hotelPath('/rooms'),{method:'POST',body});
 
 export type UpdateRoomInput=Partial<{number:string;floor:number|null;roomTypeId:string}>;
-export type UpdateRoomTypeInput=Partial<{name:string;maxOccupancy:number}>;
+export type UpdateRoomTypeInput=Partial<{name:string;maxOccupancy:number;photo:string|null}>;
 export interface CatalogAuditEvent{
  id:string;subjectType:'room'|'room_type';subjectId:string;actorId:string;actorName?:string|null;
  before:Record<string,string|number|null>;after:Record<string,string|number|null>;createdAt:string;

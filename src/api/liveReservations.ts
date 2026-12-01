@@ -38,7 +38,7 @@ const recordsSchema=z.object({
  meta:pagination.extend({isAvailability:z.literal(false)}),
 });
 const typeSchema=z.object({
- id,hotelId:id,name:z.string(),maxOccupancy:z.number().int().positive(),
+ id,hotelId:id,name:z.string(),maxOccupancy:z.number().int().positive(),photoHash:z.string().regex(/^[a-f0-9]{64}$/).nullable().optional(),
 });
 const typesSchema=z.object({data:z.array(typeSchema)});
 const rateSchema=z.object({

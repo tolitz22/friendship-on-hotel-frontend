@@ -118,6 +118,21 @@ export function LiveHousekeeping(){
  const online=useNetworkStatus();
  const [saveMessage,setSaveMessage]=useState('');
  const [notice,setNotice]=useState('');
+ const [noticeVersion,setNoticeVersion]=useState(0);
+ function showNotice(message:string){
+  setNotice(message);
+  setNoticeVersion(version=>version+1);
+ }
+ useEffect(()=>{
+  if(!notice)return;
+  const timer=window.setTimeout(()=>setNotice(''),5000);
+  return ()=>window.clearTimeout(timer);
+ },[notice,noticeVersion]);
+ useEffect(()=>{
+  if(saveMessage!=='Task updates saved.')return;
+  const timer=window.setTimeout(()=>setSaveMessage(''),5000);
+  return ()=>window.clearTimeout(timer);
+ },[saveMessage]);
  const [needsReview,setNeedsReview]=useState(false);
  const [latest,setLatest]=useState<LiveHousekeepingTask|null>(null);
  const [reviewLoading,setReviewLoading]=useState(false);
@@ -288,7 +303,7 @@ export function LiveHousekeeping(){
     jumpToInspection.current=updated.type==='checkout_clean'&&updated.status==='done'&&selected?.status!=='done';
     if(jumpToInspection.current){setEditorTab('checklist');setShowSavedChecklist(false);}
     if(closeAfterSave.current){
-     setNotice(assignmentChanged&&!progressDirty?'Assignment saved.':'Task updates saved.');
+     showNotice(assignmentChanged&&!progressDirty?'Assignment saved.':'Task updates saved.');
      finishClose();
     }else{
      setSelected(updated);setForm(fromTask(updated));
@@ -296,7 +311,7 @@ export function LiveHousekeeping(){
       :updated.status==='in_progress'&&selected?.status==='todo'?'Cleaning started.':assignmentChanged&&!status?'Assignment saved.':'Task updates saved.');
     }
    }else{
-    setNotice('Cleaning task created.');
+    showNotice('Cleaning task created.');
     finishClose();
    }
    // Failed cache refresh must not make an already committed update look failed.
@@ -510,7 +525,7 @@ export function LiveHousekeeping(){
      if(selected&&selected.status!=='todo'){
       // Explicit save exits the editor; background checklist autosaves stay open.
       // Reuse the close workflow so failed or conflicting writes keep the draft.
-      if(!progressDirty&&!assignmentChanged&&!saveLock.current&&!needsReview)setNotice('Task updates saved.');
+      if(!progressDirty&&!assignmentChanged&&!saveLock.current&&!needsReview)showNotice('Task updates saved.');
       close();
       return;
      }

@@ -208,6 +208,11 @@ for (const width of [320, 390, 430, 768, 1440]) {
   await expect(editor.getByText('Task updates saved.')).toBeVisible();
   await editor.getByRole('button',{name:'Save progress',exact:true}).click();
   await expect(editor).toBeHidden();
+  if(width===1440){
+   const saved=page.getByText('Task updates saved.',{exact:true});
+   await expect(saved).toBeVisible();
+   await expect(saved).toBeHidden({timeout:7000});
+  }
   await expect(card(page,201).getByRole('button',{name:'Continue cleaning'})).toBeFocused();
   await card(page,201).getByRole('button',{name:'Continue cleaning'}).click();
   await expect(editor.getByRole('checkbox',{name:'Remove trash'})).toBeChecked();

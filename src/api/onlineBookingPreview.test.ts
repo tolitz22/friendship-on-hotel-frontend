@@ -1,0 +1,5 @@
+import {describe,it,expect} from 'vitest';
+import {parsePreviewQuote,type QuoteInput} from './onlineBookingPreview';
+const input:QuoteInput={roomTypeId:'1',checkIn:'2026-12-03',checkOut:'2026-12-04',adults:2,children:0,paymentChoice:'online'};
+const quote={...input,roomName:'Deluxe',currency:'PHP',nights:[{date:input.checkIn,baseMinor:250000,taxMinor:30000,totalMinor:280000}],roomBaseMinor:250000,taxMinor:30000,roomTotalMinor:280000,advanceMinor:140000,remainingRoomMinor:140000,securityDepositMinor:50000,dueAtHotelMinor:190000,policyRevision:1,ratePolicyVersion:1,expiresAt:'2026-12-02T00:10:00+08:00',quoteToken:'opaque',advisoryOnly:true,inventoryHeld:false,bookingEnabled:false};
+describe('online booking preview',()=>{it('validates reconciled totals and scope',()=>{expect(parsePreviewQuote({data:quote},input).dueAtHotelMinor).toBe(190000);expect(()=>parsePreviewQuote({data:{...quote,dueAtHotelMinor:1}},input)).toThrow(/reconcile/);expect(()=>parsePreviewQuote({data:quote},{...input,roomTypeId:'2'})).toThrow(/match/);});});

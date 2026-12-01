@@ -1,0 +1,3 @@
+import {describe,it,expect} from 'vitest';
+import {parseLivePayouts} from './liveGatewayPayouts';
+describe('live payout clearing',()=>{it('validates hotel scope and clearing totals',()=>{const body={data:{hotelId:'2',enabled:false,payouts:[],issues:[],metrics:{receiptNetMinor:136500,postedPayoutMinor:100000,expectedClearingMinor:36500,ledgerClearingMinor:36500,differenceMinor:0,reconciled:true}}};expect(parseLivePayouts(body,'2').metrics.reconciled).toBe(true);expect(()=>parseLivePayouts(body,'3')).toThrow(/another hotel/);expect(()=>parseLivePayouts({data:{...body.data,metrics:{...body.data.metrics,ledgerClearingMinor:1}}},'2')).toThrow(/Invalid clearing/);});});

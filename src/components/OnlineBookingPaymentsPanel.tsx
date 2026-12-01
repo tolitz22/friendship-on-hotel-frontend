@@ -2,6 +2,7 @@ import {useState,useRef} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {CreditCard,RefreshCw,AlertCircle} from 'lucide-react';
 import {getOnlineBookingPayments,reconcileOnlineBookingPayment,type OnlineBookingPayment} from '../api/onlineBookingPayments';
+import {LiveGatewayEventsPanel} from './LiveGatewayEventsPanel';
 import {LiveGatewayExceptionsPanel} from './LiveGatewayExceptionsPanel';
 import {LiveGatewayPayoutPanel} from './LiveGatewayPayoutPanel';
 import {LiveGatewayPaymentsPanel} from './LiveGatewayPaymentsPanel';
@@ -13,8 +14,8 @@ const labels:Record<OnlineBookingPayment['status'],string>={creating:'Creating',
 const requiresReview=(p:OnlineBookingPayment)=>['creation_unknown','expiry_pending','late_test_payment','mismatch'].includes(p.status);
 const canReconcile=(p:OnlineBookingPayment)=>!!p.providerSessionId&&['active','creation_unknown','expiry_pending'].includes(p.status);
 export function OnlineBookingPaymentsPanel({hotelId}:{hotelId:string}){
- const [tab,setTab]=useState<'sessions'|'accounting'|'live'|'payouts'|'exceptions'>('sessions');
- return <><nav className="hs-tabs" aria-label="Payment sections"><button type="button" aria-pressed={tab==='sessions'} onClick={()=>setTab('sessions')}>Checkout sessions</button><button type="button" aria-pressed={tab==='accounting'} onClick={()=>setTab('accounting')}>Gateway accounting</button><button type="button" aria-pressed={tab==='live'} onClick={()=>setTab('live')}>Live merchant</button><button type="button" aria-pressed={tab==='payouts'} onClick={()=>setTab('payouts')}>Live payouts</button><button type="button" aria-pressed={tab==='exceptions'} onClick={()=>setTab('exceptions')}>Payment exceptions</button></nav>{tab==='sessions'?<Sessions hotelId={hotelId}/>:tab==='accounting'?<GatewayAccountingPanel hotelId={hotelId}/>:tab==='live'?<LiveGatewayPaymentsPanel hotelId={hotelId}/>:tab==='payouts'?<LiveGatewayPayoutPanel hotelId={hotelId}/>:<LiveGatewayExceptionsPanel hotelId={hotelId}/>}</>;
+ const [tab,setTab]=useState<'sessions'|'accounting'|'live'|'payouts'|'exceptions'|'events'>('sessions');
+ return <><nav className="hs-tabs" aria-label="Payment sections"><button type="button" aria-pressed={tab==='sessions'} onClick={()=>setTab('sessions')}>Checkout sessions</button><button type="button" aria-pressed={tab==='accounting'} onClick={()=>setTab('accounting')}>Gateway accounting</button><button type="button" aria-pressed={tab==='live'} onClick={()=>setTab('live')}>Live merchant</button><button type="button" aria-pressed={tab==='payouts'} onClick={()=>setTab('payouts')}>Live payouts</button><button type="button" aria-pressed={tab==='exceptions'} onClick={()=>setTab('exceptions')}>Payment exceptions</button><button type="button" aria-pressed={tab==='events'} onClick={()=>setTab('events')}>Webhook events</button></nav>{tab==='sessions'?<Sessions hotelId={hotelId}/>:tab==='accounting'?<GatewayAccountingPanel hotelId={hotelId}/>:tab==='live'?<LiveGatewayPaymentsPanel hotelId={hotelId}/>:tab==='payouts'?<LiveGatewayPayoutPanel hotelId={hotelId}/>:tab==='exceptions'?<LiveGatewayExceptionsPanel hotelId={hotelId}/>:<LiveGatewayEventsPanel hotelId={hotelId}/>}</>;
 }
 function Sessions({hotelId}:{hotelId:string}){
  const client=useQueryClient();const key=['online-booking-payments',hotelId];

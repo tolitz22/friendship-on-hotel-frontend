@@ -1,0 +1,3 @@
+import {describe,it,expect} from 'vitest';
+import {parseGatewayEvents} from './liveGatewayEvents';
+describe('live gateway events',()=>{it('rejects other hotel and ledger posting claims',()=>{const event={id:'123e4567-e89b-42d3-a456-426614174000',eventType:'checkout_session.payment.paid',resourceId:'cs_fixture',paymentId:null,payoutId:null,status:'processed',attempts:1,outcome:'receipt_verified',receivedAt:'2026-12-02 00:00:00',ledgerPosted:false};const body={data:{hotelId:'2',intakeEnabled:false,workerEnabled:false,events:[event]}};expect(parseGatewayEvents(body,'2').events).toHaveLength(1);expect(()=>parseGatewayEvents(body,'3')).toThrow(/another hotel/);expect(()=>parseGatewayEvents({data:{...body.data,events:[{...event,ledgerPosted:true}]}},'2')).toThrow();});});

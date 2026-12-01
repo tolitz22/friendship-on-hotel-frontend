@@ -16,6 +16,8 @@ import {dataMode} from '../api';
 import {useHotelAuth} from './AuthProvider';
 import {useHotelLogo} from '../api/hotelLogo';
 import {HotelBrandMark} from './HotelBrandMark';
+import {useUserAvatar} from '../api/userAvatar';
+import {UserAvatar,UserAvatarDialog} from './UserAvatar';
 import './PlatformHotelAccessPanel.css';
 import {StaffSignIn} from './StaffSignIn';
 import {HotelChooser} from './HotelChooser';
@@ -84,6 +86,7 @@ export function AppShell(){
  const messageInbox=useMessageInbox(hotelId,user?.id);
  const unreadMessages=messageInbox.data?.data.reduce((sum,c)=>sum+Number(c.unread),0)??0;
  const [open,setOpen]=useState(false);
+ const [avatarOwner,setAvatarOwner]=useState<string|null>(null);
  const menuButton=useRef<HTMLButtonElement>(null);
  const profileButton=useRef<HTMLButtonElement>(null);
  const menuTrigger=useRef<'header'|'profile'>('header');
@@ -109,6 +112,10 @@ export function AppShell(){
  const selectedHotelName=user?.hotels.find(h=>h.id===hotelId)?.name??'Hotel';
  const hotelLogo=useHotelLogo(hotelId,dataMode==='api'&&!!user&&!restoringSession&&!user.mustChangePassword&&pathname!=='/super-admin'&&!!role);
  const logoSrc=dataMode==='api'?hotelLogo.data?.data:null;
+ const avatar=useUserAvatar(user?.id??null,dataMode==='api'&&!!user&&!restoringSession&&!user.mustChangePassword&&pathname!=='/super-admin');
+ const avatarSrc=avatar.data?.data;
+ const openAvatar=()=>{if(!user)return;setOpen(false);if(adminProfile.current)adminProfile.current.open=false;setAvatarOwner(user.id);};
+ useEffect(()=>setAvatarOwner(null),[user?.id]);
  const mobileTabs=(receptionMobile?[{to:'/' as const,label:'Overview',icon:Home},{to:'/front-desk' as const,label:'Front desk',icon:Hotel},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]:[{to:'/' as const,label:'Home',icon:Home},{to:'/housekeeping' as const,label:'Tasks',icon:ClipboardCheck},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]).filter(item=>canViewWorkspacePath(role,item.to,effectivePermissions));
  const canMessage=dataMode==='api'&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
  const showMessageShortcut=canMessage&&pathname!=='/messages'&&!open;
@@ -250,11 +257,10 @@ export function AppShell(){
     <button type="button" onClick={toggle} className="nav-link">{theme==='light'?<Moon size={18}/>:<Sun size={18}/>} {theme==='light'?'Dark mode':'Light mode'}</button>
     <button type="button" onClick={()=>void signOut()} disabled={pending} className="nav-link"><LogOut size={18}/> Sign out</button>
    </div>}
-   <div className="sidebar-footer"><div className="avatar">FO</div>
-    <div><strong>{dataMode==='api'?user?.name:'Demo workspace'}</strong>
-     <span>{dataMode==='api'?workspace.label+' workspace':'Design preview only'}</span>
-    </div>
-   </div>
+   {dataMode==='api'&&user?<button type="button" className="sidebar-footer user-profile-trigger" onClick={openAvatar} aria-label="Edit my profile picture" aria-haspopup="dialog">
+    <UserAvatar src={avatarSrc} name={user.name} className="avatar"/>
+    <div><strong>{user.name}</strong><span>{workspace.label} workspace</span></div>
+   </button>:<div className="sidebar-footer"><div className="avatar">FO</div><div><strong>Demo workspace</strong><span>Design preview only</span></div></div>}
   </aside>
   <main className={'main-area'+(showMessageShortcut?' has-message-shortcut':'')+(pathname==='/messages'?' messages-workspace':'')+(staffMobile?' hk-bottom-nav-shell':'')+(housekeepingMobile&&pathname==='/'?' hk-minimal-home-shell':'')} inert={open}>
    <header className="topbar">
@@ -280,7 +286,7 @@ export function AppShell(){
      {dataMode==='api'
       ?<button className="icon-btn topbar-action-signout" type="button" aria-label="Sign out" title="Sign out" disabled={pending} onClick={()=>void signOut()}><LogOut size={18}/></button>
       :<div className="topbar-avatar" aria-label="Demo user">FO</div>}
-     {adminLive&&<details className="admin-profile" ref={adminProfile} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}><summary><span className="admin-profile-avatar"><UserRound size={18}/></span><span>{user?.name??'Manager'}</span><ChevronDown size={15}/></summary><div className="admin-profile-menu"><Link to="/change-password" onClick={()=>{if(adminProfile.current)adminProfile.current.open=false;}}><ShieldCheck size={16}/> Account security</Link><button type="button" onClick={()=>{toggle();if(adminProfile.current)adminProfile.current.open=false;}}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>} {theme==='light'?'Dark mode':'Light mode'}</button><button type="button" disabled={pending} onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button></div></details>}
+     {adminLive&&<details className="admin-profile" ref={adminProfile} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}><summary><UserAvatar src={avatarSrc} name={user?.name??'Manager'} className="admin-profile-avatar"/><span>{user?.name??'Manager'}</span><ChevronDown size={15}/></summary><div className="admin-profile-menu"><button type="button" onClick={openAvatar}><UserRound size={16}/> My profile</button><Link to="/change-password" onClick={()=>{if(adminProfile.current)adminProfile.current.open=false;}}><ShieldCheck size={16}/> Account security</Link><button type="button" onClick={()=>{toggle();if(adminProfile.current)adminProfile.current.open=false;}}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>} {theme==='light'?'Dark mode':'Light mode'}</button><button type="button" disabled={pending} onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button></div></details>}
     </div>
    </header>
    {dataMode==='api'&&!(adminLive&&pathname==='/')&&<div className="workflow-shortcuts" aria-label="Related actions">
@@ -322,7 +328,7 @@ export function AppShell(){
    </div>
    {staffMobile&&<nav className="hk-bottom-nav" aria-label={housekeepingMobile?'Housekeeping mobile navigation':'Front desk mobile navigation'}>
     {mobileTabs.map(({to,label,icon:Icon})=><Link to={to} key={to} className={'hk-bottom-tab'+(pathname===to?' is-current':'')} activeOptions={{exact:true}} aria-current={pathname===to?'page':undefined} aria-label={label+(to==='/messages'&&unreadMessages>0?', '+unreadMessages+' unread messages':'')}><span className="hk-bottom-icon"><Icon size={22} aria-hidden="true"/>{to==='/messages'&&unreadMessages>0&&<span className="hk-bottom-unread" aria-hidden="true">{unreadMessages>99?'99+':unreadMessages}</span>}</span><span>{label}</span></Link>)}
-    <button ref={profileButton} type="button" className={'hk-bottom-tab'+(!mobileTabs.some(item=>item.to===pathname)?' is-current':'')} aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-sidebar" onClick={()=>{menuTrigger.current='profile';setOpen(true);}}><span className="hk-bottom-icon"><UserRound size={22} aria-hidden="true"/></span><span>Profile</span></button>
+    <button ref={profileButton} type="button" className={'hk-bottom-tab'+(!mobileTabs.some(item=>item.to===pathname)?' is-current':'')} aria-haspopup="dialog" aria-expanded={open} aria-controls="workspace-sidebar" onClick={()=>{menuTrigger.current='profile';setOpen(true);}}><span className="hk-bottom-icon">{avatarSrc?<UserAvatar src={avatarSrc} name={user?.name??'Staff'} className="user-avatar-mobile"/>:<UserRound size={22} aria-hidden="true"/>}</span><span>Profile</span></button>
    </nav>}
    {canMessage&&<MessageArrivalAlert key={messageScope} conversations={messageInbox.isSuccess?messageInbox.data.data:undefined} userId={user.id}/>}
    {showMessageShortcut&&<Link key={messageScope+':'+attention} to="/messages" className={'floating-messages'+(unreadMessages>0?' has-unread is-new':'')}
@@ -332,5 +338,6 @@ export function AppShell(){
    </Link>}
    {canMessage&&<span role="status" aria-live="polite" style={{position:'absolute',width:1,height:1,padding:0,margin:-1,overflow:'hidden',clipPath:'inset(50%)',whiteSpace:'nowrap'}}>{unreadMessages>0?unreadMessages+' unread staff messages':''}</span>}
   </main>
+  {dataMode==='api'&&user&&avatarOwner===user.id&&<UserAvatarDialog key={user.id} userId={user.id} name={user.name} email={user.email} onClose={()=>setAvatarOwner(null)}/>}
  </div>;
 }

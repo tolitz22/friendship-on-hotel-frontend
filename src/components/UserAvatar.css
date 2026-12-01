@@ -1,0 +1,24 @@
+.user-avatar-mark{display:inline-grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;width:36px;height:36px;font-size:13px;font-weight:750;background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent);vertical-align:middle}
+.user-avatar-mark img{width:100%;height:100%;display:block;object-fit:cover}
+.user-avatar-mark.admin-profile-avatar{width:32px;height:32px}
+.user-avatar-mark.user-avatar-mobile{width:24px;height:24px;font-size:10px}
+.sidebar-footer.user-profile-trigger{width:100%;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;min-width:0;font:inherit}
+.sidebar-footer.user-profile-trigger:hover{background:rgba(255,255,255,.06)}
+.user-profile-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.user-avatar-dialog{box-sizing:border-box;width:min(440px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;margin:auto;padding:22px;border:1px solid var(--border);border-radius:16px;background:var(--surface);color:var(--text);box-shadow:0 16px 60px #0005}
+.user-avatar-dialog::backdrop{background:#0009}
+.user-avatar-dialog header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.user-avatar-dialog h2{font-size:20px;margin:0 0 5px}
+.user-avatar-dialog header p,.user-avatar-hint{font-size:12px;color:var(--muted);line-height:1.5;margin:0}
+.user-avatar-preview{display:grid;justify-items:center;gap:6px;padding:20px 0 16px;overflow-wrap:anywhere;text-align:center}
+.user-avatar-preview>span{font-size:13px;color:var(--muted)}
+.user-avatar-preview-wrap{position:relative;margin-bottom:6px}
+.user-avatar-mark.user-avatar-large{width:100px;height:100px;font-size:30px}
+.user-avatar-camera{position:absolute;right:-2px;bottom:-2px;display:grid;place-items:center;width:34px;height:34px;border:2px solid var(--surface);border-radius:50%;background:var(--accent);color:#24211d;cursor:pointer}
+.user-avatar-upload-actions{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.user-avatar-upload-actions button{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.user-avatar-remove{color:var(--danger,#dc6262)}
+.user-avatar-hint{text-align:center}
+.user-avatar-dialog footer{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;border-top:1px solid var(--border);margin-top:18px;padding-top:14px}
+.user-avatar-dialog footer button{min-height:44px}
+.user-avatar-dialog input[hidden]{display:none!important}

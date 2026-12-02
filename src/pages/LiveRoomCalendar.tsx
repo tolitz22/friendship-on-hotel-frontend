@@ -4,7 +4,7 @@ import type {CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
-import {CalendarDays,ChevronLeft,ChevronRight,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle} from 'lucide-react';
 import {useRoomCalendar,type RoomCalendarData} from '../api/liveRoomCalendar';
 import {useLiveReservationDetail} from '../api/liveReservations';
 import {useLiveFolioLedger} from '../api/liveFinance';
@@ -55,6 +55,12 @@ export function LiveRoomCalendar(){
  const today=hotelToday(new Date(),property.data?.data.timeZone??'Asia/Manila');
  const [page,setPage]=useState(1);
  const [floor,setFloor]=useState('all');
+ const [collapsedFloors,setCollapsedFloors]=useState<Set<number|null>>(()=>new Set());
+ const toggleFloor=(value:number|null)=>setCollapsedFloors(previous=>{
+  const next=new Set(previous);
+  if(next.has(value))next.delete(value);else next.add(value);
+  return next;
+ });
  const [roomTypeId,setRoomTypeId]=useState('');
  const [search,setSearch]=useState('');
  const [showCheckedOut,setShowCheckedOut]=useState(true);
@@ -76,6 +82,8 @@ export function LiveRoomCalendar(){
  const calendar=useRoomCalendar({start:dates.start,end:dates.end,page,floor,roomTypeId,search,
   groupId:focusGroupId});
  const hasFilters=floor!=='all'||roomTypeId!==''||search.trim().length>0;
+ // Reveal matching rooms when changing property, group, or room filters.
+ useEffect(()=>{setCollapsedFloors(new Set());},[hotelId,focusGroupId,focus.room,floor,roomTypeId,search]);
  const clearFilters=()=>{setFloor('all');setRoomTypeId('');setSearch('');setPage(1);};
  useEffect(()=>{setPage(1);setFloor('all');setRoomTypeId('');setSearch(contextMatches?focus.room??'':'');setSelected(null);if(contextMatches&&focus.room)setFiltersExpanded(true);},
   [hotelId,focusGroupId,focus.room,contextMatches]);
@@ -244,8 +252,13 @@ export function LiveRoomCalendar(){
    {mode==='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<section className="lrc-day-list" aria-label="Daily room schedule">
     <p className="lrc-day-help"><Info size={16}/> Tap a room to view its schedule or select a check-out date. No assignment does not mean available or ready.</p>
     {roomFloors.map(group=><Fragment key={group.floor??'unassigned'}>
-     <div className="lrc-day-floor" role="heading" aria-level={3}><strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small></div>
-     {group.rooms.map(room=>{
+     <div className="lrc-day-floor" role="heading" aria-level={3}>
+      <button type="button" className="lrc-day-floor-toggle" aria-expanded={!collapsedFloors.has(group.floor)} onClick={()=>toggleFloor(group.floor)}>
+       {collapsedFloors.has(group.floor)?<ChevronRight size={16} aria-hidden="true"/>:<ChevronDown size={16} aria-hidden="true"/>}
+       <strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small>
+      </button>
+     </div>
+     {!collapsedFloors.has(group.floor)&&group.rooms.map(room=>{
      const bookings=data.bookings.filter(b=>b.roomId===room.id&&(showCheckedOut||b.status!=='checked_out')&&b.checkIn<=anchor&&anchor<b.checkOut);
      const blocks=data.blocks.filter(b=>b.roomId===room.id&&b.checkIn<=anchor&&anchor<b.checkOut);
      const overlap=bookings.length+blocks.length>1;
@@ -284,9 +297,14 @@ export function LiveRoomCalendar(){
      </div>
      {roomFloors.map(group=><Fragment key={group.floor??'unassigned'}>
       <div className="rack-floor-divider" role="heading" aria-level={3}>
-       <div className="rack-floor-label rack-sticky"><strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small></div>
+       <button type="button" className="rack-floor-toggle" aria-expanded={!collapsedFloors.has(group.floor)} onClick={()=>toggleFloor(group.floor)}>
+        <span className="rack-floor-label rack-sticky">
+         {collapsedFloors.has(group.floor)?<ChevronRight size={14} aria-hidden="true"/>:<ChevronDown size={14} aria-hidden="true"/>}
+         <strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small>
+        </span>
+       </button>
       </div>
-      {group.rooms.map(room=>{
+      {!collapsedFloors.has(group.floor)&&group.rooms.map(room=>{
       const entries:RackEntry[]=[
        ...data.bookings.filter(b=>b.roomId===room.id&&(showCheckedOut||b.status!=='checked_out')).map(b=>({
         ...b,id:'b-'+b.id,kind:'booking' as const,

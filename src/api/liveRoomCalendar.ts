@@ -29,7 +29,7 @@ const resultSchema=z.object({
 });
 export type RoomCalendarData=z.infer<typeof resultSchema>['data'];
 export function useRoomCalendar(params:{
- start:string;end:string;page:number;floor:string;roomTypeId:string;search:string;groupId?:string;
+ start:string;end:string;page:number;floor:string;roomTypeId:string;search:string;groupId?:string;bookingStatus?:string;
 }){
  const {hotelId}=readSession();
  return useQuery({
@@ -41,6 +41,7 @@ export function useRoomCalendar(params:{
     floor:params.floor==='all'?undefined:params.floor,
     room_type_id:params.roomTypeId||undefined,
     group_id:params.groupId||undefined,
+    booking_status:params.bookingStatus||undefined,
     search:params.search.trim()||undefined,
    }));
    if(response.data.hotelId!==hotelId||response.data.start!==params.start||response.data.end!==params.end

@@ -135,3 +135,80 @@
  .live-room-calendar .rack-floor-label small{margin-inline-start:0}
  .live-room-calendar .rack-room-name{padding:5px 8px}
 }
+
+/* Compact workspace header: navigation and filter controls above a single
+   status strip. Legends remain at the right when there is enough space. */
+.page-content .lrc-page-heading .heading{margin-bottom:12px}
+.page-content .lrc-page-heading .heading h2{margin-bottom:3px}
+.live-room-calendar .lrc-toolbar{padding:8px 12px;gap:8px}
+.live-room-calendar .lrc-navigation,
+.live-room-calendar .lrc-period-controls{gap:6px;min-width:0}
+.live-room-calendar .lrc-navigation strong{margin-left:4px}
+.live-room-calendar .lrc-toolbar .btn-inline{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ min-height:32px;padding:6px 9px;white-space:nowrap;
+}
+.live-room-calendar .lrc-period-controls .view-switch{padding:2px;gap:2px}
+.live-room-calendar .lrc-period-controls .view-switch button{padding:6px 10px;min-height:30px}
+.live-room-calendar .lrc-jump-date{gap:5px}
+.live-room-calendar .lrc-jump-date input{min-height:32px;padding:5px 7px}
+.live-room-calendar .lrc-toolbar-actions{display:flex;gap:6px;align-items:center}
+.live-room-calendar .lrc-filter-toggle{margin:0;width:auto}
+.live-room-calendar .lrc-filter-toggle[aria-expanded=true],
+.live-room-calendar .lrc-filter-toggle.has-active-filters{
+ color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,var(--border));
+}
+.live-room-calendar .lrc-filters{
+ padding:8px 12px;gap:8px 12px;border-bottom:1px solid var(--border);
+}
+.live-room-calendar .lrc-filters:not(.lrc-filters-expanded){display:none}
+.live-room-calendar .lrc-status-strip{
+ display:flex;align-items:center;justify-content:space-between;
+ flex-wrap:wrap;gap:7px 16px;padding:8px 12px;
+ border-bottom:1px solid var(--border);background:var(--canvas);
+}
+.live-room-calendar .lrc-operations-summary{
+ display:flex;align-items:center;flex-wrap:wrap;gap:5px 14px;
+ padding:0;border:0;background:transparent;min-width:0;
+}
+.live-room-calendar .lrc-operations-summary>div{
+ display:flex;flex-direction:row;align-items:center;gap:5px;
+ padding:0;border:0;border-radius:0;background:transparent;
+ min-width:0;
+}
+.live-room-calendar .lrc-operations-summary small{font-size:11px}
+.live-room-calendar .lrc-operations-summary strong{font-size:13px;line-height:1.3}
+.live-room-calendar .lrc-operations-summary a{
+ margin:0;font-size:11px;min-height:0;display:inline-flex;align-items:center;gap:3px;
+}
+.live-room-calendar .lrc-operations-summary .lrc-unassigned-attention{
+ color:var(--accent);background:transparent;
+}
+.live-room-calendar .lrc-operations-summary .lrc-unassigned-attention small{color:inherit}
+.live-room-calendar .lrc-legend{
+ display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;
+ margin-inline-start:auto;padding:0;border:0;gap:5px 11px;background:transparent;
+ font-size:11px;min-width:0;
+}
+.live-room-calendar .lrc-legend span{white-space:nowrap;gap:4px}
+.live-room-calendar .lrc-legend .lrc-dot{width:9px;height:9px;flex:none}
+@media(max-width:760px){
+ .live-room-calendar .lrc-toolbar{padding:8px;gap:6px}
+ .live-room-calendar .lrc-navigation{grid-template-columns:minmax(0,1fr) 44px 44px}
+ .live-room-calendar .lrc-navigation strong{margin:0;font-size:13px}
+ .live-room-calendar .lrc-period-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+ .live-room-calendar .lrc-toolbar-actions{display:grid;grid-template-columns:minmax(0,1fr) 44px}
+ .live-room-calendar .lrc-toolbar .btn-inline,
+ .live-room-calendar .lrc-period-controls .view-switch button,
+ .live-room-calendar .lrc-jump-date input{min-height:44px}
+ .live-room-calendar .lrc-status-strip{padding:7px 10px;gap:6px}
+ .live-room-calendar .lrc-operations-summary{gap:4px 10px}
+ .live-room-calendar .lrc-operations-summary a{min-height:44px}
+ .live-room-calendar .lrc-legend{margin-inline-start:0;justify-content:flex-start;gap:4px 9px}
+ .live-room-calendar .lrc-filters.lrc-filters-expanded{padding:8px;gap:8px}
+}
+@media(pointer:coarse){
+ .live-room-calendar .lrc-toolbar .btn-inline,
+ .live-room-calendar .lrc-period-controls .view-switch button,
+ .live-room-calendar .lrc-jump-date input{min-height:44px}
+}

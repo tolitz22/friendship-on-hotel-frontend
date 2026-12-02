@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useState,type FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {getPreviewCatalog} from '../api/onlineBookingPreview';
 import {getPricingCalendar,type PricingCalendarInput,type PricingCalendarDay} from '../api/websitePricingCalendar';
@@ -18,12 +18,11 @@ export function WebsitePricingCalendarPanel({hotelId}:{hotelId:string}){
  const types=catalog.data?.types.filter(r=>r.visible&&r.ratePlanId!==null)??[];
  const [month,setMonth]=useState('');
  const [draft,setDraft]=useState<Filters>({roomTypeId:'',nights:1,adults:2,children:0,code:''});
- const [applied,setApplied]=useState<Filters|null>(null);
+ const [applied,setApplied]=useState<Filters>({roomTypeId:'',nights:1,adults:2,children:0,code:''});
  const [selected,setSelected]=useState<string|null>(null);
  const from=month||monthStart(today),to=addDays(shiftMonth(from,1),-1);
  const roomTypeId=types.some(r=>r.id===draft.roomTypeId)?draft.roomTypeId:types[0]?.id??'';
- useEffect(()=>{if(!applied&&roomTypeId)setApplied({roomTypeId,nights:1,adults:2,children:0,code:''});},[applied,roomTypeId]);
- const filters=applied??{roomTypeId,nights:1,adults:2,children:0,code:''};
+ const filters={...applied,roomTypeId:applied.roomTypeId||types[0]?.id||''};
  const validType=types.some(r=>r.id===filters.roomTypeId);
  const input:PricingCalendarInput={from,to,roomTypeId:filters.roomTypeId,nights:filters.nights,adults:filters.adults,children:filters.children,...(filters.code?{websitePromoCode:filters.code}:{})};
  const enabled=!!catalog.data&&!catalog.isError&&validType;
@@ -35,7 +34,7 @@ export function WebsitePricingCalendarPanel({hotelId}:{hotelId:string}){
  function search(e:FormEvent){e.preventDefault();setApplied({...draft,roomTypeId,code:draft.code.trim().toUpperCase()});setSelected(null);}
  function navigate(offset:number){setMonth(shiftMonth(from,offset));setSelected(null);}
  const leading=(new Date(from+'T00:00:00Z').getUTCDay()+6)%7;
- const dirty=!!applied&&(roomTypeId!==filters.roomTypeId||draft.nights!==filters.nights||draft.adults!==filters.adults||draft.children!==filters.children||draft.code.trim().toUpperCase()!==filters.code);
+ const dirty=(roomTypeId!==filters.roomTypeId||draft.nights!==filters.nights||draft.adults!==filters.adults||draft.children!==filters.children||draft.code.trim().toUpperCase()!==filters.code);
  function tile(d:PricingCalendarDay){return <button key={d.date} type="button" className={'wpc-day'+(d.available?'':' wpc-unavailable')+(selected===d.date?' wpc-selected':'')} disabled={!d.available} onClick={()=>setSelected(d.date)} aria-pressed={selected===d.date} aria-label={dateLabel(d.date)+', '+(d.available?money(d.stayTotalMinor)+' total':d.status==='price_unavailable'?'Price unavailable':'Unavailable')}>
   <strong>{Number(d.date.slice(-2))}</strong>
   {d.available?<><span className="wpc-price">{money(d.stayTotalMinor)}</span>{d.promotionApplied&&<small>Offer</small>}</>:<small>{d.status==='price_unavailable'?'No price':'Unavailable'}</small>}

@@ -180,6 +180,22 @@ function GroupFinance({groupId,hotelId,checkIn,checkOut,open=false}:{
    <QueryFeedback loading={report.isPending} error={report.error}
     onRetry={()=>void report.refetch()}/>
    {data&&<>
+    {data.multiRoomGatewayDeposit?.integrityValid===false&&<p role="alert" className="gb-attention-note">Consolidated payment evidence needs finance review. Do not rely on provisional recorded balances for collection or settlement.</p>}
+    {data.multiRoomGatewayDeposit?.integrityValid===true&&<div className="rb-section">
+     <strong>Consolidated gateway deposit</strong>
+     <div className="gb-finance-key-figures" aria-label="Consolidated deposit balances">
+      <div><span>Verified advance received</span><strong>{money(data.multiRoomGatewayDeposit.grossMinor,'PHP')}</strong></div>
+      <div><span>Applied to approved room charges</span><strong>{money(data.multiRoomGatewayDeposit.appliedMinor,'PHP')}</strong></div>
+      <div><span>Remaining guest deposit liability</span><strong>{money(data.multiRoomGatewayDeposit.remainingDepositMinor,'PHP')}</strong></div>
+     </div>
+     <details className="workflow-disclosure gb-finance-breakdown"><summary>Room deposit breakdown</summary>
+      {data.multiRoomGatewayDeposit.rooms.map(r=><div key={r.bookingId} className="rb-section">
+       <strong>{data.rooms.find(member=>member.bookingId===r.bookingId)?.reference??'Room '+r.position}</strong>
+       <dl className="readable-audit-changes"><div><dt>Original advance</dt><dd>{money(r.advanceMinor,'PHP')}</dd></div><div><dt>Applied to receivables</dt><dd>{money(r.appliedMinor,'PHP')}</dd></div><div><dt>Remaining deposit</dt><dd>{money(r.remainingDepositMinor,'PHP')}</dd></div></dl>
+      </div>)}
+     </details>
+     <p className="desk-muted">Deposits are not additional revenue. Use the dedicated gateway deposit application on the individual folio. Bank payout, refund and dispute settlement are separate.</p>
+    </div>}
     {data.currencies.length===0&&<p>No priced guest folios are available for this group.</p>}
     {data.currencies.map(total=><div key={total.currency} className="rb-section">
      <strong>{total.currency} · {total.pricedFolioCount} priced folios</strong>

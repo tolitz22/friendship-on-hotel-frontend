@@ -37,8 +37,14 @@ const room=z.discriminatedUnion('priced',[
    paymentId:id,reference:z.string(),remainingMinor:amount,
   }))}),
 ]);
+const depositAmount=amount.refine(n=>n>=0,'Invalid deposit amount');
+const gatewayRoom=z.object({position:z.number().int().positive(),bookingId:id,paymentId:id.nullable(),roomAllocationId:z.number().int().positive(),advanceMinor:depositAmount,appliedMinor:depositAmount,remainingDepositMinor:depositAmount});
+const gatewayDeposit=z.discriminatedUnion('integrityValid',[
+ z.object({integrityValid:z.literal(false),checkoutId:z.uuid(),reason:z.string()}),
+ z.object({integrityValid:z.literal(true),checkoutId:z.uuid(),roomCount:z.number().int().min(2).max(4),grossMinor:depositAmount,appliedMinor:depositAmount,remainingDepositMinor:depositAmount,unappliedReceiptMinor:z.literal(0),rooms:z.array(gatewayRoom).min(2).max(4)}),
+]);
 const schema=z.object({data:z.object({hotelId:id,groupId:id,
- currencies:z.array(currency),rooms:z.array(room)}),
+ currencies:z.array(currency),rooms:z.array(room),multiRoomGatewayDeposit:gatewayDeposit.nullish()}),
  meta:z.object({readOnly:z.literal(true),finalInvoice:z.literal(false),
  postsTransactions:z.literal(false),verifiedMeansIndependentStaffEvidenceReview:z.literal(true),
  bankOrGatewayVerificationClaimed:z.literal(false),
@@ -61,6 +67,17 @@ export function useGroupFinancialSummary(groupId:string){
     if(covered.length!==c.recordedRoomTax.coveredFolioCount||review!==c.recordedRoomTax.reviewFolioCount||
      (['grossMinor','netMinor','vatMinor'] as const).some(k=>covered.reduce((sum,t)=>sum+t[k],0)!==c.recordedRoomTax![k]))
      throw new Error('Group tax evidence does not reconcile with individual folios.');
+   }
+   const deposit=report.data.multiRoomGatewayDeposit;
+   if(deposit?.integrityValid){
+    const rooms=deposit.rooms;
+    if(rooms.length!==deposit.roomCount||rooms.length!==report.data.rooms.length||new Set(rooms.map(r=>r.bookingId)).size!==rooms.length||
+     rooms.some((r,i)=>r.position!==i+1||r.advanceMinor!==r.appliedMinor+r.remainingDepositMinor||!report.data.rooms.some(member=>member.bookingId===r.bookingId&&member.priced)||
+      (r.advanceMinor===0)!==(r.paymentId===null))||
+     rooms.reduce((n,r)=>n+r.advanceMinor,0)!==deposit.grossMinor||
+     rooms.reduce((n,r)=>n+r.appliedMinor,0)!==deposit.appliedMinor||
+     rooms.reduce((n,r)=>n+r.remainingDepositMinor,0)!==deposit.remainingDepositMinor)
+     throw new Error('Consolidated gateway deposit does not reconcile with the group folios.');
    }
    return report.data;
   },retry:false,

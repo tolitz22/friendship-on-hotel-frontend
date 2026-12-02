@@ -59,7 +59,10 @@ test('room calendar groups visible rooms by floor in every period',async({page},
  ];
  await page.route('**/api/v1/**/room-calendar?*',async route=>{
   const url=new URL(route.request().url());
-  await route.fulfill({json:{data:{hotelId:'1',start:url.searchParams.get('start'),end:url.searchParams.get('end'),focusedGroupId:null,rooms,bookings:[],blocks:[],unassignedBookings:0,unassignedGroupBookings:[],unassignedGroupTotal:0,unassignedGroupTruncated:false},meta:{page:1,perPage:30,total:rooms.length,totalPages:1,readOnly:true,checkoutDateExclusive:true,isActualPhysicalOccupancyEvidence:false}}});
+  const checkIn=url.searchParams.get('start')!;
+  const checkOut=url.searchParams.get('end')!;
+  const bookings=['10','11'].map(id=>({id,reference:'BK-'+id,roomId:'1',checkIn,checkOut,status:'confirmed',guestName:'Guest '+id,groupId:null,groupName:null,groupReference:null}));
+  await route.fulfill({json:{data:{hotelId:'1',start:checkIn,end:checkOut,focusedGroupId:null,rooms,bookings,blocks:[],unassignedBookings:0,unassignedGroupBookings:[],unassignedGroupTotal:0,unassignedGroupTruncated:false},meta:{page:1,perPage:30,total:rooms.length,totalPages:1,readOnly:true,checkoutDateExclusive:true,isActualPhysicalOccupancyEvidence:false}}});
  });
  await page.goto('http://127.0.0.1:5174/room-calendar');
  const periods=page.getByRole('group',{name:'Calendar period'});
@@ -70,6 +73,24 @@ test('room calendar groups visible rooms by floor in every period',async({page},
   await expect(headers.locator('small')).toHaveText(['2 rooms','1 room','1 room','1 room']);
   const roomLabels=page.locator(period==='Day'?'.lrc-day-card-head strong':'.rack-room-name strong');
   await expect(roomLabels).toHaveText(['Room 201','Room 202','Room 301','Room 401','Room A']);
+  if(period==='Week'){
+   const emptyRow=page.locator('.rack-room-row').filter({has:page.locator('.rack-room-name strong',{hasText:/^Room 201$/})});
+   const conflictRow=page.locator('.rack-room-row').filter({has:page.locator('.rack-room-name strong',{hasText:/^Room 401$/})});
+   const normal=await emptyRow.boundingBox();
+   const overlap=await conflictRow.boundingBox();
+   expect(normal?.height).toBeGreaterThanOrEqual(44);
+   expect(normal?.height).toBeLessThanOrEqual(54);
+   expect(overlap!.height).toBeGreaterThan(normal!.height);
+   const cell=emptyRow.locator('.rack-day').first();
+   await expect(cell).toHaveCSS('padding-top','0px');
+   await expect(cell).toHaveCSS('border-radius','0px');
+   const bars=conflictRow.locator('.rack-booking-bar');
+   await expect(bars).toHaveCount(2);
+   const first=(await bars.nth(0).boundingBox())!;
+   const second=(await bars.nth(1).boundingBox())!;
+   expect(Math.abs(first.y-second.y)).toBeGreaterThanOrEqual(first.height);
+   expect(Math.max(first.y+first.height,second.y+second.height)).toBeLessThanOrEqual(overlap!.y+overlap!.height);
+  }
   const secondFloor=page.getByRole('button',{name:'Floor 2 2 rooms',exact:true});
   await expect(secondFloor).toHaveAttribute('aria-expanded','true');
   await secondFloor.click();

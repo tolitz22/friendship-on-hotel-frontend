@@ -39,13 +39,31 @@ for(const width of [320,390,760]){
    expect(bounds?.height).toBeGreaterThanOrEqual(44);
   }
   expect(await page.locator('.lrc-toolbar').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
+  await expect(page.getByRole('button',{name:'Refresh calendar'})).toBeVisible();
+  await expect(page.getByRole('group',{name:'Booking status legend'})).toBeVisible();
+  expect(await page.locator('.lrc-status-strip').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
  });
 }
-test('desktop room calendar retains week default and visible filters',async({page},testInfo)=>{
+test('desktop room calendar starts with compact controls and expandable filters',async({page},testInfo)=>{
  test.skip(testInfo.project.name!=='desktop-chromium','Desktop layout regression');
  await page.goto('http://127.0.0.1:5174/room-calendar');
  await expect(page.getByRole('group',{name:'Calendar period'}).getByRole('button',{name:'Week',exact:true})).toHaveAttribute('aria-pressed','true');
+ const filters=page.locator('.lrc-filter-toggle');
+ await expect(filters).toHaveAttribute('aria-expanded','false');
+ await expect(page.getByLabel('Search room number')).toBeHidden();
+ await expect(page.getByRole('button',{name:'Refresh calendar'})).toBeVisible();
+ await expect(page.getByRole('group',{name:'Booking status legend'})).toBeVisible();
+ await filters.click();
  await expect(page.getByLabel('Search room number')).toBeVisible();
+ await page.getByLabel('Show checked-out stays').uncheck();
+ await expect(filters).toContainText('Active');
+ await filters.click();
+ await expect(page.getByLabel('Search room number')).toBeHidden();
+ await expect(filters).toHaveAttribute('aria-expanded','false');
+ await expect(filters).toContainText('Active');
+ await expect(page.getByRole('group',{name:'Booking status legend'}).getByText('Checked out (historical)')).toBeHidden();
+ await expect(page.locator('.lrc-scroll-hint')).toHaveCount(0);
+ expect(await page.locator('.lrc-status-strip').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy();
 });
 
 test('room calendar groups visible rooms by floor in every period',async({page},testInfo)=>{

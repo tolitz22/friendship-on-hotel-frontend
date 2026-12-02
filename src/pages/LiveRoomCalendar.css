@@ -212,3 +212,37 @@
  .live-room-calendar .lrc-period-controls .view-switch button,
  .live-room-calendar .lrc-jump-date input{min-height:44px}
 }
+
+/* Booking-status filter: retain nonmatching inventory as neutral markers. */
+.live-room-calendar .lrc-booking-status{
+ min-height:32px;max-width:100%;min-width:0;padding:5px 8px;
+ border:1px solid var(--border);border-radius:8px;
+ background:var(--surface);color:var(--text);font:inherit;font-size:12px;
+}
+.live-room-calendar .lrc-booking-status.is-active{
+ color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,var(--border));
+}
+.live-room-calendar .rack-booking-bar.rack-bar-pending{
+ background:#805c98;color:#fff;border-color:#9e79b5;
+}
+.live-room-calendar .lrc-dot.lrc-pending{background:#805c98}
+.live-room-calendar .rack-booking-bar.rack-bar-filtered{
+ background:color-mix(in srgb,var(--muted) 13%,var(--surface));
+ color:var(--muted);border:1px dashed var(--muted);box-shadow:none;
+}
+.live-room-calendar .lrc-dot.lrc-filtered{
+ background:transparent;border:1px dashed var(--muted);
+}
+.live-room-calendar .lrc-filtered-note{color:var(--muted);font-size:11px}
+@media(max-width:760px){
+ .live-room-calendar .lrc-toolbar-actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px}
+ .live-room-calendar .lrc-booking-status{min-height:44px;width:100%}
+ .live-room-calendar .lrc-filter-toggle{white-space:normal}
+}
+@media(pointer:coarse){
+ .live-room-calendar .lrc-booking-status{min-height:44px}
+}
+@media(max-width:360px){
+ .live-room-calendar .lrc-toolbar-actions{grid-template-columns:minmax(0,1fr) 44px}
+ .live-room-calendar .lrc-booking-status{grid-column:1/-1}
+}

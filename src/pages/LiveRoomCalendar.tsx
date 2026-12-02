@@ -148,7 +148,7 @@ export function LiveRoomCalendar(){
   ?dayText(dates.start,{month:'short',day:'numeric',year:'numeric'})+' – '+dayText(shift(dates.end,-1),{month:'short',day:'numeric',year:'numeric'})
   :dayText(dates.start,{month:'long',year:'numeric'});
  return <>
-  <Heading title="Room rack" description="Follow bookings across nights. Select a bar for details or an empty date to start a booking."/>
+  <div className="lrc-page-heading"><Heading title="Room rack" description="View and manage room bookings across nights."/></div>
   {!contextMatches&&<div className="gb-workflow-notice" role="alert">
    The saved link belongs to a different property. Select the original hotel to view its group bookings.
   </div>}
@@ -175,9 +175,12 @@ export function LiveRoomCalendar(){
      <button type="button" aria-pressed={mode==='week'} className={mode==='week'?'selected':''} onClick={()=>{setMode('week');setPage(1);}}>Week</button>
      <button type="button" aria-pressed={mode==='month'} className={mode==='month'?'selected':''} onClick={()=>{setMode('month');setPage(1);}}>Month</button>
      </div>
+     <div className="lrc-toolbar-actions">
+      <button type="button" className={'btn-inline lrc-filter-toggle'+(hasFilters||!showCheckedOut?' has-active-filters':'')} aria-expanded={filtersExpanded} aria-controls="room-calendar-filters" onClick={()=>setFiltersExpanded(v=>!v)}>{filtersExpanded?'Hide filters':'Room filters'}{hasFilters||!showCheckedOut?' · Active':''}</button>
+      <button type="button" className="btn-inline" aria-label="Refresh calendar" title="Refresh calendar" disabled={calendar.isFetching} onClick={()=>void Promise.all([calendar.refetch(),client.invalidateQueries({queryKey:['live','reservation-detail',hotelId]})])}><RotateCw size={16} aria-hidden="true"/></button>
+     </div>
     </div>
    </div>
-   <button type="button" className="btn-inline lrc-filter-toggle" aria-expanded={filtersExpanded} aria-controls="room-calendar-filters" onClick={()=>setFiltersExpanded(v=>!v)}>{filtersExpanded?'Hide filters':'Room filters'}{hasFilters?' · Active':''}</button>
    <div id="room-calendar-filters" className={'lrc-filters'+(filtersExpanded?' lrc-filters-expanded':'')}>
     <label>Room type
      <select value={roomTypeId} onChange={e=>{setRoomTypeId(e.target.value);setPage(1);}}>
@@ -197,25 +200,16 @@ export function LiveRoomCalendar(){
     <label className="lrc-history-toggle"><input type="checkbox" checked={showCheckedOut}
      onChange={e=>setShowCheckedOut(e.target.checked)}/> Show checked-out stays</label>
     {hasFilters&&<button type="button" className="btn-inline lrc-clear-filters" onClick={clearFilters}><X size={14}/> Clear filters</button>}
-    <button type="button" className="btn-inline" disabled={calendar.isFetching} onClick={()=>void Promise.all([calendar.refetch(),client.invalidateQueries({queryKey:['live','reservation-detail',hotelId]})])}><RotateCw size={14}/> {calendar.isFetching?'Refreshing…':'Refresh'}</button>
+
    </div>
-   <div className="lrc-legend">
-    <span><i className="lrc-dot lrc-confirmed"/> Reserved</span>
-    <span><i className="lrc-dot lrc-inhouse"/> In house</span>
-    {showCheckedOut&&<span><i className="lrc-dot lrc-history"/> Checked out (historical)</span>}
-    <span><i className="lrc-dot lrc-maintenance"/> Maintenance block</span>
-    <span><i className="lrc-dot lrc-conflict"/> Overlap / inspect</span>
-    <span><i className="lrc-dot lrc-free"/> No assigned booking</span>
-    <span className="lrc-desktop-tip">Tip: drag across open dates to select a stay</span>
-    <span className="lrc-touch-tip">Tap a room or empty date, then choose check-out.</span>
-   </div>
+   <div className="lrc-status-strip">
    {calendar.isSuccess&&data&&<div className="lrc-operations-summary" aria-label="Room schedule overview">
-    <div><small>Rooms on this page</small><strong>{data.rooms.length}</strong></div>
-    <div><small>Assigned bookings shown</small><strong>{data.bookings.filter(b=>showCheckedOut||b.status!=='checked_out').length}</strong></div>
-    <div><small>In-house reservations</small><strong>{data.bookings.filter(b=>b.status==='checked_in').length}</strong></div>
-    <div><small>Maintenance blocks</small><strong>{data.blocks.length}</strong></div>
-    <div className={data.unassignedBookings?'lrc-unassigned-attention':''}>
-     <small>{focusGroupId?'Unassigned group bookings':'Unassigned bookings'}</small>
+    <div title="Rooms on this page out of the total matching rooms"><small>Rooms</small><strong>{data.rooms.length}/{meta?.total??data.rooms.length}</strong></div>
+    <div title="Assigned bookings on the current room page"><small>Assigned</small><strong>{data.bookings.filter(b=>showCheckedOut||b.status!=='checked_out').length}</strong></div>
+    <div title="In-house reservations on the current room page"><small>In house</small><strong>{data.bookings.filter(b=>b.status==='checked_in').length}</strong></div>
+    <div title="Maintenance blocks on the current room page"><small>Blocks</small><strong>{data.blocks.length}</strong></div>
+    <div title="Unassigned bookings across the hotel or selected group for these dates" className={(focusGroupId?data.unassignedGroupTotal:data.unassignedBookings)>0?'lrc-unassigned-attention':''}>
+     <small>{focusGroupId?'Group unassigned':'Unassigned'}</small>
      <strong>{focusGroupId?data.unassignedGroupTotal:data.unassignedBookings}</strong>
      {(focusGroupId?data.unassignedGroupTotal:data.unassignedBookings)>0&&
       (focusGroupId
@@ -223,6 +217,15 @@ export function LiveRoomCalendar(){
        :<Link to="/reservations">Review bookings <ArrowUpRight size={13}/></Link>)}
     </div>
    </div>}
+   <div className="lrc-legend" role="group" aria-label="Booking status legend">
+    <span><i className="lrc-dot lrc-confirmed"/> Reserved</span>
+    <span><i className="lrc-dot lrc-inhouse"/> In house</span>
+    {showCheckedOut&&<span><i className="lrc-dot lrc-history"/> Checked out (historical)</span>}
+    <span><i className="lrc-dot lrc-maintenance"/> Maintenance block</span>
+    <span><i className="lrc-dot lrc-conflict"/> Overlap / inspect</span>
+    <span><i className="lrc-dot lrc-free"/> No assigned booking</span>
+   </div>
+   </div>
    {calendar.isSuccess&&data&&data.unassignedGroupTotal>0&&<section className="lrc-group-lane"
     aria-label="Unassigned group bookings">
     <div className="lrc-group-lane-head"><div><strong>Unassigned group bookings</strong>
@@ -241,14 +244,12 @@ export function LiveRoomCalendar(){
     {data.unassignedGroupTruncated&&<p className="desk-muted">Only the first 50 unassigned group bookings are shown.
      Open Group Bookings or Bookings to find the remaining reservations.</p>}
    </section>}
-   {calendar.isSuccess&&data&&<p className="lrc-summary">Showing {data.rooms.length} of {meta?.total??0} registered rooms. Counts for assigned stays and maintenance are limited to the visible room page; unassigned reservations are counted hotel-wide for the selected dates.</p>}
    <QueryFeedback loading={calendar.isPending} error={calendar.error} onRetry={()=>void calendar.refetch()}
     empty={calendar.isSuccess&&data?.rooms.length===0} emptyMessage={focusGroupId
     ?'No rooms are physically assigned to this group yet. Its unassigned bookings remain in the queue above.'
     :hasFilters?'No rooms match these filters. Clear filters to show the full rack.'
      :'No rooms are registered yet. Add rooms in Rooms & readiness.'}/>
    {calendar.isSuccess&&data?.rooms.length===0&&hasFilters&&<div className="lrc-empty-action"><button type="button" className="btn-inline" onClick={clearFilters}>Clear filters</button></div>}
-   {mode!=='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<p className="lrc-scroll-hint"><Info size={14}/> Scroll horizontally if needed to see more dates. Room labels remain visible while moving across dates.</p>}
    {mode==='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<section className="lrc-day-list" aria-label="Daily room schedule">
     <p className="lrc-day-help"><Info size={16}/> Tap a room to view its schedule or select a check-out date. No assignment does not mean available or ready.</p>
     {roomFloors.map(group=><Fragment key={group.floor??'unassigned'}>
@@ -394,7 +395,7 @@ export function LiveRoomCalendar(){
     <button className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous rooms</button>
     <button className="btn-inline" disabled={page>=meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next rooms</button>
    </div>}
-   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Use Bookings for booking changes and Rooms & readiness for inspections.</p>
+   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Use Bookings for booking changes and Rooms & readiness for inspections.</p>
   </section>
    {selected&&createPortal(
     <div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(8,12,22,.76)',display:'flex',alignItems:'stretch',justifyContent:'flex-end',padding:0,backdropFilter:'blur(3px)'}}

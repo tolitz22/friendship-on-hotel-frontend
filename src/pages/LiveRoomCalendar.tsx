@@ -315,7 +315,7 @@ export function LiveRoomCalendar(){
       ];
       const bars=projectRackBars(entries,{start:dates.start,end:dates.end});
       const lanes=Math.max(0,...bars.map(b=>b.lane))+1;
-      const rowHeight='max(60px, calc(12px + '+lanes+' * var(--rack-lane-height, 33px)))';
+      const rowHeight='max(var(--rack-row-min, 46px), calc(10px + '+lanes+' * var(--rack-lane-height, 29px)))';
       return <div className="rack-room-row" key={room.id} aria-label={'Room '+room.number}>
        <div className="rack-room-name rack-sticky" style={{gridColumn:1,gridRow:1,minHeight:rowHeight}}>
         <strong>Room {room.number}</strong>
@@ -373,7 +373,7 @@ export function LiveRoomCalendar(){
          className={'rack-booking-bar '+(booking?(bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':'rack-bar-reserved'):'rack-bar-block')
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
-         style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(7px + '+bar.lane+' * var(--rack-lane-height, 33px))'}}
+         style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}
          title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{

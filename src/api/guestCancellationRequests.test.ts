@@ -1,0 +1,4 @@
+import {describe,it,expect} from 'vitest';
+import {parseGuestCancellationRequests} from './guestCancellationRequests';
+const row={id:'123e4567-e89b-42d3-a456-426614174000',bookingId:'1',reference:'WEB-QA',status:'pending',bookingStatus:'confirmed',estimatedFeeMinor:0,currency:'PHP',refundIssued:false,feeFinal:false,checkIn:'2027-01-02',checkOut:'2027-01-03',freeWindow:true,createdAt:'2026-12-02',resolutionNote:null};
+describe('cancellation requests',()=>{it('rejects cross-property and false completed outcomes',()=>{const data={hotelId:'2',enabled:false,requests:[row]};expect(parseGuestCancellationRequests({data},'2').requests[0].status).toBe('pending');expect(()=>parseGuestCancellationRequests({data},'3')).toThrow(/another hotel/);expect(()=>parseGuestCancellationRequests({data:{...data,requests:[{...row,status:'completed'}]}},'2')).toThrow(/evidence/);});});

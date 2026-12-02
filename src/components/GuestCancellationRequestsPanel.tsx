@@ -1,0 +1,22 @@
+import {useState,useRef,type FormEvent} from 'react';
+import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {Link} from '@tanstack/react-router';
+import {Inbox,RefreshCw} from 'lucide-react';
+import {getGuestCancellationRequests,resolveGuestCancellationRequest,type GuestCancellationRequest} from '../api/guestCancellationRequests';
+import './PublicHotelProfilePanel.css';
+import './OnlineBookingRequestsPanel.css';
+export function GuestCancellationRequestsPanel({hotelId}:{hotelId:string}){
+ const client=useQueryClient(),key=['guest-cancellation-requests',hotelId];
+ const q=useQuery({queryKey:key,queryFn:()=>getGuestCancellationRequests(hotelId),retry:false,refetchInterval:15000});
+ const [history,setHistory]=useState(false),[selected,setSelected]=useState<{row:GuestCancellationRequest;decision:'completed'|'declined'}|null>(null),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const lock=useRef(false),d=q.data,rows=d?.requests??[],pending=rows.filter(r=>r.status==='pending');
+ async function resolve(e:FormEvent){e.preventDefault();if(lock.current||!selected||note.trim().length<10)return;lock.current=true;setBusy(true);setError('');try{await resolveGuestCancellationRequest(hotelId,selected.row.id,selected.decision,note.trim());setSelected(null);setNote('');await client.invalidateQueries({queryKey:key});}catch(e){setError(e instanceof Error?e.message:'Unable to resolve request.');await q.refetch();}finally{lock.current=false;setBusy(false);}}
+ return <section className="hotel-settings-profile public-profile obr-panel"><div className="hotel-settings-profile-heading"><div><h3><Inbox size={19}/> Guest cancellation requests</h3><p>Review requests from verified website guests.</p></div><button type="button" className="btn-inline" disabled={q.isFetching||busy} onClick={()=>void q.refetch()}><RefreshCw size={16}/> Refresh</button></div>
+ <div className="pp-status"><strong>{d?.enabled?'Guest cancellation released':'Guest cancellation not released'}</strong><p>Pending requests do not cancel bookings or release rooms. Complete any required cancellation and financial review in Bookings before marking the request completed. Estimated fees are advisory, based on original gross room charges, and are not a final tax or refund calculation.</p></div>
+ <div className="oh-toolbar"><div><strong>{pending.length}</strong><small>Pending among recent requests</small></div><button className="btn-inline" type="button" aria-pressed={history} onClick={()=>setHistory(!history)}>{history?'Pending only':'Include history'}</button></div>
+ {q.isPending&&<p>Loading cancellation requests…</p>}{q.isError&&<p role="alert">{q.error.message}</p>}{error&&<p role="alert">{error}</p>}
+ {selected&&<form className="obr-decision pp-fields" onSubmit={resolve}><strong>{selected.decision==='completed'?'Mark cancelled booking reviewed':'Decline cancellation request'} · {selected.row.reference}</strong><p>This records the request outcome only. No refund is initiated.</p><label>Resolution note<textarea className="wizard-input" required minLength={10} maxLength={500} disabled={busy} value={note} onChange={e=>setNote(e.target.value)}/></label><div><button type="button" className="btn-inline" disabled={busy} onClick={()=>setSelected(null)}>Cancel</button><button type="submit" className="btn-primary" disabled={busy||note.trim().length<10}>Save resolution</button></div></form>}
+ {q.isSuccess&&(history?rows:pending).length===0&&<p className="oh-empty">No {history?'recent':'pending'} cancellation requests.</p>}
+ {(history?rows:pending).map(r=><article className="obr-row" key={r.id}><div className="obr-heading"><div><strong>{r.reference}</strong><small>{r.checkIn} → {r.checkOut}</small></div><span className="oh-status">{r.status==='pending'?'Needs review':r.status}</span></div><small>Booking status: {r.bookingStatus.replaceAll('_',' ')}</small><small>Estimated fee: {r.estimatedFeeMinor===null?'Requires review':new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(r.estimatedFeeMinor/100)}</small>{r.resolutionNote&&<small>{r.resolutionNote}</small>}{r.status==='pending'&&<div className="ga-actions"><Link to="/reservations" className="btn-inline">Open Bookings</Link><button className="btn-inline" type="button" disabled={busy||!!selected} onClick={()=>{setSelected({row:r,decision:r.bookingStatus==='cancelled'?'completed':'declined'});setNote('');}}>{r.bookingStatus==='cancelled'?'Mark completed':'Decline request'}</button></div>}</article>)}
+ </section>;
+}

@@ -148,7 +148,7 @@ export function LiveRoomCalendar(){
   ?dayText(dates.start,{month:'short',day:'numeric',year:'numeric'})+' – '+dayText(shift(dates.end,-1),{month:'short',day:'numeric',year:'numeric'})
   :dayText(dates.start,{month:'long',year:'numeric'});
  return <>
-  <div className="lrc-page-heading"><Heading title="Room rack" description="View and manage room bookings across nights."/></div>
+  <div className="lrc-page-heading"><Heading title="Calendar" description="View and manage room bookings across nights."/></div>
   {!contextMatches&&<div className="gb-workflow-notice" role="alert">
    The saved link belongs to a different property. Select the original hotel to view its group bookings.
   </div>}

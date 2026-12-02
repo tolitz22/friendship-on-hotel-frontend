@@ -27,3 +27,34 @@
 @container (min-width:1709px){
  .live-room-calendar .rack-scroll:has(.rack-month){overflow:visible}
 }
+
+/* Floor sections: compact, neutral dividers that never resemble a booking. */
+.live-room-calendar .rack-floor-divider{
+ display:grid;
+ grid-template-columns:var(--rack-room-width) minmax(0,1fr);
+ align-items:stretch;
+ background:var(--canvas);
+ border-block:1px solid var(--border);
+ min-height:32px;
+}
+.live-room-calendar .rack-floor-label{
+ display:flex;align-items:center;gap:7px;flex-wrap:wrap;
+ padding:7px 12px;background:var(--canvas);
+ color:var(--text);font-size:11px;font-weight:750;
+}
+.live-room-calendar .rack-floor-label small,
+.live-room-calendar .lrc-day-floor small{
+ color:var(--muted);font-size:10px;font-weight:500;white-space:nowrap;
+}
+.live-room-calendar .rack-floor-label strong,
+.live-room-calendar .lrc-day-floor strong{
+ border-inline-start:3px solid var(--accent);padding-inline-start:7px;
+}
+.live-room-calendar .lrc-day-floor{
+ grid-column:1/-1;display:flex;align-items:center;gap:9px;
+ color:var(--text);font-size:12px;padding:9px 0 5px;
+ border-bottom:1px solid var(--border);
+}
+@media(max-width:760px){
+ .live-room-calendar .rack-floor-label{padding:6px 8px;gap:3px 6px}
+}

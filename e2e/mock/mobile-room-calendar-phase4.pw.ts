@@ -79,7 +79,7 @@ test('room calendar groups visible rooms by floor in every period',async({page},
   const url=new URL(route.request().url());
   const checkIn=url.searchParams.get('start')!;
   const checkOut=url.searchParams.get('end')!;
-  const bookings=['10','11'].map(id=>({id,reference:'BK-'+id,roomId:'1',checkIn,checkOut,status:'confirmed',guestName:'Guest '+id,groupId:null,groupName:null,groupReference:null}));
+  const bookings=['10','11'].map(id=>({id,reference:'BK-'+id,roomId:'1',checkIn,checkOut,status:id==='10'?'confirmed':'pending',guestName:'Guest '+id,groupId:null,groupName:null,groupReference:null}));
   await route.fulfill({json:{data:{hotelId:'1',start:checkIn,end:checkOut,focusedGroupId:null,rooms,bookings,blocks:[],unassignedBookings:0,unassignedGroupBookings:[],unassignedGroupTotal:0,unassignedGroupTruncated:false},meta:{page:1,perPage:30,total:rooms.length,totalPages:1,readOnly:true,checkoutDateExclusive:true,isActualPhysicalOccupancyEvidence:false}}});
  });
  await page.goto('http://127.0.0.1:5174/room-calendar');
@@ -108,6 +108,25 @@ test('room calendar groups visible rooms by floor in every period',async({page},
    const second=(await bars.nth(1).boundingBox())!;
    expect(Math.abs(first.y-second.y)).toBeGreaterThanOrEqual(first.height);
    expect(Math.max(first.y+first.height,second.y+second.height)).toBeLessThanOrEqual(overlap!.y+overlap!.height);
+   const status=page.getByRole('combobox',{name:'Booking status'});
+   await expect(status).toHaveValue('all');
+   await status.selectOption('pending');
+   await expect(conflictRow.locator('.rack-bar-pending')).toContainText('Guest 11');
+   await expect(conflictRow.locator('.rack-bar-filtered')).toHaveText(/Other status/);
+   await expect(conflictRow.getByText('Guest 10')).toHaveCount(0);
+   await expect(conflictRow.locator('.rack-day.rack-occupied')).toHaveCount(7);
+   await status.selectOption('confirmed');
+   await expect(conflictRow.locator('.rack-bar-reserved')).toContainText('Guest 10');
+   await expect(conflictRow.getByText('Guest 11')).toHaveCount(0);
+   await periods.getByRole('button',{name:'Day',exact:true}).click();
+   await expect(status).toHaveValue('confirmed');
+   await expect(page.locator('.lrc-day-record').getByText('Guest 10')).toBeVisible();
+   await expect(page.locator('.lrc-day-record').getByText('Guest 11')).toHaveCount(0);
+   await expect(page.getByText('1 assigned booking with other status')).toBeVisible();
+   await status.selectOption('all');
+   await periods.getByRole('button',{name:'Week',exact:true}).click();
+   await expect(conflictRow.locator('.rack-bar-filtered')).toHaveCount(0);
+
   }
   const secondFloor=page.getByRole('button',{name:'Floor 2 2 rooms',exact:true});
   await expect(secondFloor).toHaveAttribute('aria-expanded','true');

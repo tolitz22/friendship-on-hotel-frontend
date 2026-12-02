@@ -64,6 +64,9 @@ export function LiveRoomCalendar(){
  const [roomTypeId,setRoomTypeId]=useState('');
  const [search,setSearch]=useState('');
  const [showCheckedOut,setShowCheckedOut]=useState(true);
+ const [bookingStatus,setBookingStatus]=useState('all');
+ const matchesBookingStatus=(status:string|null|undefined)=>bookingStatus==='all'||(status??'unknown')===bookingStatus;
+ const changeBookingStatus=(status:string)=>{setBookingStatus(status);if(status==='checked_out')setShowCheckedOut(true);};
  const [filtersExpanded,setFiltersExpanded]=useState(()=>!!(contextMatches&&focus.room));
  const [selected,setSelected]=useState<Selection|null>(null);
  const [departure,setDeparture]=useState('');
@@ -115,6 +118,9 @@ export function LiveRoomCalendar(){
   };
  },[selected]);
  const data=calendar.data?.data;
+ const statusOptions=Array.from(new Set(['pending','confirmed','checked_in','checked_out',...((data?.bookings??[]).map(b=>b.status??'unknown'))]));
+ if(bookingStatus!=='all'&&!statusOptions.includes(bookingStatus))statusOptions.push(bookingStatus);
+ const statusLabel=(status:string)=>({pending:'Pending',confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',unknown:'Unknown status'} as Record<string,string>)[status]??status.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
  const roomFloors=useMemo(()=>{
   const groups=new Map<number|null,RoomCalendarData['rooms']>();
   for(const room of data?.rooms??[]){
@@ -125,7 +131,7 @@ export function LiveRoomCalendar(){
    .sort((a,b)=>a.floor===null?(b.floor===null?0:1):b.floor===null?-1:a.floor-b.floor);
  },[data?.rooms]);
  const selectedBookings=selected&&data?data.bookings.filter(b=>b.roomId===selected.room.id
-  &&(showCheckedOut||b.status!=='checked_out')
+  &&(showCheckedOut||b.status!=='checked_out'||bookingStatus!=='all')
   &&(selected.bookingId?b.id===selected.bookingId:b.checkIn<=selected.day&&selected.day<b.checkOut)):[];
  const activeBooking=selected?.bookingId&&data
   ?data.bookings.find(b=>b.id===selected.bookingId&&b.roomId===selected.room.id):undefined;
@@ -176,6 +182,10 @@ export function LiveRoomCalendar(){
      <button type="button" aria-pressed={mode==='month'} className={mode==='month'?'selected':''} onClick={()=>{setMode('month');setPage(1);}}>Month</button>
      </div>
      <div className="lrc-toolbar-actions">
+      <select aria-label="Booking status" title="Filter booking status" className={'lrc-booking-status'+(bookingStatus!=='all'?' is-active':'')} value={bookingStatus} onChange={e=>changeBookingStatus(e.target.value)}>
+       <option value="all">All statuses</option>
+       {statusOptions.map(status=><option key={status} value={status}>{statusLabel(status)}</option>)}
+      </select>
       <button type="button" className={'btn-inline lrc-filter-toggle'+(hasFilters||!showCheckedOut?' has-active-filters':'')} aria-expanded={filtersExpanded} aria-controls="room-calendar-filters" onClick={()=>setFiltersExpanded(v=>!v)}>{filtersExpanded?'Hide filters':'Room filters'}{hasFilters||!showCheckedOut?' · Active':''}</button>
       <button type="button" className="btn-inline" aria-label="Refresh calendar" title="Refresh calendar" disabled={calendar.isFetching} onClick={()=>void Promise.all([calendar.refetch(),client.invalidateQueries({queryKey:['live','reservation-detail',hotelId]})])}><RotateCw size={16} aria-hidden="true"/></button>
      </div>
@@ -198,14 +208,14 @@ export function LiveRoomCalendar(){
     <label className="lrc-search"><Search size={16}/><input aria-label="Search room number" value={search}
      onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Room number"/></label>
     <label className="lrc-history-toggle"><input type="checkbox" checked={showCheckedOut}
-     onChange={e=>setShowCheckedOut(e.target.checked)}/> Show checked-out stays</label>
+     onChange={e=>{setShowCheckedOut(e.target.checked);if(!e.target.checked&&bookingStatus==='checked_out')setBookingStatus('all');}}}/> Show checked-out stays</label>
     {hasFilters&&<button type="button" className="btn-inline lrc-clear-filters" onClick={clearFilters}><X size={14}/> Clear filters</button>}
 
    </div>
    <div className="lrc-status-strip">
    {calendar.isSuccess&&data&&<div className="lrc-operations-summary" aria-label="Room schedule overview">
     <div title="Rooms on this page out of the total matching rooms"><small>Rooms</small><strong>{data.rooms.length}/{meta?.total??data.rooms.length}</strong></div>
-    <div title="Assigned bookings on the current room page"><small>Assigned</small><strong>{data.bookings.filter(b=>showCheckedOut||b.status!=='checked_out').length}</strong></div>
+    <div title="Assigned bookings matching the status filter on the current room page"><small>{bookingStatus==='all'?'Assigned':'Matching'}</small><strong>{data.bookings.filter(b=>(showCheckedOut||b.status!=='checked_out')&&matchesBookingStatus(b.status)).length}</strong></div>
     <div title="In-house reservations on the current room page"><small>In house</small><strong>{data.bookings.filter(b=>b.status==='checked_in').length}</strong></div>
     <div title="Maintenance blocks on the current room page"><small>Blocks</small><strong>{data.blocks.length}</strong></div>
     <div title="Unassigned bookings across the hotel or selected group for these dates" className={(focusGroupId?data.unassignedGroupTotal:data.unassignedBookings)>0?'lrc-unassigned-attention':''}>
@@ -218,12 +228,14 @@ export function LiveRoomCalendar(){
     </div>
    </div>}
    <div className="lrc-legend" role="group" aria-label="Booking status legend">
-    <span><i className="lrc-dot lrc-confirmed"/> Reserved</span>
+    <span><i className="lrc-dot lrc-pending"/> Pending</span>
+    <span><i className="lrc-dot lrc-confirmed"/> Confirmed</span>
     <span><i className="lrc-dot lrc-inhouse"/> In house</span>
     {showCheckedOut&&<span><i className="lrc-dot lrc-history"/> Checked out (historical)</span>}
     <span><i className="lrc-dot lrc-maintenance"/> Maintenance block</span>
     <span><i className="lrc-dot lrc-conflict"/> Overlap / inspect</span>
     <span><i className="lrc-dot lrc-free"/> No assigned booking</span>
+    {bookingStatus!=='all'&&<span><i className="lrc-dot lrc-filtered"/> Other status</span>}
    </div>
    </div>
    {calendar.isSuccess&&data&&data.unassignedGroupTotal>0&&<section className="lrc-group-lane"
@@ -262,15 +274,18 @@ export function LiveRoomCalendar(){
      {!collapsedFloors.has(group.floor)&&group.rooms.map(room=>{
      const bookings=data.bookings.filter(b=>b.roomId===room.id&&(showCheckedOut||b.status!=='checked_out')&&b.checkIn<=anchor&&anchor<b.checkOut);
      const blocks=data.blocks.filter(b=>b.roomId===room.id&&b.checkIn<=anchor&&anchor<b.checkOut);
+     const shownBookings=bookings.filter(b=>matchesBookingStatus(b.status));
+     const hiddenBookings=bookings.length-shownBookings.length;
      const overlap=bookings.length+blocks.length>1;
-     const state=blocks.length?'Blocked':bookings.length?'Assigned booking':'No assigned booking';
+     const state=blocks.length?'Blocked':shownBookings.length?'Assigned booking':hiddenBookings?'Other booking status':'No assigned booking';
      return <article key={room.id} className={'lrc-day-card'+(overlap?' lrc-day-overlap':'')}>
       <div className="lrc-day-card-head">
        <div><strong>Room {room.number}</strong><small>{room.roomTypeName}</small></div>
        <span className={'lrc-day-status'+(blocks.length?' is-blocked':'')}>{state}</span>
       </div>
       {overlap&&<p className="lrc-day-warning"><AlertTriangle size={15}/> Overlapping records · review required</p>}
-      {bookings.map(b=><div key={b.id} className="lrc-day-record">
+      {hiddenBookings>0&&<small className="lrc-filtered-note">{hiddenBookings} assigned {hiddenBookings===1?'booking':'bookings'} with other status</small>}
+      {shownBookings.map(b=><div key={b.id} className="lrc-day-record">
        <strong>{b.guestName??b.reference}</strong>
        <small>{b.reference} · {b.status?.replaceAll('_',' ')??'Unknown status'}</small>
        {b.groupName&&<small>Group: {b.groupName} · {b.groupReference}</small>}
@@ -364,14 +379,15 @@ export function LiveRoomCalendar(){
        })}
        {bars.map(bar=>{
         const booking=bar.item.kind==='booking';
-        const label=booking
+        const filtered=booking&&!matchesBookingStatus(bar.item.status);
+        const label=filtered?'Other status':booking
          ?(bar.item.groupName
           ?bar.item.groupName+' ('+(bar.item.groupReference??'group')+') · '+(bar.item.guestName||bar.item.reference)
           :(bar.item.guestName||bar.item.reference))
          :(bar.item.reason||'Maintenance');
         const visibleDay=bar.item.checkIn<dates.start?dates.start:bar.item.checkIn;
         return <button type="button" key={bar.item.id+'-'+bar.item.checkIn+'-'+bar.item.checkOut}
-         className={'rack-booking-bar '+(booking?(bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':'rack-bar-reserved'):'rack-bar-block')
+         className={'rack-booking-bar '+(filtered?'rack-bar-filtered':booking?(bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':bar.item.status==='pending'?'rack-bar-pending':'rack-bar-reserved'):'rack-bar-block')
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
          style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}
@@ -379,7 +395,7 @@ export function LiveRoomCalendar(){
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{
           lastTriggerRef.current=event.currentTarget;
-          openCell(room,visibleDay,undefined,booking?bar.item.id.slice(2):undefined);
+          openCell(room,visibleDay,undefined,booking&&!filtered?bar.item.id.slice(2):undefined);
          }}>
          <span className="rack-bar-label">{bar.clippedStart?'‹ ':''}{label}{bar.clippedEnd?' ›':''}</span>
          {bar.overlap&&<span className="rack-bar-warning" aria-label="Overlapping records">!</span>}
@@ -395,7 +411,7 @@ export function LiveRoomCalendar(){
     <button className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous rooms</button>
     <button className="btn-inline" disabled={page>=meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next rooms</button>
    </div>}
-   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Use Bookings for booking changes and Rooms & readiness for inspections.</p>
+   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Booking status filters apply to displayed assigned bookings; other statuses remain marked to prevent mistaken availability. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Use Bookings for booking changes and Rooms & readiness for inspections.</p>
   </section>
    {selected&&createPortal(
     <div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(8,12,22,.76)',display:'flex',alignItems:'stretch',justifyContent:'flex-end',padding:0,backdropFilter:'blur(3px)'}}

@@ -47,3 +47,28 @@ test('desktop room calendar retains week default and visible filters',async({pag
  await expect(page.getByRole('group',{name:'Calendar period'}).getByRole('button',{name:'Week',exact:true})).toHaveAttribute('aria-pressed','true');
  await expect(page.getByLabel('Search room number')).toBeVisible();
 });
+
+test('room calendar groups visible rooms by floor in every period',async({page},testInfo)=>{
+ test.skip(testInfo.project.name!=='desktop-chromium','Floor grouping regression');
+ const rooms=[
+  {id:'1',number:'401',floor:4,roomTypeId:'1',roomTypeName:'1 Bedroom'},
+  {id:'2',number:'201',floor:2,roomTypeId:'2',roomTypeName:'Studio'},
+  {id:'3',number:'301',floor:3,roomTypeId:'3',roomTypeName:'2 Bedroom'},
+  {id:'4',number:'202',floor:2,roomTypeId:'2',roomTypeName:'Studio'},
+  {id:'5',number:'A',floor:null,roomTypeId:'2',roomTypeName:'Studio'},
+ ];
+ await page.route('**/api/v1/**/room-calendar?*',async route=>{
+  const url=new URL(route.request().url());
+  await route.fulfill({json:{data:{hotelId:'1',start:url.searchParams.get('start'),end:url.searchParams.get('end'),focusedGroupId:null,rooms,bookings:[],blocks:[],unassignedBookings:0,unassignedGroupBookings:[],unassignedGroupTotal:0,unassignedGroupTruncated:false},meta:{page:1,perPage:30,total:rooms.length,totalPages:1,readOnly:true,checkoutDateExclusive:true,isActualPhysicalOccupancyEvidence:false}}});
+ });
+ await page.goto('http://127.0.0.1:5174/room-calendar');
+ const periods=page.getByRole('group',{name:'Calendar period'});
+ for(const period of ['Week','Month','Day']){
+  await periods.getByRole('button',{name:period,exact:true}).click();
+  const headers=page.locator(period==='Day'?'.lrc-day-floor':'.rack-floor-label');
+  await expect(headers.locator('strong')).toHaveText(['Floor 2','Floor 3','Floor 4','Unassigned floor']);
+  await expect(headers.locator('small')).toHaveText(['2 rooms','1 room','1 room','1 room']);
+  const roomLabels=page.locator(period==='Day'?'.lrc-day-card-head strong':'.rack-room-name strong');
+  await expect(roomLabels).toHaveText(['Room 201','Room 202','Room 301','Room 401','Room A']);
+ }
+});

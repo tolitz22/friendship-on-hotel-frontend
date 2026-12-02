@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
+import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {GroupContextBar} from '../components/GroupContextBar';
 import type {CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
@@ -107,6 +107,15 @@ export function LiveRoomCalendar(){
   };
  },[selected]);
  const data=calendar.data?.data;
+ const roomFloors=useMemo(()=>{
+  const groups=new Map<number|null,RoomCalendarData['rooms']>();
+  for(const room of data?.rooms??[]){
+   const rooms=groups.get(room.floor)??[];
+   rooms.push(room);groups.set(room.floor,rooms);
+  }
+  return Array.from(groups,([floor,rooms])=>({floor,rooms,label:floor===null?'Unassigned floor':'Floor '+floor}))
+   .sort((a,b)=>a.floor===null?(b.floor===null?0:1):b.floor===null?-1:a.floor-b.floor);
+ },[data?.rooms]);
  const selectedBookings=selected&&data?data.bookings.filter(b=>b.roomId===selected.room.id
   &&(showCheckedOut||b.status!=='checked_out')
   &&(selected.bookingId?b.id===selected.bookingId:b.checkIn<=selected.day&&selected.day<b.checkOut)):[];
@@ -234,14 +243,16 @@ export function LiveRoomCalendar(){
    {mode!=='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<p className="lrc-scroll-hint"><Info size={14}/> Scroll horizontally if needed to see more dates. Room labels remain visible while moving across dates.</p>}
    {mode==='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<section className="lrc-day-list" aria-label="Daily room schedule">
     <p className="lrc-day-help"><Info size={16}/> Tap a room to view its schedule or select a check-out date. No assignment does not mean available or ready.</p>
-    {data.rooms.map(room=>{
+    {roomFloors.map(group=><Fragment key={group.floor??'unassigned'}>
+     <div className="lrc-day-floor" role="heading" aria-level={3}><strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small></div>
+     {group.rooms.map(room=>{
      const bookings=data.bookings.filter(b=>b.roomId===room.id&&(showCheckedOut||b.status!=='checked_out')&&b.checkIn<=anchor&&anchor<b.checkOut);
      const blocks=data.blocks.filter(b=>b.roomId===room.id&&b.checkIn<=anchor&&anchor<b.checkOut);
      const overlap=bookings.length+blocks.length>1;
      const state=blocks.length?'Blocked':bookings.length?'Assigned booking':'No assigned booking';
      return <article key={room.id} className={'lrc-day-card'+(overlap?' lrc-day-overlap':'')}>
       <div className="lrc-day-card-head">
-       <div><strong>Room {room.number}</strong><small>{room.roomTypeName}{room.floor===null?'':' · Floor '+room.floor}</small></div>
+       <div><strong>Room {room.number}</strong><small>{room.roomTypeName}</small></div>
        <span className={'lrc-day-status'+(blocks.length?' is-blocked':'')}>{state}</span>
       </div>
       {overlap&&<p className="lrc-day-warning"><AlertTriangle size={15}/> Overlapping records · review required</p>}
@@ -258,6 +269,7 @@ export function LiveRoomCalendar(){
       </button>
      </article>;
     })}
+    </Fragment>)}
    </section>}
    {mode!=='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<div className="lrc-scroll rack-scroll" role="region" aria-label="Scrollable room rack" tabIndex={0}>
     <div className={'rack-timeline '+(mode==='month'?'rack-month':'rack-week')}
@@ -270,7 +282,11 @@ export function LiveRoomCalendar(){
        <small>{dayText(day,{weekday:'short'})}</small>
       </div>)}
      </div>
-     {data.rooms.map(room=>{
+     {roomFloors.map(group=><Fragment key={group.floor??'unassigned'}>
+      <div className="rack-floor-divider" role="heading" aria-level={3}>
+       <div className="rack-floor-label rack-sticky"><strong>{group.label}</strong><small>{group.rooms.length} {group.rooms.length===1?'room':'rooms'}</small></div>
+      </div>
+      {group.rooms.map(room=>{
       const entries:RackEntry[]=[
        ...data.bookings.filter(b=>b.roomId===room.id&&(showCheckedOut||b.status!=='checked_out')).map(b=>({
         ...b,id:'b-'+b.id,kind:'booking' as const,
@@ -285,7 +301,7 @@ export function LiveRoomCalendar(){
       return <div className="rack-room-row" key={room.id} aria-label={'Room '+room.number}>
        <div className="rack-room-name rack-sticky" style={{gridColumn:1,gridRow:1,minHeight:rowHeight}}>
         <strong>Room {room.number}</strong>
-        <small>{room.roomTypeName}{room.floor===null?'':' · Floor '+room.floor}</small>
+        <small>{room.roomTypeName}</small>
        </div>
        {dates.days.map((day,index)=>{
         const items=data.bookings.filter(b=>b.roomId===room.id
@@ -352,6 +368,7 @@ export function LiveRoomCalendar(){
        })}
       </div>;
      })}
+     </Fragment>)}
     </div>
    </div>}
    {calendar.isSuccess&&meta&&meta.totalPages>1&&<div className="lrc-pagination">

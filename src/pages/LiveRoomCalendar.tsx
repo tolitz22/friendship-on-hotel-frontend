@@ -15,6 +15,7 @@ import {projectRackBars} from '../features/reservations/roomRackLayout';
 import {Heading} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {useHotelAuth} from '../components/AuthProvider';
+import './LiveRoomCalendar.css';
 
 type Mode='day'|'week'|'month';
 type Selection={room:RoomCalendarData['rooms'][number];day:string;bookingId?:string};
@@ -230,7 +231,7 @@ export function LiveRoomCalendar(){
     :hasFilters?'No rooms match these filters. Clear filters to show the full rack.'
      :'No rooms are registered yet. Add rooms in Rooms & readiness.'}/>
    {calendar.isSuccess&&data?.rooms.length===0&&hasFilters&&<div className="lrc-empty-action"><button type="button" className="btn-inline" onClick={clearFilters}>Clear filters</button></div>}
-   {mode!=='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<p className="lrc-scroll-hint"><Info size={14}/> Scroll horizontally to see more dates. Room labels and dates stay visible while browsing.</p>}
+   {mode!=='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<p className="lrc-scroll-hint"><Info size={14}/> Scroll horizontally if needed to see more dates. Room labels remain visible while moving across dates.</p>}
    {mode==='day'&&calendar.isSuccess&&data&&data.rooms.length>0&&<section className="lrc-day-list" aria-label="Daily room schedule">
     <p className="lrc-day-help"><Info size={16}/> Tap a room to view its schedule or select a check-out date. No assignment does not mean available or ready.</p>
     {data.rooms.map(room=>{

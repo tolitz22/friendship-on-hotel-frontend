@@ -2,7 +2,7 @@
 .page-content:has(.live-room-calendar){
  max-width:none;width:100%;min-width:0;
 }
-.live-room-calendar{
+.page-content .live-room-calendar{
  width:100%;min-width:0;overflow:clip;container-type:inline-size;
 }
 .live-room-calendar .rack-scroll{

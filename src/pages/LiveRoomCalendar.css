@@ -58,3 +58,39 @@
 @media(max-width:760px){
  .live-room-calendar .rack-floor-label{padding:6px 8px;gap:3px 6px}
 }
+
+/* Accessible full-row floor disclosure; no extra scroll containers. */
+.live-room-calendar .rack-floor-divider{display:block}
+.live-room-calendar .rack-floor-toggle,
+.live-room-calendar .lrc-day-floor-toggle{
+ appearance:none;border:0;border-radius:0;background:transparent;
+ color:inherit;font:inherit;text-align:start;cursor:pointer;width:100%;
+}
+.live-room-calendar .rack-floor-toggle{
+ display:grid;grid-template-columns:var(--rack-room-width) minmax(0,1fr);
+ padding:0;min-height:36px;align-items:stretch;
+}
+.live-room-calendar .rack-floor-label{
+ display:grid;grid-template-columns:14px minmax(0,1fr);
+ column-gap:6px;row-gap:2px;align-content:center;
+}
+.live-room-calendar .rack-floor-label svg{grid-row:1/3;align-self:center;color:var(--accent)}
+.live-room-calendar .rack-floor-label strong{border:0;padding:0;overflow-wrap:anywhere}
+.live-room-calendar .rack-floor-label small{grid-column:2}
+.live-room-calendar .lrc-day-floor-toggle{
+ display:flex;align-items:center;gap:8px;padding:9px 0;min-height:44px;
+}
+.live-room-calendar .lrc-day-floor{padding:0}
+.live-room-calendar .lrc-day-floor-toggle strong{border:0;padding:0}
+.live-room-calendar .lrc-day-floor-toggle svg{color:var(--accent);flex:none}
+.live-room-calendar .rack-floor-toggle:hover,
+.live-room-calendar .rack-floor-toggle:hover .rack-floor-label,
+.live-room-calendar .lrc-day-floor-toggle:hover{
+ background:color-mix(in srgb,var(--accent) 7%,var(--canvas));
+}
+.live-room-calendar :is(.rack-floor-toggle,.lrc-day-floor-toggle):focus-visible{
+ outline:2px solid var(--accent);outline-offset:-2px;
+}
+@media(max-width:760px){
+ .live-room-calendar .rack-floor-toggle{min-height:44px}
+}

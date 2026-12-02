@@ -1,0 +1,29 @@
+/* Fluid room rack with a single vertical page scroll. */
+.page-content:has(.live-room-calendar){
+ max-width:none;width:100%;min-width:0;
+}
+.live-room-calendar{
+ width:100%;min-width:0;overflow:clip;container-type:inline-size;
+}
+.live-room-calendar .rack-scroll{
+ max-height:none;height:auto;max-width:100%;min-width:0;
+ overflow-x:auto;overflow-y:hidden;
+ overscroll-behavior-x:contain;overscroll-behavior-y:auto;
+}
+.live-room-calendar .rack-timeline{
+ width:100%;
+ min-width:calc(var(--rack-room-width) + var(--rack-days) * var(--rack-day-width));
+}
+.live-room-calendar :is(.rack-header,.rack-room-row){
+ min-width:0;
+ grid-template-columns:var(--rack-room-width) repeat(var(--rack-days),minmax(var(--rack-day-width),1fr));
+}
+.live-room-calendar .rack-date-head,.live-room-calendar .rack-day{min-width:0}
+/* When all dates fit, remove the nested scrolling context so the date
+   header can stay sticky during ordinary page scrolling. */
+@container (min-width:1002px){
+ .live-room-calendar .rack-scroll:has(.rack-week){overflow:visible}
+}
+@container (min-width:1709px){
+ .live-room-calendar .rack-scroll:has(.rack-month){overflow:visible}
+}

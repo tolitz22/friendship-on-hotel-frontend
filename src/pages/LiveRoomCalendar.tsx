@@ -208,7 +208,7 @@ export function LiveRoomCalendar(){
     <label className="lrc-search"><Search size={16}/><input aria-label="Search room number" value={search}
      onChange={e=>{setSearch(e.target.value);setPage(1);}} placeholder="Room number"/></label>
     <label className="lrc-history-toggle"><input type="checkbox" checked={showCheckedOut}
-     onChange={e=>{setShowCheckedOut(e.target.checked);if(!e.target.checked&&bookingStatus==='checked_out')setBookingStatus('all');}}}/> Show checked-out stays</label>
+     onChange={e=>{setShowCheckedOut(e.target.checked);if(!e.target.checked&&bookingStatus==='checked_out')setBookingStatus('all');}}/> Show checked-out stays</label>
     {hasFilters&&<button type="button" className="btn-inline lrc-clear-filters" onClick={clearFilters}><X size={14}/> Clear filters</button>}
 
    </div>

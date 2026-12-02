@@ -87,3 +87,11 @@ it('restricts website request destinations to the correct administrator hotel',(
  expect(requestedNotificationHotel('/settings','?hotel=1&request=invalid',hotels)).toBeNull();
  expect(requestedNotificationHotel('/settings','?hotel=1&request='+id+'&request='+id,hotels)).toBeNull();
 });
+
+it('validates cancellation deep links without permitting other settings destinations',()=>{
+ const id='123e4567-e89b-42d3-a456-426614174000',hotels=[{id:'1',role:'admin'},{id:'2',role:'front_desk'}];
+ expect(requestedNotificationHotel('/settings','?hotel=1&section=cancellations&request='+id+'&push=1',hotels)).toBe('1');
+ expect(requestedNotificationHotel('/settings','?hotel=2&section=cancellations&request='+id,hotels)).toBeNull();
+ expect(requestedNotificationHotel('/settings','?hotel=1&section=payments&request='+id,hotels)).toBeNull();
+ expect(requestedNotificationHotel('/settings','?hotel=1&section=cancellations&section=cancellations&request='+id,hotels)).toBeNull();
+});

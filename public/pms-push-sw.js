@@ -11,7 +11,9 @@ function safeDestination(value){
   const numeric=value=>/^[1-9][0-9]*$/.test(value||'');
   const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value+'T00:00:00Z'))&&new Date(value+'T00:00:00Z').toISOString().slice(0,10)===value;
   if(!numeric(hotel)||!(key==='request'?/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id||''):key==='date'?validDate(id):key==='room'?/^[A-Za-z0-9_-]{1,32}$/.test(id||''):numeric(id)))return '/front-desk';
+  if(url.searchParams.has('section')&&(url.pathname!=='/settings'||url.searchParams.getAll('section').length!==1||url.searchParams.get('section')!=='cancellations'))return '/front-desk';
   const params=new URLSearchParams({hotel,[key]:id,push:'1'});
+  if(url.pathname==='/settings'&&url.searchParams.get('section')==='cancellations')params.set('section','cancellations');
   const action=url.searchParams.get('deskAction');
   if(url.pathname==='/reservations'&&(action==='assign'||action==='check-out'))params.set('deskAction',action);
   const payment=url.searchParams.get('payment');

@@ -27,8 +27,9 @@ const normalizeProfile=(draft:UpdateHotelProfileInput):UpdateHotelProfileInput=>
 });
 export function LiveSettings(){
  const {hotelId,user}=useHotelAuth();
- const {request:websiteRequest,hotel:requestedHotel}=useSearch({from:'/settings'});
+ const {request:websiteRequest,hotel:requestedHotel,section:websiteSection}=useSearch({from:'/settings'});
  const focusedRequest=requestedHotel===hotelId?websiteRequest:undefined;
+ const focusedCancellation=focusedRequest&&websiteSection==='cancellations'?focusedRequest:undefined;
  const queryClient=useQueryClient();
  const [tab,setTab]=useState<'general'|'rooms'|'policies'|'website'>('general');
  const [editingProfile,setEditingProfile]=useState(false);
@@ -38,7 +39,7 @@ export function LiveSettings(){
  const [profileNotice,setProfileNotice]=useState('');
  const [createMode,setCreateMode]=useState<CatalogCreateMode|null>(null);
  const [editingType,setEditingType]=useState<LiveRoomType|null>(null);
- useEffect(()=>{setTab(focusedRequest?'website':'general');setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId,focusedRequest]);
+ useEffect(()=>{setTab(focusedRequest?'website':'general');setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId,focusedRequest,focusedCancellation]);
  const admin=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const roomTypes=useLiveRoomTypes();
  const property=useLiveProperty();
@@ -135,7 +136,7 @@ export function LiveSettings(){
   </div>
  </section>
  </div>
- {tab==='website'&&admin&&hotelId&&<WebsiteSettings key={hotelId+':'+(focusedRequest??'')} requestId={focusedRequest} hotelId={hotelId} internalName={hotel.name} roomTypes={roomTypes.data?.data??[]} roomsLoading={roomTypes.isPending}/>}
+ {tab==='website'&&admin&&hotelId&&<WebsiteSettings key={hotelId+':'+(focusedRequest??'')+':'+(focusedCancellation??'')} requestId={focusedCancellation?undefined:focusedRequest} cancellationId={focusedCancellation} hotelId={hotelId} internalName={hotel.name} roomTypes={roomTypes.data?.data??[]} roomsLoading={roomTypes.isPending}/>}
  <div className="hs-section" hidden={tab!=='policies'}>
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>

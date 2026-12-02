@@ -2,9 +2,9 @@ export const notificationGroups=['Front desk','Bookings','Finance','Operations',
 export type NotificationGroup=typeof notificationGroups[number];
 export type NotificationFilter='all'|'unread'|'attention';
 const urgent=new Set(['checkout_overdue','maintenance_urgent','cashier_discrepancy','closing_journal_integrity','hk_arrival_urgent']);
-const attention=new Set([...urgent,'checkout_due','room_assignment','website_booking_request','payment_pending_review','payment_rejected','refund_requested','expense_correction_requested','room_inspection_rejected','approval_requested','staff_announcement','staff_handover','daily_close_blocked','closing_cashier_unreconciled','closing_payment_pending','closing_no_show_unresolved','closing_room_night_issue','hk_assigned','hk_checkout_handoff','hk_overdue','lost_found_registered']);
+const attention=new Set([...urgent,'checkout_due','room_assignment','website_booking_request','website_cancellation_request','payment_pending_review','payment_rejected','refund_requested','expense_correction_requested','room_inspection_rejected','approval_requested','staff_announcement','staff_handover','daily_close_blocked','closing_cashier_unreconciled','closing_payment_pending','closing_no_show_unresolved','closing_room_night_issue','hk_assigned','hk_checkout_handoff','hk_overdue','lost_found_registered']);
 export function groupFor(kind:string):NotificationGroup{
- if(kind.startsWith('checkout_')||kind==='room_assignment'||kind==='new_booking'||kind==='website_booking_request')return 'Front desk';
+ if(kind.startsWith('checkout_')||kind==='room_assignment'||kind==='new_booking'||kind==='website_booking_request'||kind==='website_cancellation_request')return 'Front desk';
  if(/^(guest_|booking_|stay_)/.test(kind))return 'Bookings';
  if(/^(payment_|refund_|expense_|cashier_)/.test(kind))return 'Finance';
  if(kind.startsWith('staff_'))return 'Staff messages';

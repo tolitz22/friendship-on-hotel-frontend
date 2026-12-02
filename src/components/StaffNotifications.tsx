@@ -17,6 +17,7 @@ const notificationKinds={
  checkout_overdue:{label:'Checkout overdue',icon:AlertTriangle,action:'Review checkout'},
  checkout_due:{label:'Checkout due today',icon:LogOut,action:'Review checkout'},
  room_assignment:{label:'Arrival needs a room',icon:BedDouble,action:'Assign room'},
+ website_cancellation_request:{label:'Website cancellation awaiting review',icon:CalendarPlus,action:'Review cancellation'},
  website_booking_request:{label:'Website booking awaiting review',icon:CalendarPlus,action:'Review request'},
  new_booking:{label:'New booking',icon:CalendarPlus,action:'Open booking'},
  guest_check_in:{label:'Guest checked in',icon:BedDouble,action:'Open booking'},
@@ -71,7 +72,7 @@ const responseSchema=z.object({data:z.object({
   conversationId:z.string().regex(/^[1-9]\d*$/).optional(),
   closingDate:z.iso.date().optional(),itemId:z.string().regex(/^[1-9]\d*$/).optional(),
   reference:z.string(),date:z.iso.date(),
- }) .refine(item=>item.target==='settings'?item.kind==='website_booking_request'&&!!item.requestId:item.kind==='website_booking_request'?false:item.target==='expenses'?!!item.expenseId:item.target==='cashier-shifts'?!!item.shiftId:item.target==='housekeeping'?!!item.taskId:item.target==='maintenance'?!!item.orderId:item.target==='rooms'||item.target==='room-calendar'?!!item.room:item.target==='manager-approvals'?!!item.approvalId:item.target==='messages'?!!item.conversationId:item.target==='night-audit'?!!item.closingDate:item.target==='lost-found'?!!item.itemId:!!item.bookingId)),
+ }) .refine(item=>item.target==='settings'?(item.kind==='website_booking_request'||item.kind==='website_cancellation_request')&&!!item.requestId:(item.kind==='website_booking_request'||item.kind==='website_cancellation_request')?false:item.target==='expenses'?!!item.expenseId:item.target==='cashier-shifts'?!!item.shiftId:item.target==='housekeeping'?!!item.taskId:item.target==='maintenance'?!!item.orderId:item.target==='rooms'||item.target==='room-calendar'?!!item.room:item.target==='manager-approvals'?!!item.approvalId:item.target==='messages'?!!item.conversationId:item.target==='night-audit'?!!item.closingDate:item.target==='lost-found'?!!item.itemId:!!item.bookingId)),
  hasMore:z.boolean(),
 })});
 
@@ -167,7 +168,7 @@ export function StaffNotifications({hotelId,userId,canPush=false,promptHost,hous
         <small>{item.reference} · {dateLabel(item.date)}</small><small className="notification-action">{action}</small></span>
        <ArrowRight size={16} aria-hidden="true"/></>;
      return <li key={item.id} className={'notification-row priority-'+priority+(!readSet.has(item.id)?' is-unread':'')}>
-      {item.target==='settings'?<Link to="/settings" search={{hotel:hotelId,request:item.requestId}} onClick={close}>{content}</Link>
+      {item.target==='settings'?<Link to="/settings" search={{hotel:hotelId,request:item.requestId,section:item.kind==='website_cancellation_request'?'cancellations':undefined}} onClick={close}>{content}</Link>
       :item.target==='billing'?<Link to="/billing" search={{booking:item.bookingId,payment:item.paymentId??undefined,hotel:hotelId}} onClick={close}>{content}</Link>
       :item.target==='expenses'?<Link to="/expenses" search={{expense:item.expenseId,hotel:hotelId}} onClick={close}>{content}</Link>
       :item.target==='cashier-shifts'?<Link to="/cashier-shifts" search={{shift:item.shiftId,hotel:hotelId}} onClick={close}>{content}</Link>

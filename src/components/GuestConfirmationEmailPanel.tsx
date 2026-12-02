@@ -5,7 +5,7 @@ import {getGuestEmails,saveGuestEmailSettings,type GuestEmailSettings,type Guest
 import './PublicHotelProfilePanel.css';
 import './OnlineBookingPaymentsPanel.css';
 const labels:Record<GuestEmailDelivery['status'],string>={queued:'Queued',retry:'Retry scheduled',sending:'Sending',submitted:'Submitted to mail server',uncertain:'Needs review',suppressed:'Not sent',expired:'Expired'};
-const kinds:Record<GuestEmailDelivery['kind'],string>={confirmation:'Booking confirmation',rejected:'Request not accepted',cancelled:'Booking cancelled',amended:'Stay dates changed',refund_verified:'Refund evidence verified'};
+const kinds:Record<GuestEmailDelivery['kind'],string>={confirmation:'Booking confirmation',rejected:'Request not accepted',cancelled:'Booking cancelled',amended:'Stay dates changed',refund_verified:'Refund evidence verified',cancel_requested:'Cancellation requested',cancel_declined:'Cancellation declined'};
 export function GuestConfirmationEmailPanel({hotelId}:{hotelId:string}){
  const client=useQueryClient(),key=['guest-confirmation-emails',hotelId];
  const q=useQuery({queryKey:key,queryFn:()=>getGuestEmails(hotelId),retry:false,refetchInterval:30000});

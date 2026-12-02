@@ -8,6 +8,7 @@ export function requestedNotificationHotel(pathname:string,search:string,hotels:
  const key=scopedKeys[pathname];
  if(!key)return null;
  const params=new URLSearchParams(search);
+ if(params.has('section')&&(pathname!=='/settings'||params.getAll('section').length!==1||params.get('section')!=='cancellations'))return null;
  const hotel=normalizeBillingBookingId(params.get('hotel'));
  const record=params.get(key);
  if(params.getAll('hotel').length!==1||params.getAll(key).length!==1||params.getAll('push').length>1||!hotel||!(key==='request'?!!normalizeWebsiteRequest(record):key==='date'?validDate(record):key==='room'?!!record&&/^[A-Za-z0-9_-]{1,32}$/.test(record):!!normalizeBillingBookingId(record)))return null;

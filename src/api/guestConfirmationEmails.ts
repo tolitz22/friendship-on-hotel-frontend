@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {getJson,requestJson} from './http';
 import {hotelPath,readSession} from './session';
 const input=z.object({revision:z.number().int().nonnegative(),confirmationEmailEnabled:z.boolean(),lifecycleEmailEnabled:z.boolean(),arrivalInstructions:z.string().max(1200)});
-const settings=input.extend({hotelId:z.string(),deliveryEnabled:z.boolean(),transportReady:z.boolean()});
+const settings=input.extend({hotelId:z.string(),deliveryEnabled:z.boolean(),transportReady:z.boolean(),guestLookupEnabled:z.boolean()});
 const delivery=z.object({id:z.uuid(),bookingId:z.string().nullable(),reference:z.string(),kind:z.enum(['confirmation','rejected','cancelled','amended','refund_verified']),status:z.enum(['queued','retry','sending','submitted','uncertain','suppressed','expired']),attempts:z.number().int().nonnegative().max(8),outcome:z.string().nullable(),createdAt:z.string(),submittedAt:z.string().nullable()});
 export type GuestEmailSettings=z.infer<typeof settings>;
 export type GuestEmailInput=z.infer<typeof input>;

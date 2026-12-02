@@ -3,6 +3,7 @@ import {z} from 'zod';
 import {Link} from '@tanstack/react-router';
 import {dataMode} from '../api';
 import type {ReactNode} from 'react';
+import {BookingChannelAnalyticsPanel} from '../components/BookingChannelAnalyticsPanel';
 import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliationPanel';
 import {useMemo,useState} from 'react';
 import {Activity,BedDouble,CalendarDays,ClipboardCheck,Download,Wallet,Wrench} from 'lucide-react';
@@ -42,7 +43,7 @@ export function Reports(){
 
 const reportViews=[
  ['finance','Financial reconciliation'],['operations','Front desk activity'],
- ['monthly','Monthly Performance'],['forecast','Next 14 Days'],
+ ['monthly','Monthly Performance'],['forecast','Next 14 Days'],['channels','Booking channels'],
 ] as const;
 
 function LiveReports(){
@@ -64,6 +65,7 @@ function LiveReports(){
   {admin&&view==='operations'&&<FrontDeskActivityReport key={hotelId}/>}
   {admin&&hotelId&&view==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&view==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
+  {admin&&hotelId&&view==='channels'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
  </>;
 }
 

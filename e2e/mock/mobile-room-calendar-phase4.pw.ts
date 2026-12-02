@@ -111,6 +111,8 @@ test('room calendar groups visible rooms by floor in every period',async({page},
    const status=page.getByRole('combobox',{name:'Booking status'});
    await expect(status).toHaveValue('all');
    await status.selectOption('pending');
+   await expect(roomLabels).toHaveText(['Room 401']);
+   await expect(headers.locator('strong')).toHaveText(['Floor 4']);
    await expect(conflictRow.locator('.rack-bar-pending')).toContainText('Guest 11');
    await expect(conflictRow.locator('.rack-bar-filtered')).toHaveText(/Other status/);
    await expect(conflictRow.getByText('Guest 10')).toHaveCount(0);
@@ -120,11 +122,17 @@ test('room calendar groups visible rooms by floor in every period',async({page},
    await expect(conflictRow.getByText('Guest 11')).toHaveCount(0);
    await periods.getByRole('button',{name:'Day',exact:true}).click();
    await expect(status).toHaveValue('confirmed');
+   await expect(page.locator('.lrc-day-card-head strong')).toHaveText(['Room 401']);
    await expect(page.locator('.lrc-day-record').getByText('Guest 10')).toBeVisible();
    await expect(page.locator('.lrc-day-record').getByText('Guest 11')).toHaveCount(0);
    await expect(page.getByText('1 assigned booking with other status')).toBeVisible();
-   await status.selectOption('all');
+   await status.selectOption('checked_in');
+   await expect(page.getByText('No rooms match the selected booking status for these dates.')).toBeVisible();
+   await expect(page.locator('.lrc-day-card')).toHaveCount(0);
+   await page.getByRole('button',{name:'Show all statuses'}).click();
+   await expect(status).toHaveValue('all');
    await periods.getByRole('button',{name:'Week',exact:true}).click();
+   await expect(roomLabels).toHaveText(['Room 201','Room 202','Room 301','Room 401','Room A']);
    await expect(conflictRow.locator('.rack-bar-filtered')).toHaveCount(0);
 
   }

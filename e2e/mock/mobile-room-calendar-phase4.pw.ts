@@ -70,5 +70,18 @@ test('room calendar groups visible rooms by floor in every period',async({page},
   await expect(headers.locator('small')).toHaveText(['2 rooms','1 room','1 room','1 room']);
   const roomLabels=page.locator(period==='Day'?'.lrc-day-card-head strong':'.rack-room-name strong');
   await expect(roomLabels).toHaveText(['Room 201','Room 202','Room 301','Room 401','Room A']);
+  const secondFloor=page.getByRole('button',{name:'Floor 2 2 rooms',exact:true});
+  await expect(secondFloor).toHaveAttribute('aria-expanded','true');
+  await secondFloor.click();
+  await expect(secondFloor).toHaveAttribute('aria-expanded','false');
+  await expect(roomLabels).toHaveText(['Room 301','Room 401','Room A']);
+  await expect(page.getByRole('button',{name:'Floor 3 1 room',exact:true})).toHaveAttribute('aria-expanded','true');
+  await secondFloor.press('Enter');
+  await expect(secondFloor).toHaveAttribute('aria-expanded','true');
+  await expect(roomLabels).toHaveText(['Room 201','Room 202','Room 301','Room 401','Room A']);
  }
+ await page.getByRole('button',{name:'Floor 2 2 rooms',exact:true}).click();
+ await periods.getByRole('button',{name:'Week',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Floor 2 2 rooms',exact:true})).toHaveAttribute('aria-expanded','false');
+ await expect(page.locator('.rack-room-name strong')).toHaveText(['Room 301','Room 401','Room A']);
 });

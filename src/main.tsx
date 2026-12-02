@@ -1,3 +1,4 @@
+import {normalizeWebsiteRequest} from './features/notifications/pushNavigation';
 import {ImpersonationBanner} from './components/PlatformImpersonationPanel';
 import {parseGroupDetailTab} from './features/groups/groupNavigation';
 import {Messages} from './pages/Messages';
@@ -181,7 +182,7 @@ const functionalRoutes=[
    room:typeof value.room==='string'&&value.room.trim().length<=32?value.room.trim()||undefined:undefined,
   }),component:dataMode==='api'?LiveMaintenance:Maintenance}),
  createRoute({getParentRoute:()=>root,path:'/reports',component:Reports}),
- createRoute({getParentRoute:()=>root,path:'/settings',component:dataMode==='api'?LiveSettings:Settings}),
+ createRoute({getParentRoute:()=>root,path:'/settings',validateSearch:(value:Record<string,unknown>):{request?:string;hotel?:string;push?:string}=>({request:normalizeWebsiteRequest(value.request),hotel:normalizeBillingBookingId(value.hotel),push:normalizeBillingBookingId(value.push)==='1'?'1':undefined}),component:dataMode==='api'?LiveSettings:Settings}),
  createRoute({getParentRoute:()=>root,path:'/staff',component:LiveStaff}),
  createRoute({getParentRoute:()=>root,path:'/accept-invitation',component:AcceptInvitation}),
  createRoute({getParentRoute:()=>root,path:'/forgot-password',component:ForgotPassword}),

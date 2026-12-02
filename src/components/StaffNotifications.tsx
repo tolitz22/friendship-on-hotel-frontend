@@ -17,6 +17,7 @@ const notificationKinds={
  checkout_overdue:{label:'Checkout overdue',icon:AlertTriangle,action:'Review checkout'},
  checkout_due:{label:'Checkout due today',icon:LogOut,action:'Review checkout'},
  room_assignment:{label:'Arrival needs a room',icon:BedDouble,action:'Assign room'},
+ website_booking_request:{label:'Website booking awaiting review',icon:CalendarPlus,action:'Review request'},
  new_booking:{label:'New booking',icon:CalendarPlus,action:'Open booking'},
  guest_check_in:{label:'Guest checked in',icon:BedDouble,action:'Open booking'},
  guest_check_out:{label:'Guest checked out',icon:LogOut,action:'Open booking'},
@@ -65,12 +66,12 @@ const responseSchema=z.object({data:z.object({
  hotelId:z.string(),
  notifications:z.array(z.object({
   id:z.string(),kind:z.enum(Object.keys(notificationKinds) as (keyof typeof notificationKinds)[]),bookingId:z.string().regex(/^[1-9]\d*$/).optional(),
-  target:z.enum(['billing','expenses','cashier-shifts','housekeeping','maintenance','rooms','room-calendar','manager-approvals','messages','night-audit','lost-found']).optional(),paymentId:z.string().regex(/^[1-9]\d*$/).nullish(),expenseId:z.string().regex(/^[1-9]\d*$/).optional(),shiftId:z.string().regex(/^[1-9]\d*$/).optional(),
+  requestId:z.uuid().optional(),target:z.enum(['settings','billing','expenses','cashier-shifts','housekeeping','maintenance','rooms','room-calendar','manager-approvals','messages','night-audit','lost-found']).optional(),paymentId:z.string().regex(/^[1-9]\d*$/).nullish(),expenseId:z.string().regex(/^[1-9]\d*$/).optional(),shiftId:z.string().regex(/^[1-9]\d*$/).optional(),
   taskId:z.string().regex(/^[1-9]\d*$/).optional(),orderId:z.string().regex(/^[1-9]\d*$/).optional(),room:z.string().min(1).max(50).optional(),calendarDate:z.iso.date().optional(),approvalId:z.string().regex(/^[1-9]\d*$/).optional(),
   conversationId:z.string().regex(/^[1-9]\d*$/).optional(),
   closingDate:z.iso.date().optional(),itemId:z.string().regex(/^[1-9]\d*$/).optional(),
   reference:z.string(),date:z.iso.date(),
- }).refine(item=>item.target==='expenses'?!!item.expenseId:item.target==='cashier-shifts'?!!item.shiftId:item.target==='housekeeping'?!!item.taskId:item.target==='maintenance'?!!item.orderId:item.target==='rooms'||item.target==='room-calendar'?!!item.room:item.target==='manager-approvals'?!!item.approvalId:item.target==='messages'?!!item.conversationId:item.target==='night-audit'?!!item.closingDate:item.target==='lost-found'?!!item.itemId:!!item.bookingId)),
+ }) .refine(item=>item.target==='settings'?item.kind==='website_booking_request'&&!!item.requestId:item.kind==='website_booking_request'?false:item.target==='expenses'?!!item.expenseId:item.target==='cashier-shifts'?!!item.shiftId:item.target==='housekeeping'?!!item.taskId:item.target==='maintenance'?!!item.orderId:item.target==='rooms'||item.target==='room-calendar'?!!item.room:item.target==='manager-approvals'?!!item.approvalId:item.target==='messages'?!!item.conversationId:item.target==='night-audit'?!!item.closingDate:item.target==='lost-found'?!!item.itemId:!!item.bookingId)),
  hasMore:z.boolean(),
 })});
 
@@ -166,7 +167,8 @@ export function StaffNotifications({hotelId,userId,canPush=false,promptHost,hous
         <small>{item.reference} · {dateLabel(item.date)}</small><small className="notification-action">{action}</small></span>
        <ArrowRight size={16} aria-hidden="true"/></>;
      return <li key={item.id} className={'notification-row priority-'+priority+(!readSet.has(item.id)?' is-unread':'')}>
-      {item.target==='billing'?<Link to="/billing" search={{booking:item.bookingId,payment:item.paymentId??undefined,hotel:hotelId}} onClick={close}>{content}</Link>
+      {item.target==='settings'?<Link to="/settings" search={{hotel:hotelId,request:item.requestId}} onClick={close}>{content}</Link>
+      :item.target==='billing'?<Link to="/billing" search={{booking:item.bookingId,payment:item.paymentId??undefined,hotel:hotelId}} onClick={close}>{content}</Link>
       :item.target==='expenses'?<Link to="/expenses" search={{expense:item.expenseId,hotel:hotelId}} onClick={close}>{content}</Link>
       :item.target==='cashier-shifts'?<Link to="/cashier-shifts" search={{shift:item.shiftId,hotel:hotelId}} onClick={close}>{content}</Link>
       :item.target==='housekeeping'?<Link to="/housekeeping" search={{task:item.taskId}} onClick={close}>{content}</Link>

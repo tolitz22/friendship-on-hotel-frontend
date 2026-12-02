@@ -1,3 +1,4 @@
+import {WebsiteRequestSummary} from '../components/WebsiteRequestSummary';
 import {StayExtensionModal} from '../components/StayExtensionModal';
 import {useEffect,useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
@@ -242,6 +243,7 @@ export function LiveFrontDesk(){
   return <div className="mdesk">
    <header className="mdesk-heading"><div><h2>Front desk</h2><p>Daily arrivals, departures and guest stay actions.</p></div><button className="icon-btn" type="button" aria-label="Refresh front desk" disabled={loadingAny||overdueTotal.isFetching} onClick={refresh}><RefreshCw size={18}/></button></header>
    <OperationalDateStrip id="fdc-date-filters" date={date} today={hotelDate} onChange={changeDate} label="Front desk operational date"/>
+   {hotelId&&<WebsiteRequestSummary hotelId={hotelId}/>}
    {urgentCount!==undefined&&urgentCount>0&&<section className="mdesk-overdue" aria-label="Overdue checkout priority" role="status"><AlertTriangle size={22}/><strong>{urgentCount} overdue checkout{urgentCount===1?'':'s'}</strong><span>Guests are past the scheduled checkout cutoff.</span><button type="button" className="mdesk-action" aria-label="Review overdue checkouts" onClick={()=>selectQueue('overdue')}>View overdue <ArrowRight size={15}/></button></section>}
    {overdueTotal.isError&&<div className="mdesk-overdue" role="status"><AlertTriangle size={20}/><strong>Overdue checkout status unavailable</strong><button className="mdesk-action" type="button" onClick={()=>void overdueTotal.refetch()}>Retry</button></div>}
    <div className="mdesk-layout"><div className="mdesk-main">

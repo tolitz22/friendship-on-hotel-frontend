@@ -1,3 +1,4 @@
+import {MultiRoomGatewayRegistryPanel} from './MultiRoomGatewayRegistryPanel';
 import {MultiRoomPaymentPreviewPanel} from './MultiRoomPaymentPreviewPanel';
 import {useState} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
@@ -10,7 +11,7 @@ const dateLabel=(value:string)=>new Intl.DateTimeFormat('en-PH',{month:'short',d
 export function WebsiteMultiRoomPanel({hotelId}:{hotelId:string}){
  const client=useQueryClient(),key=['website-multi-room',hotelId];
  const q=useQuery({queryKey:key,queryFn:()=>getMultiRoomCheckouts(hotelId),retry:false,refetchInterval:30000});
- const [view,setView]=useState<'requests'|'payment-preview'>('requests');
+ const [view,setView]=useState<'requests'|'payment-preview'|'gateway-registry'>('requests');
  const [filter,setFilter]=useState<'pending'|'all'>('pending');
  const [selected,setSelected]=useState<string|null>(null);
  const [decision,setDecision]=useState<'confirm'|'reject'|null>(null);
@@ -23,8 +24,8 @@ export function WebsiteMultiRoomPanel({hotelId}:{hotelId:string}){
  const current=data?.checkouts.find(c=>c.id===selected);
  function open(c:MultiRoomCheckout){setSelected(c.id);setDecision(null);mutation.reset();setNotice('');}
  return <section className="wmr">
-  <div className="wmr-filters"><button type="button" className="btn-inline" aria-pressed={view==='requests'} onClick={()=>setView('requests')}>Requests</button><button type="button" className="btn-inline" aria-pressed={view==='payment-preview'} onClick={()=>setView('payment-preview')}>Payment preview</button></div>
-  {view==='payment-preview'?<MultiRoomPaymentPreviewPanel hotelId={hotelId}/>:<>
+  <div className="wmr-filters"><button type="button" className="btn-inline" aria-pressed={view==='requests'} onClick={()=>setView('requests')}>Requests</button><button type="button" className="btn-inline" aria-pressed={view==='payment-preview'} onClick={()=>setView('payment-preview')}>Payment preview</button><button type="button" className="btn-inline" aria-pressed={view==='gateway-registry'} onClick={()=>setView('gateway-registry')}>Test payment registry</button></div>
+  {view==='gateway-registry'?<MultiRoomGatewayRegistryPanel hotelId={hotelId}/>:view==='payment-preview'?<MultiRoomPaymentPreviewPanel hotelId={hotelId}/>:<>
   <div className="wmr-heading"><div><h3>Multi-room booking requests</h3><p>Review all rooms together. Confirm or reject the entire request.</p></div><button type="button" className="btn-inline" disabled={q.isFetching} onClick={()=>void q.refetch()}>Refresh</button></div>
   <p className="wmr-note">Pilot: manual confirmation, 2–4 rooms, pay at hotel. No online payment is collected. Communicate the group reference to the guest after confirmation.</p>
   {data&&!data.enabled&&<p className="wmr-note">New public multi-room checkouts are disabled for this hotel.</p>}

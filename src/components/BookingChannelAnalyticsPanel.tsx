@@ -5,6 +5,7 @@ import {addDays,hotelToday} from '../features/reservations/calendarDate';
 import {isReportRange} from '../features/reports/reportMath';
 import {Panel} from './ui';
 import {QueryFeedback} from './QueryFeedback';
+import {WebsiteConversionPanel} from './WebsiteConversionPanel';
 
 const labels:Record<string,string>={direct:'Direct',walk_in:'Walk-in',website:'Website',ota:'OTA',other:'Other',unknown:'Unknown',phone:'Phone',email:'Email',facebook:'Facebook',agoda:'Agoda',booking_com:'Booking.com',airbnb:'Airbnb'};
 const percent=(n:number|null)=>n===null?'—':n.toFixed(1)+'%';
@@ -53,7 +54,8 @@ export function BookingChannelAnalyticsPanel({hotelId}:{hotelId:string}){
    {data.sources.length===0?<p className="report-hint">No bookings created during this range.</p>:<div className="table-scroll"><table><thead><tr><th scope="col">Source</th><th scope="col">Bookings</th><th scope="col">Cancelled</th><th scope="col">Rate</th></tr></thead><tbody>{data.sources.map(row=><tr key={row.source}><th scope="row">{labels[row.source]??row.source}</th><td>{row.bookings}</td><td>{row.cancelled}</td><td>{percent(row.cancellationRate)}</td></tr>)}</tbody></table></div>}
    <h3>Website checkout funnel</h3>
    <div className="report-financial-grid"><div><span>Checkout starts</span><strong>{data.website.checkoutStarts}</strong></div><div><span>Confirmed checkouts</span><strong>{data.website.confirmedCheckouts}</strong></div><div><span>Checkout conversion</span><strong>{percent(data.website.checkoutConversionRate)}</strong></div></div>
-   <p className="report-hint">Conversion is confirmed website holds divided by holds created during the selected dates, based on current outcomes. Visitor-to-booking conversion is unavailable until visitor analytics are integrated. A dash means unavailable or no denominator.</p>
+   <p className="report-hint">Conversion is confirmed website holds divided by holds created during the selected dates, based on current outcomes. The separate session funnel below uses consented tracking. A dash means unavailable or no denominator.</p>
   </>}
+  {valid&&<WebsiteConversionPanel hotelId={hotelId} from={from} to={to}/>}
  </Panel>;
 }

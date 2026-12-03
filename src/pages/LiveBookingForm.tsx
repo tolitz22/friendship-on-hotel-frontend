@@ -49,7 +49,7 @@ function describePolicy(kind:string,value:number,currency:string){
  return kind==='first_night'?'First night':'Full room subtotal';
 }
 
-export function LiveBookingForm(){
+export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const {user,hotelId}=useHotelAuth();
  const property=useLiveProperty();
  const today=hotelToday(new Date(),property.data?.data.timeZone??'Asia/Manila');
@@ -59,6 +59,7 @@ export function LiveBookingForm(){
   &&(h.role==='admin'||h.permissions?.includes('booking.create')!==false));
  const [selection,setSelection]=useState<BookingSelection>(()=>initialSelection(today,requestedGuest,requestedDay,requestedOut));
  const [step,setStep]=useState(1);
+ const [summaryExpanded,setSummaryExpanded]=useState(false);
  const [advance,setAdvance]=useState('');
  const [advanceTiming,setAdvanceTiming]=useState<BookingPaymentPlan['advanceTiming']>('after_booking');
  const [security,setSecurity]=useState('');
@@ -234,8 +235,10 @@ export function LiveBookingForm(){
  };
  return <section className="reservation-booking-panel rb-flow" aria-label="Create booking">
   <div className="rb-top">
-   <div><h3>New booking</h3>
-    <p>Create a reservation in four steps.</p></div>
+   <div className="rb-title-group">
+    {onBack&&<button type="button" className="rb-back-link" onClick={onBack}><ArrowLeft size={17}/><span>Back to bookings</span></button>}
+    <h3>New booking</h3>
+   </div>
    <Link className="rb-calendar-link" to="/room-calendar"><CalendarDays size={16}/> Room calendar</Link>
   </div>
   <nav className="rb-steps" aria-label="Booking progress">
@@ -257,22 +260,23 @@ export function LiveBookingForm(){
    <QueryFeedback loading={guests.isPending||types.isPending||rates.isPending||(usingLinkedGuest&&linkedGuest.isPending)}
     error={guests.error??types.error??rates.error??(usingLinkedGuest?linkedGuest.error:null)}
     onRetry={()=>{void guests.refetch();void types.refetch();void rates.refetch();if(usingLinkedGuest)void linkedGuest.refetch();}}/>
-   {guests.isSuccess&&types.isSuccess&&rates.isSuccess&&(stage==='guest'||stage==='room')&&<div className="rb-layout">
+   {guests.isSuccess&&types.isSuccess&&rates.isSuccess&&(stage==='guest'||stage==='room')&&<div className={`rb-layout rb-layout--${stage}`}>
     <div className="rb-main">
      <form onSubmit={check} id="reservation-booking-form">
       <fieldset disabled={locked} className="rb-fieldset">
        {stage==='guest'&&<><div className="rb-section">
         <div className="rb-section-heading"><div><span className="rb-section-number">1</span><h4>Guest</h4></div>
          {canRegisterGuest&&canBook&&<button type="button" className="rb-add-guest" disabled={locked} onClick={()=>setShowQuickGuest(true)}><UserPlus size={15}/> Add new guest</button>}</div>
+        <div className="rb-guest-fields"><div className="rb-guest-field">
         <span className="rb-label" id="book-guest-label">Select a guest</span>
         <BookingGuestPicker key={hotelId??'none'} value={selection.guestId}
          selectedGuest={guest} disabled={locked} onChange={id=>edit('guestId',id)}/>
         {usingLinkedGuest&&linkedGuest.isError&&<small role="alert">Could not verify this guest. Select another guest.</small>}
-        <div style={{marginTop:12}}><label htmlFor="booking-source" className="rb-label">Booking source</label>
+        </div><div className="rb-source-field"><label htmlFor="booking-source" className="rb-label">Booking source</label>
          <select id="booking-source" className="wizard-input" value={selection.bookingSource??'direct'} disabled={locked} onChange={event=>{if(!locked)setSelection(previous=>({...previous,bookingSource:staffBookingSourceSchema.parse(event.target.value)}));}}>
           {staffBookingSources.map(source=><option key={source} value={source}>{bookingSourceLabel(source)}</option>)}
-         </select><small className="rb-hint">Where did this reservation originate?</small></div>
-        <p className="rb-hint">Don't see the guest? <Link to="/guests">Search guest directory</Link>{canRegisterGuest?' or register a new guest above.':' or ask an authorized staff member to register the guest.'}</p>
+         </select></div></div>
+        <p className="rb-hint rb-guest-hint">Don't see the guest? <Link to="/guests">Search guest directory</Link>{canRegisterGuest?' or register a new guest above.':' or ask an authorized staff member to register the guest.'}</p>
        </div>
        <div className="rb-section">
         <div className="rb-section-heading"><div><span className="rb-section-number">2</span><h4>Stay dates</h4></div>
@@ -336,7 +340,9 @@ export function LiveBookingForm(){
      </form>
     </div>
     <aside className="rb-summary" aria-label="Booking summary">
-     <h4>Booking summary</h4>
+     <h4 className="rb-summary-heading">Booking summary</h4>
+     <button type="button" className="rb-summary-toggle" aria-expanded={summaryExpanded} aria-controls="rb-summary-details" onClick={()=>setSummaryExpanded(v=>!v)}><span>Booking summary · {nights?`${nights} ${nights===1?'night':'nights'}`:'No dates'}</span><span>{summaryExpanded?'Hide':'Show'}</span></button>
+     <div id="rb-summary-details" className={summaryExpanded?'rb-summary-details is-expanded':'rb-summary-details'}>
      <div className="rb-summary-row"><span>Booking source</span><strong>{bookingSourceLabel(selection.bookingSource)}</strong></div>
       <div className="rb-summary-row"><span>Guest</span><strong>{guest?guest.firstName+' '+guest.lastName:'Not selected'}</strong></div>
      <div className="rb-summary-row"><span>Dates</span><strong>{readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</strong></div>
@@ -344,6 +350,7 @@ export function LiveBookingForm(){
      <div className="rb-summary-row"><span>Room</span><strong>{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?'Preferred '+suggestedRoom.number:types.data.data.find(item=>item.id===selection.roomTypeId)?.name??'Not selected'}</strong></div>
      <div className="rb-summary-total"><small>Estimated room subtotal</small><strong>{estimate!==null&&rate?displayMoney(estimate,rate.currency):'—'}</strong></div>
      <p>{dynamicBookingEnabled?'Base-rate estimate only. Actual nightly rates and policy terms are shown during review.':'Based on the selected nightly rate. Taxes, fees and deposits are not included.'}</p>
+     </div>
     </aside>
    </div>}
    {checked&&samePreview&&!result&&(stage==='payment'||stage==='review')&&<section className="rb-review" aria-label="Review and confirm reservation" aria-live="polite">

@@ -27,9 +27,12 @@ const room=z.object({
  checkIn:z.iso.date(),checkOut:z.iso.date(),isComplimentary:z.boolean(),
  folioId:id.nullable(),currency:currency.nullable(),statement:statement.nullable(),amounts:amounts.optional(),
 });
+const receipt=z.object({receiptId:id,reference:text,method:text,currency,amountMinor:minor.positive(),actorName:nullable,createdAt:text,
+ roomPayments:z.array(z.object({bookingId:id,folioId:id,paymentId:id,amountMinor:minor.positive(),status:text,internalReference:text})).min(1)});
 const schema=z.object({data:z.object({
  hotelId:id,bookingId:id,requestedBookingId:id,groupId:id.nullable(),reference:text,
  roomCount:z.number().int().positive(),rooms:z.array(room),currencies:z.array(amounts.extend({currency})),
+ receipts:z.array(receipt).default([]),
  complete:z.boolean(),allFoliosSigned:z.boolean(),allFoliosFinanciallyClear:z.boolean(),
 }),meta:z.object({readOnly:z.literal(true),finalInvoice:z.literal(false),postsTransactions:z.literal(false),crossRoomAllocationPerformed:z.literal(false)})});
 export function parseConsolidatedBill(raw:unknown,hotelId:string,bookingId:string){
@@ -49,6 +52,18 @@ export function parseConsolidatedBill(raw:unknown,hotelId:string,bookingId:strin
   }))throw new Error('Consolidated totals do not reconcile to the room folios.');
  }
  if(data.rooms.some(r=>r.amounts&&!data.currencies.some(c=>c.currency===r.currency)))throw new Error('Missing currency totals.');
+ const seen=new Set<string>();
+ if(new Set(data.receipts.map(r=>r.receiptId)).size!==data.receipts.length)throw new Error('Duplicate receipt.');
+ for(const receipt of data.receipts){
+  if(receipt.roomPayments.reduce((sum,p)=>sum+p.amountMinor,0)!==receipt.amountMinor)throw new Error('Receipt allocation total differs.');
+  for(const p of receipt.roomPayments){
+   const room=data.rooms.find(r=>r.bookingId===p.bookingId&&r.folioId===p.folioId&&r.currency===receipt.currency);
+   const payment=room?.statement?.payments.find(item=>item.id===p.paymentId);
+   if(seen.has(p.paymentId)||!payment||payment.amountMinor!==p.amountMinor||payment.method!==receipt.method||payment.reference!==p.internalReference)
+    throw new Error('Receipt payment links do not reconcile.');
+   seen.add(p.paymentId);
+  }
+ }
  return data;
 }
 export function useConsolidatedBill(hotelId:string,bookingId:string){

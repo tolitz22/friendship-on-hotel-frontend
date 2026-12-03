@@ -33,7 +33,7 @@ function LiveBilling(){
  const fallback=useBillingReservationFallback(folios.isError,page,debounced);
  const selectedId=requestedBooking??null;
  const explicitRoomAction=!!requestedAction||!!requestedPayment;
- const showRoomAccount=!!showRoomAccount&&(explicitRoomAction||(roomAccount?.hotelId===hotelId&&roomAccount?.bookingId===selectedId));
+ const showRoomAccount=!!selectedId&&(explicitRoomAction||(roomAccount?.hotelId===hotelId&&roomAccount?.bookingId===selectedId));
  const modalId=selectedId&&!showRoomAccount?selectedId:null;
  const select=(booking:string)=>{setRoomAccount(null);void navigate({to:'/billing',search:{booking}});};
  const clear=()=>{setRoomAccount(null);void navigate({to:'/billing',search:{}});};

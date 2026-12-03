@@ -19,7 +19,7 @@ import {useGuests} from '../api/queries';
 import {getLiveRooms} from '../api/liveCatalog';
 import {useSelectedGuest} from '../api/liveSelectedGuest';
 import {useLiveAvailability,useLiveRoomQuote,useLiveRatePlans,useLiveRoomTypes,validLiveStay} from '../api/liveReservations';
-import {buildBookingPayload,createLiveBooking,makeBookingSubmission} from '../api/liveBooking';
+import {buildBookingPayload,createLiveBooking,getBookingRoomChoices,makeBookingSubmission} from '../api/liveBooking';
 import type {BookingSelection,BookingSubmission,ConfirmedBooking} from '../api/liveBooking';
 import {dynamicBookingEnabled,useDynamicBookingQuote} from '../api/dynamicBookingQuote';
 import {readSession} from '../api/session';
@@ -57,6 +57,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const canRegisterGuest=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('guest.create')===true&&h.permissions.includes('guest.read')));
  const canBook=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk')
   &&(h.role==='admin'||h.permissions?.includes('booking.create')!==false));
+ const canAssign=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('booking.assign_room')!==false));
  const [selection,setSelection]=useState<BookingSelection>(()=>initialSelection(today,requestedGuest,requestedDay,requestedOut));
  const [step,setStep]=useState(1);
  const [summaryExpanded,setSummaryExpanded]=useState(false);
@@ -99,6 +100,10 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
   },
  });
  const suggestedRoom=selectedRoomQuery.data??null;
+ const roomChoices=useQuery({queryKey:['live','booking-room-choices',hotelId,selection.roomTypeId,selection.checkIn,selection.checkOut],enabled:canBook&&canAssign&&!!hotelId&&validLiveStay(selection),queryFn:()=>getBookingRoomChoices(hotelId!,selection),retry:false,staleTime:0});
+ const chosenRoom=roomChoices.data?.find(room=>room.id===selection.assignedRoomId);
+ const roomChoiceValid=!selection.assignedRoomId||(canAssign&&roomChoices.isSuccess&&!roomChoices.isFetching&&chosenRoom?.status==='available');
+ const roomLabel=selection.assignedRoomId?`Room ${chosenRoom?.number??(suggestedRoom?.id===selection.assignedRoomId?suggestedRoom.number:selection.assignedRoomId)}`:'Assign later';
  const availability=useLiveAvailability(checked);
  const quote=useLiveRoomQuote(dynamicBookingEnabled?null:checked,checked?.ratePlanId??'',true);
  const codes=codeKind==='corporate'?{corporateCode:code.trim().toUpperCase()}:codeKind==='promotion'?{promoCode:code.trim().toUpperCase()}:{};
@@ -120,7 +125,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  useEffect(()=>{
   if(!suggestedRoom||pending||result||busy)return;
   setSelection(previous=>previous.roomTypeId===suggestedRoom.roomTypeId?previous:{
-   ...previous,roomTypeId:suggestedRoom.roomTypeId,ratePlanId:'',
+   ...previous,roomTypeId:suggestedRoom.roomTypeId,ratePlanId:'',assignedRoomId:'',
   });
   setChecked(null);setStep(previous=>Math.min(previous,2));
  },[suggestedRoom?.id,hotelId]);
@@ -141,7 +146,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const valid=!!guest&&!!rate&&validLiveStay(selection)&&selection.checkIn>=today&&validCode;
  const samePreview=checked!==null&&checked.guestId===selection.guestId
   &&checked.roomTypeId===selection.roomTypeId&&checked.ratePlanId===selection.ratePlanId
-  &&checked.checkIn===selection.checkIn&&checked.checkOut===selection.checkOut;
+  &&checked.checkIn===selection.checkIn&&checked.checkOut===selection.checkOut&&checked.assignedRoomId===selection.assignedRoomId;
  const advanceMinor=plannedAmount(advance);
  const securityMinor=plannedAmount(security);
  const roomTotal=taxCharge?.writesEnabled&&taxPreview?.status==='available'?taxPreview.totalMinor:dynamicBookingEnabled?reviewed?.roomSubtotalMinor:quote.data?.data.roomSubtotalMinor;
@@ -162,7 +167,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  },[stage]);
  const stayLength=(Date.parse(selection.checkOut+'T00:00:00Z')-Date.parse(selection.checkIn+'T00:00:00Z'))/86400000;
  const nights=stayLength>=1&&stayLength<=31?stayLength:0;
- const canReview=valid&&!locked;
+ const canReview=valid&&roomChoiceValid&&!locked;
  const subtotal=dynamicBookingEnabled?(reviewed?displayMoney(reviewed.roomSubtotalMinor,reviewed.currency):'—'):quote.isSuccess?displayMoney(quote.data.data.roomSubtotalMinor,quote.data.data.currency):'—';
  const grossReviewed=taxCharge?.writesEnabled&&taxPreview?.status==='available';
  const confirmHint=busy?'Saving your booking…':pending?'Resolve the existing booking request first.':!availability.isSuccess||!availability.data.data.canBook?'Confirm availability before continuing.':dynamicBookingEnabled&&(!reviewed||acceptedToken!==reviewed.quoteToken||dynamicQuote.isFetching)?'Review the nightly prices and booking terms.':!taxReady?'Review the required tax charges.':!ready?'Waiting for a verified quote and valid booking details.':'Confirm the booking, then record any advance payment through the cashier workflow.';
@@ -170,14 +175,14 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
 
  const edit=(field:keyof BookingSelection,value:string)=>{
   if(locked)return;
-  setSelection(previous=>({...previous,[field]:value,...(field==='roomTypeId'?{ratePlanId:''}:{})}));
+  setSelection(previous=>({...previous,[field]:value,...(field==='roomTypeId'?{ratePlanId:'',assignedRoomId:''}:field==='checkIn'||field==='checkOut'?{assignedRoomId:''}:{})}));
   setChecked(null);setError(null);
  };
  const check=(event:FormEvent<HTMLFormElement>)=>{
   event.preventDefault();
   if(locked||!canBook)return;
   if(step===1){if(guestReady)setStep(2);return;}
-  if(!valid)return;
+  if(!valid||!roomChoiceValid)return;
   setError(null);
   setAcceptedToken('');setAcceptedTaxToken('');setReviewVersion(v=>v+1);setChecked({...selection});setStep(3);
  };
@@ -198,6 +203,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
     client.invalidateQueries({queryKey:['live','reservation-records',submission.hotelId]}),
     client.invalidateQueries({queryKey:['live','room-calendar',submission.hotelId]}),
     client.invalidateQueries({queryKey:['live','availability',submission.hotelId]}),
+    client.invalidateQueries({queryKey:['live','booking-room-choices',submission.hotelId]}),
     client.invalidateQueries({queryKey:['live','front-desk','manifest',submission.hotelId]}),
     client.invalidateQueries({queryKey:['live','readiness-dashboard',submission.hotelId]}),
    ]).catch(()=>{});
@@ -209,7 +215,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
    // A late response from the previous property must not label the current
    // hotel's new booking form as failed.
    if(readSession().hotelId===submission.hotelId){
-    if(definitelyRejected){setPending(null);setChecked(null);setStep(2);}
+    if(definitelyRejected){setPending(null);setChecked(null);setStep(2);void roomChoices.refetch();}
     setError(cause instanceof Error?cause:new Error('The booking result could not be confirmed.'));
    }
    // Network failures, timeouts, server errors and conflicts keep the same
@@ -252,7 +258,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
     {selectedRoomQuery.isPending&&<span>Finding your selected room…</span>}
     {selectedRoomQuery.isError&&<span>Selected room could not be verified. Choose a room type below or return to the calendar.</span>}
     {suggestedRoom&&<span><strong>Preferred room {suggestedRoom.number}</strong> · {suggestedRoom.roomTypeName} · {readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</span>}
-    <small>Room preference only. Physical assignment happens after booking.</small>
+    <small>Select this room in Step 2 if you want to assign it at confirmation.</small>
    </div>
   </div>}
   {!canBook&&<p role="status" className="rb-notice">An authorized hotel receptionist or manager is required to create reservations.</p>}
@@ -287,7 +293,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
            value={selection.checkIn} onChange={event=>{
             const incoming=event.target.value;
             if(locked)return;
-            setSelection(previous=>({...previous,checkIn:incoming,
+            setSelection(previous=>({...previous,checkIn:incoming,assignedRoomId:'',
              checkOut:incoming&&previous.checkOut<=incoming?addDays(incoming,1):previous.checkOut}));
             setChecked(null);setError(null);
            }}/></div>
@@ -299,7 +305,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
        </div>
        </>}
        {stage==='room'&&<div className="rb-section rb-section-last">
-        <div className="rb-section-heading"><div><span className="rb-section-number">3</span><h4>Room & rate</h4></div></div>
+        <div className="rb-section-heading"><div><span className="rb-section-number">2</span><h4>Room & rate</h4></div></div>
         <div className="rb-room-options" role="group" aria-label="Room type">
          {types.data.data.map(item=>{
           const itemRates=(rates.data?.data??[]).filter(r=>r.roomTypeId===item.id&&r.active);
@@ -312,8 +318,19 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
           </label>;
          })}
         </div>
-        <p className="rb-hint">Room inventory is checked for the selected dates before you continue. Physical room assignment remains available after confirmation.</p>
-        <div className="rb-grid">
+        <div className="rb-assignment">
+         <div><label htmlFor="book-physical-room" className="rb-label">Room assignment <small>Optional</small></label>
+          <select id="book-physical-room" className="wizard-input" value={selection.assignedRoomId??''} disabled={locked||!canAssign||!selection.roomTypeId} onChange={event=>edit('assignedRoomId',event.target.value)}>
+           <option value="">Assign later (recommended for flexible bookings)</option>
+           {selection.assignedRoomId&&!chosenRoom&&<option value={selection.assignedRoomId} disabled>Previously selected room — unavailable</option>}
+           {(roomChoices.data??[]).map(room=><option key={room.id} value={room.id} disabled={room.status!=='available'}>Room {room.number}{room.floor!==null?' · Floor '+room.floor:''}{room.id===suggestedRoom?.id?' · Calendar selection':''}{room.status==='unavailable'?(room.reason==='maintenance_block'?' · Blocked':' · Reserved'):''}</option>)}
+          </select>
+         </div>
+         <p className="rb-hint">{!canAssign?'Your role can create bookings without assigning a room.':!selection.roomTypeId?'Select a room type to see physical rooms.':roomChoices.isFetching?'Checking rooms for the full stay…':roomChoices.isError?'Room choices could not load. You can assign later.':selection.assignedRoomId&&!roomChoiceValid?'Selected room is unavailable. Choose another or assign later.':roomChoices.data&&!roomChoices.data.some(room=>room.status==='available')?'No individual rooms available for the full stay. You can still check room-type availability and assign later.':'The room is assigned when the booking is confirmed. Availability is rechecked on save.'}
+          {roomChoices.isError&&<button type="button" className="btn-inline" onClick={()=>void roomChoices.refetch()}>Retry</button>}</p>
+        </div>
+        <div className="rb-rate-fields">
+        <div>
          <div><label htmlFor="book-rate" className="rb-label">Nightly rate</label>
           <select id="book-rate" className="wizard-input" required value={selection.ratePlanId}
            onChange={event=>edit('ratePlanId',event.target.value)}>
@@ -323,10 +340,11 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
            </option>)}
           </select></div>
         </div>
-        {dynamicBookingEnabled&&<div className="rb-grid" style={{marginTop:12}}>
+        {dynamicBookingEnabled&&<div className="rb-grid rb-rate-eligibility">
          <div><label className="rb-label" htmlFor="booking-code-kind">Rate eligibility (optional)</label><select id="booking-code-kind" className="wizard-input" value={codeKind} onChange={event=>{setCodeKind(event.target.value as typeof codeKind);setCode('');setChecked(null);setAcceptedToken('');setAcceptedTaxToken('');}}><option value="none">Standard rate</option><option value="corporate">Corporate code</option><option value="promotion">Promo code</option></select></div>
          {codeKind!=='none'&&<div><label className="rb-label" htmlFor="booking-code">Eligibility code</label><input id="booking-code" className="wizard-input" value={code} required maxLength={40} pattern="[A-Za-z0-9_\\-]+" onChange={event=>{setCode(event.target.value.toUpperCase());setChecked(null);setAcceptedToken('');setAcceptedTaxToken('');}}/></div>}
         </div>}
+        </div>
        </div>}
       </fieldset>
       {!samePreview&&checked&&<p className="rb-hint" role="status">Details changed. Check availability again to refresh the quote.</p>}
@@ -347,7 +365,8 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
       <div className="rb-summary-row"><span>Guest</span><strong>{guest?guest.firstName+' '+guest.lastName:'Not selected'}</strong></div>
      <div className="rb-summary-row"><span>Dates</span><strong>{readableDate(selection.checkIn)} – {readableDate(selection.checkOut)}</strong></div>
      <div className="rb-summary-row"><span>Duration</span><strong>{nights?`${nights} ${nights===1?'night':'nights'}`:'—'}</strong></div>
-     <div className="rb-summary-row"><span>Room</span><strong>{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?'Preferred '+suggestedRoom.number:types.data.data.find(item=>item.id===selection.roomTypeId)?.name??'Not selected'}</strong></div>
+     <div className="rb-summary-row"><span>Room</span><strong>{types.data.data.find(item=>item.id===selection.roomTypeId)?.name??'Not selected'}</strong></div>
+     <div className="rb-summary-row"><span>Assignment</span><strong>{roomLabel}</strong></div>
      <div className="rb-summary-total"><small>Estimated room subtotal</small><strong>{estimate!==null&&rate?displayMoney(estimate,rate.currency):'—'}</strong></div>
      <p>{dynamicBookingEnabled?'Base-rate estimate only. Actual nightly rates and policy terms are shown during review.':'Based on the selected nightly rate. Taxes, fees and deposits are not included.'}</p>
      </div>
@@ -381,7 +400,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
        <div className="rb-review-card-head"><h4>Guest & stay</h4><button type="button" className="btn-inline" disabled={locked} onClick={()=>{setChecked(null);setStep(1);}}>Edit details</button></div>
        <div className="rb-guest-line"><span className="rb-review-symbol"><UserPlus size={19} aria-hidden="true"/></span><div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div></div>
        <div className="rb-stay-dates"><div><small>Check-in</small><strong>{readableDate(selection.checkIn)}</strong></div><div className="rb-stay-duration"><CalendarDays size={16} aria-hidden="true"/><span>{nights} {nights===1?'night':'nights'}</span></div><div><small>Check-out</small><strong>{readableDate(selection.checkOut)}</strong></div></div>
-       <div className="rb-review-room"><BedDouble size={19} aria-hidden="true"/><div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong><small>{rate?displayRatePlanName(rate,activeRates):'Selected rate'}{suggestedRoom&&suggestedRoom.roomTypeId===selection.roomTypeId?' · Preferred room '+suggestedRoom.number:''}</small></div></div>
+       <div className="rb-review-room"><BedDouble size={19} aria-hidden="true"/><div><small>Room type</small><strong>{types.data?.data.find(t=>t.id===selection.roomTypeId)?.name??'—'}</strong><small>{rate?displayRatePlanName(rate,activeRates):'Selected rate'}{' · '+roomLabel}</small></div></div>
       </section>
     {dynamicBookingEnabled&&reviewed&&<section className="rb-review-card rb-review-prices">
      <div className="rb-review-card-head"><h4>Nightly rates</h4><small>{nights} {nights===1?'night':'nights'}</small></div>
@@ -445,11 +464,12 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
     <CheckCircle2 size={36}/><span className="rb-eyebrow">BOOKING CREATED</span>
     <h4 ref={completeHeadingRef} tabIndex={-1}>Reservation confirmed</h4><p><strong>{result.reference}</strong> · {readableDate(result.checkIn)} to {readableDate(result.checkOut)}</p>
     <p>Next, assign a physical room and complete the arrival process.</p>
+    <p className="rb-hint">{result.assignedRoomId?'Room assigned: '+(chosenRoom?.id===result.assignedRoomId?chosenRoom.number:roomChoices.data?.find(room=>room.id===result.assignedRoomId)?.number??result.assignedRoomId):'No physical room assigned yet. You can assign one from the booking details.'}</p>
     {result.paymentPlan&&result.paymentPlan.securityMinor>0&&<p className="rb-hint">Security deposit requirement: {displayMoney(result.paymentPlan.securityMinor,'PHP')} at check-in. Not collected; separate deposit accounting is required.</p>}
     {result.paymentPlan&&result.paymentPlan.advanceMinor>0&&result.paymentPlan.advanceTiming==='after_booking'&&<RecordGuestPayment key={result.id} bookingId={result.id} currency="PHP" signed={false} recordedDifferenceMinor={roomTotal??0} initialAmountMinor={result.paymentPlan.advanceMinor}/>}
     {result.paymentPlan&&result.paymentPlan.advanceMinor>0&&result.paymentPlan.advanceTiming==='check_in'&&<p>Planned advance at check-in: {displayMoney(result.paymentPlan.advanceMinor,'PHP')}.</p>}
     <div className="rb-complete-actions">
-     <Link className="btn-primary" to="/reservations" search={{booking:result.id,...(suggestedRoom&&result.roomTypeId===suggestedRoom.roomTypeId?{room:suggestedRoom.id,roomNumber:suggestedRoom.number}:{})}}>Manage booking · Assign room <ArrowRight size={16}/></Link>
+     <Link className="btn-primary" to="/reservations" search={{booking:result.id}}>{result.assignedRoomId?'Manage booking':'Manage booking · Assign room'} <ArrowRight size={16}/></Link>
      <button type="button" className="btn-inline" onClick={reset}>New booking</button>
     </div>
    </section>}

@@ -5,7 +5,7 @@ import {useHotelAuth} from '../components/AuthProvider';
 import {LiveReservationOperations} from './LiveReservationOperations';
 import {LiveBookingForm} from './LiveBookingForm';
 import {LiveBookingsWorkspace} from './LiveBookingsWorkspace';
-import {AlertTriangle,CalendarDays,ArrowRight} from 'lucide-react';
+import {AlertTriangle,CalendarDays} from 'lucide-react';
 import {
  useLiveAvailability,useLiveRatePlans,useLiveReservationRecords,useLiveRoomQuote,
  useLiveRoomTypes,useLiveReservationDetail,validLiveStay,defaultBookingDates,
@@ -84,7 +84,7 @@ export function LiveReservations(){
   <Panel title="Choose a property"><p role="status">Select your hotel from the authenticated workspace before creating or managing reservations.</p></Panel>
  </>;
  return <>
-  {!selectedRecordId&&<Heading title="Bookings" description="Find a guest booking, see what needs attention, and complete the next step."/>}
+  {!selectedRecordId&&!(view==='new'&&canOperate)&&<Heading title="Bookings" description="Find a guest booking, see what needs attention, and complete the next step."/>}
   {routeSearch.group&&<GroupContextBar groupId={routeSearch.group} originHotel={routeSearch.hotel} selectedTab="rooms"/>}
     {selectedRecordId?<>
    <section className="stay-selected-workflow" aria-label="Selected reservation">
@@ -94,13 +94,7 @@ export function LiveReservations(){
      preferredRoomNumber={routeSearch.roomNumber??null} deskAction={routeSearch.deskAction??null} onClose={closeBooking}/>}
    </section>
   </>:<>
-   {view==='new'&&<div className="reservation-workspace-bar" aria-label="New booking navigation">
-    <button type="button" className="btn-inline" onClick={()=>{
-     setView('manage');void navigation({to:'/reservations',search:{}});
-    }}><ArrowRight size={15} style={{transform:'rotate(180deg)'}}/> Back to bookings</button>
-    <span className="table-count">Create a new guest reservation</span>
-   </div>}
-   {view==='new'&&canOperate?<LiveBookingForm/>:
+   {view==='new'&&canOperate?<LiveBookingForm onBack={()=>{setView('manage');void navigation({to:'/reservations',search:{}});}}/>:
     <LiveBookingsWorkspace rows={filtered} pagination={pagination}
      isPending={records.isPending} isError={records.isError} error={records.error}
      isFetching={records.isFetching} searching={searching} search={search}

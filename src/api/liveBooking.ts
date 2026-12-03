@@ -12,15 +12,17 @@ const id=z.string().regex(/^[1-9]\d*$/);
 const responseSchema=z.object({data:z.object({
  id,reference:z.string().min(1),hotelId:id,guestId:id,roomTypeId:id,
  assignedRoomId:id.nullable(),checkIn:z.iso.date(),checkOut:z.iso.date(),
+ isComplimentary:z.boolean().optional(),complimentaryReason:z.string().optional(),complimentaryRoomValueMinor:z.number().optional(),
  status:z.literal('confirmed'),bookingSource:bookingSourceSchema.optional(),idempotentReplay:z.boolean(),paymentPlan:paymentPlanSchema.optional(),
 })});
 export type ConfirmedBooking=z.infer<typeof responseSchema>['data'];
-export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string;bookingSource?:StaffBookingSource;assignedRoomId?:string};
+export type ComplimentaryBooking={reason:string;remarks?:string};
+export type BookingSelection=LiveStay&{guestId:string;ratePlanId:string;bookingSource?:StaffBookingSource;assignedRoomId?:string;complimentary?:ComplimentaryBooking};
 export type ReviewedPricing={dynamicQuoteToken:string;corporateCode?:string;promoCode?:string};
 export type BookingSubmission={hotelId:string;key:string;selection:BookingSelection;pricing?:ReviewedPricing;taxReviewToken?:string;paymentPlan?:BookingPaymentPlan};
 export type BookingPayload={
  idempotencyKey:string;guestId:number;roomTypeId:number;ratePlanId:number;
- checkIn:string;checkOut:string;assignedRoomId?:number;bookingSource?:StaffBookingSource;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;paymentPlan?:BookingPaymentPlan;
+ checkIn:string;checkOut:string;assignedRoomId?:number;bookingSource?:StaffBookingSource;taxReviewToken?:string;dynamicQuoteToken?:string;corporateCode?:string;promoCode?:string;paymentPlan?:BookingPaymentPlan;complimentary?:ComplimentaryBooking;
 };
 
 function numericId(value:string):number{
@@ -33,6 +35,7 @@ function numericId(value:string):number{
 export function buildBookingPayload(submission:BookingSubmission):BookingPayload{
  const {selection,key,pricing,taxReviewToken,paymentPlan}=submission;
  if(paymentPlan)paymentPlanSchema.parse(paymentPlan);
+ if(selection.complimentary&&(!selection.complimentary.reason.trim()||selection.complimentary.reason.length>120||(selection.complimentary.remarks?.length??0)>1000||(paymentPlan?.advanceMinor??0)>0||pricing?.corporateCode||pricing?.promoCode))throw new Error('Invalid complimentary booking details.');
  if(taxReviewToken!==undefined&&!/^[a-f0-9]{64}$/.test(taxReviewToken))throw new Error('Invalid tax review token. Request a new quote.');
  if(pricing&&(!/^[a-f0-9]{64}$/.test(pricing.dynamicQuoteToken)||(pricing.corporateCode&&pricing.promoCode)||[pricing.corporateCode,pricing.promoCode].some(code=>code!==undefined&&!/^[A-Z0-9_-]{1,40}$/.test(code))))throw new Error('Invalid reviewed pricing. Request a new quote.');
  numericId(submission.hotelId);
@@ -50,6 +53,7 @@ export function buildBookingPayload(submission:BookingSubmission):BookingPayload
   ...(pricing?{...pricing}:{}),
   ...(taxReviewToken?{taxReviewToken}:{}),
   ...(paymentPlan?{paymentPlan:{...paymentPlan}}:{}),
+  ...(selection.complimentary?{complimentary:{...selection.complimentary,reason:selection.complimentary.reason.trim()}}:{}),
  };
 }
 
@@ -64,6 +68,7 @@ export function parseBookingResult(body:unknown,submission:BookingSubmission):Co
  if(!booking.idempotentReplay&&selection.assignedRoomId&&booking.assignedRoomId!==selection.assignedRoomId)throw new Error('Booking was returned without the selected room assignment. Reconcile the existing booking before retrying.');
  if(selection.bookingSource!==undefined&&booking.bookingSource!==selection.bookingSource)throw new Error('Booking source was not confirmed. Reconcile the booking before retrying.');
  if(submission.paymentPlan&&(!booking.paymentPlan||booking.paymentPlan.advanceMinor!==submission.paymentPlan.advanceMinor||booking.paymentPlan.advanceTiming!==submission.paymentPlan.advanceTiming||booking.paymentPlan.securityMinor!==submission.paymentPlan.securityMinor))throw new Error('Booking payment plan was not confirmed. Reconcile the booking before retrying.');
+ if(selection.complimentary&&(!booking.isComplimentary||booking.complimentaryReason!==selection.complimentary.reason.trim()))throw new Error('Complimentary authorization was not confirmed. Reconcile the booking before retrying.');
  return booking;
 }
 
@@ -78,7 +83,7 @@ export async function createLiveBooking(submission:BookingSubmission):Promise<Co
 }
 
 export function makeBookingSubmission(hotelId:string,selection:BookingSelection,key:string,pricing?:ReviewedPricing,taxReviewToken?:string,paymentPlan?:BookingPaymentPlan):BookingSubmission{
- return {hotelId,selection:{...selection},key,...(pricing?{pricing:{...pricing}}:{}),...(taxReviewToken?{taxReviewToken}:{}),...(paymentPlan?{paymentPlan:{...paymentPlan}}:{})};
+ return {hotelId,selection:{...selection,...(selection.complimentary?{complimentary:{...selection.complimentary}}:{})},key,...(pricing?{pricing:{...pricing}}:{}),...(taxReviewToken?{taxReviewToken}:{}),...(paymentPlan?{paymentPlan:{...paymentPlan}}:{})};
 }
 
 const roomChoicesSchema=z.object({data:z.array(z.object({id,number:z.string(),floor:z.number().int().nullable(),status:z.enum(['available','unavailable']),reason:z.enum(['maintenance_block','reservation_conflict']).nullable()})),meta:z.object({hotelId:id,roomTypeId:id,checkIn:z.iso.date(),checkOut:z.iso.date(),advisoryOnly:z.literal(true)})});

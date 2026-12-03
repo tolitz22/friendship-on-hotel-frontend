@@ -11,6 +11,7 @@ import {useConsolidatedBillingAccounts,useBillingReservationFallback,formatBilli
 import {DemoNotice,Heading,Panel,Status} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {SettlementPanel} from '../components/SettlementPanel';
+import {ConsolidatedBillModal} from '../components/ConsolidatedBillModal';
 import {currency,statusLabel,readableDate} from '../lib/format';
 
 function LiveBilling(){
@@ -20,6 +21,7 @@ function LiveBilling(){
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
  const canRead=role==='admin'||role==='front_desk';
  const [page,setPage]=useState(1);
+ const [roomAccount,setRoomAccount]=useState<{hotelId:string;bookingId:string}|null>(null);
  const [search,setSearch]=useState('');
  const [debounced,setDebounced]=useState('');
  useEffect(()=>{
@@ -30,8 +32,12 @@ function LiveBilling(){
  const folios=useConsolidatedBillingAccounts(page,debounced);
  const fallback=useBillingReservationFallback(folios.isError,page,debounced);
  const selectedId=requestedBooking??null;
- const select=(booking:string)=>void navigate({to:'/billing',search:{booking}});
- const clear=()=>void navigate({to:'/billing',search:{}});
+ const explicitRoomAction=!!requestedAction||!!requestedPayment;
+ const showRoomAccount=!!showRoomAccount&&(explicitRoomAction||(roomAccount?.hotelId===hotelId&&roomAccount?.bookingId===selectedId));
+ const modalId=selectedId&&!showRoomAccount?selectedId:null;
+ const select=(booking:string)=>{setRoomAccount(null);void navigate({to:'/billing',search:{booking}});};
+ const clear=()=>{setRoomAccount(null);void navigate({to:'/billing',search:{}});};
+ const openRoomAccount=(booking:string)=>{if(!hotelId)return;setRoomAccount({hotelId,bookingId:booking});void navigate({to:'/billing',search:{booking}});};
  const loadingSearch=debounced!==search.trim();
  const foliosReady=folios.isSuccess&&!folios.isFetching;
  const directId=/^[1-9]\d*$/.test(search.trim())?search.trim():null;
@@ -43,7 +49,7 @@ function LiveBilling(){
   <Panel title="Access required"><p>Select an authorized hotel and sign in with a billing-enabled staff account.</p></Panel>
  </>;
  return <div className="billing-workspace">
-  {!selectedId&&<div className="billing-header">
+  {!showRoomAccount&&<div className="billing-header">
    <div><span className="rr-eyebrow">GUEST ACCOUNTS · CASHIERING</span>
     <Heading title="Guest billing" description="Find a guest, review their bill, and manage payments or checkout statements."/></div>
    <div className="billing-header-actions">
@@ -51,9 +57,9 @@ function LiveBilling(){
     <Link to="/reservations" className="rr-secondary-action"><ClipboardList size={16}/> Bookings</Link>
    </div>
   </div>}
-  {!selectedId&&<div className="billing-guidance"><Info size={18}/><p>Review existing payment records before collecting again. A recorded payment is not automatically independently verified.</p></div>}
+  {!showRoomAccount&&<div className="billing-guidance"><Info size={18}/><p>Review existing payment records before collecting again. A recorded payment is not automatically independently verified.</p></div>}
 
-    {!selectedId&&<section className="billing-index" aria-label="Guest folio directory">
+    {!showRoomAccount&&<section className="billing-index" aria-label="Guest folio directory">
    <div className="billing-section-heading">
     <div><span className="rr-eyebrow">GUEST ACCOUNTS</span><h3>Who would you like to bill?</h3>
      <p>Search by guest name or reservation reference, then select the guest account.</p></div>
@@ -125,7 +131,7 @@ function LiveBilling(){
         <span className="billing-provisional">{settlementLabel}</span>
        </div>
        <Link to="/billing" search={{booking:folio.bookingId}} className="billing-open-link"
-        aria-label={'Open folio for booking '+folio.reference}>{folio.roomCount>1?'Review room bill':'View bill'} <ArrowRight size={15}/></Link>
+        aria-label={'Open folio for booking '+folio.reference}>View bill <ArrowRight size={15}/></Link>
       </article>;
      })}
     </div>
@@ -136,7 +142,7 @@ function LiveBilling(){
     </div>}
    </>}
   </section>}
-  {selectedId?<section className="billing-selected" aria-label="Selected guest folio">
+  {selectedId&&showRoomAccount?<section className="billing-selected" aria-label="Selected guest folio">
    <div className="billing-selected-compact-nav">
     <button type="button" className="btn-inline" onClick={clear}>
      <ArrowRight size={15} style={{transform:'rotate(180deg)'}}/> Guest accounts
@@ -145,9 +151,10 @@ function LiveBilling(){
     <Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined,action:requestedAction==='checkout'?'checkout':undefined}}
      className="btn-inline">Cashier shifts <ArrowRight size={14}/></Link>
    </div>
-   <p className="billing-guidance">This detail currently shows the selected room folio. Consolidated bill details and payment collection are not yet enabled.</p>
+   <p className="billing-guidance">Room account · payment actions apply only to this room. Consolidated payment collection is not yet enabled.</p>
    <SettlementPanel key={hotelId+'-'+selectedId} bookingId={selectedId} requestedAction={requestedAction} requestedPayment={requestedPayment}/>
   </section>:null}
+  {modalId&&<ConsolidatedBillModal key={hotelId+':'+modalId} hotelId={hotelId} bookingId={modalId} onClose={clear} onRoomAccount={openRoomAccount}/>}
  </div>;
 }
 function DemoBilling(){

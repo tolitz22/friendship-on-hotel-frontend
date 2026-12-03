@@ -6,7 +6,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard} from 'lucide-react';
+import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard,CalendarDays,Moon} from 'lucide-react';
 import type {LiveRecord} from '../api/liveReservations';
 import {
  allowedOperation,assignLiveRoom,transferLiveRoom,transitionLiveStay,
@@ -51,6 +51,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   &&(h.role==='admin'||h.permissions?.includes(permission)===true||h.role==='front_desk'&&!h.permissions));
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:manager});
  const [tab,setTab]=useState<'rooms'|'actions'|'guests'|'billing'|'notes'|'history'>(deskAction==='check-in'||deskAction==='check-out'||deskAction==='extend'?'actions':'rooms');
+ const [checkInOpen,setCheckInOpen]=useState(false);
+ const checkInDialog=useRef<HTMLDialogElement>(null);
+ const openedArrivalShortcut=useRef<string|null>(null);
  const [paymentOpen,setPaymentOpen]=useState(false);
  const [paymentBusy,setPaymentBusy]=useState(false);
  const paymentDialog=useRef<HTMLDialogElement>(null);
@@ -168,6 +171,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  useEffect(()=>{
   // A front desk shortcut highlights the relevant guarded operation;
   // never execute an assignment or lifecycle transition on navigation.
+  if(deskAction!=='check-in')openedArrivalShortcut.current=null;
   if(!deskAction||deskAction==='extend')return;
   setTab(deskAction==='assign'?'rooms':'actions');
   if(deskAction==='assign'){
@@ -177,6 +181,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   const eligible=deskAction==='check-in'?record.lifecycleState==='confirmed'
    :record.lifecycleState==='checked_in';
   if(!eligible)return;
+  if(deskAction==='check-in'&&canOperate){
+   const key=hotelId+'-'+record.id;
+   if(openedArrivalShortcut.current!==key){openedArrivalShortcut.current=key;setAcknowledged(false);setCheckInOpen(true);}
+   return;
+  }
   lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
  },[deskAction,hotelId,canOperate,record.id,record.lifecycleState,record.assignedRoomId]);
  useEffect(()=>{
@@ -253,7 +262,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    }else{
     const data=await transitionLiveStay(targetHotel,record,action,action==='check-out'?confirmedDepartureAt:undefined);
     if(readSession().hotelId!==targetHotel)return;
-    setSuccess(data.status==='checked_in'?'Check-in recorded in Laravel.':'Checkout recorded. Laravel creates a checkout-clean housekeeping task.');
+    setSuccess(data.status==='checked_in'?'Guest checked in successfully.':'Checkout recorded. Laravel creates a checkout-clean housekeeping task.');
+    if(action==='check-in')checkInDialog.current?.close();
    }
    setAcknowledged(false);
    // Do not misreport a committed write as failed because a cache refresh failed.
@@ -273,6 +283,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  }
 
  useEffect(()=>{
+  const dialog=checkInDialog.current;
+  if(checkInOpen&&dialog&&!dialog.open)dialog.showModal();
+ },[checkInOpen]);
+ useEffect(()=>{
   const dialog=paymentDialog.current;
   if(paymentOpen&&dialog&&!dialog.open)dialog.showModal();
  },[paymentOpen]);
@@ -285,6 +299,12 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const actionLabel=isConfirmed?'Check in guest':isInHouse?'Complete checkout':'View stay history';
  const readinessNeeded=isConfirmed&&readinessPolicy.data?.enforceAtCheckIn===true;
  const canProceed=isConfirmed?canCheckIn:canCheckOut;
+ const nights=Math.max(0,(Date.parse(record.checkOut+'T00:00:00Z')-Date.parse(record.checkIn+'T00:00:00Z'))/86400000);
+ const canTakeArrivalPayment=!!bill&&checkoutStatement.isSuccess&&recordedBalance>0&&canOperate&&!bill.signed&&!pendingPayment&&bill.currency==='PHP';
+ const arrivalDate=(date:string)=>new Intl.DateTimeFormat('en-PH',{month:'short',day:'numeric',year:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+ function openCheckIn(){setError('');setLastOperation(null);setAcknowledged(false);setCheckInOpen(true);}
+ function closeCheckIn(){if(!inFlight.current&&!paymentBusy)checkInDialog.current?.close();}
+ function reviewArrivalRequirements(){closeCheckIn();setTab('actions');requestAnimationFrame(()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}
  const blockedReason=isConfirmed&&!canDo('booking.check_in')?'Your role does not have permission to check in.'
   :isConfirmed&&roomRestricted?'The assigned room has an active inventory or maintenance restriction.'
   :!roomAssigned&&isConfirmed?'Assign a room before check-in.'
@@ -362,11 +382,47 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       <p className="stay-security-note">This preview does not hold the room. We’ll check availability again when you assign the room.</p>
      </dialog>}
 
+ {checkInOpen&&isConfirmed&&<dialog ref={checkInDialog} className="bd-checkin-dialog" aria-labelledby="bd-checkin-title"
+  onCancel={event=>{event.preventDefault();closeCheckIn();}} onClose={()=>{setCheckInOpen(false);setAcknowledged(false);}}>
+  <header className="bd-checkin-header"><h3 id="bd-checkin-title">Check-in</h3><button type="button" className="btn-inline" aria-label="Close check-in" disabled={busy||paymentBusy} onClick={closeCheckIn}><X size={20}/></button></header>
+  <div className="bd-checkin-body">
+   <div className="bd-checkin-guest">
+    <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
+    <div className="bd-checkin-meta"><span><Moon size={15}/> {nights} {nights===1?'night':'nights'}</span><span><CalendarDays size={15}/> {arrivalDate(record.checkIn)} – {arrivalDate(record.checkOut)}</span></div>
+   </div>
+   <section className="bd-checkin-card" aria-label="Room and payment summary">
+    <div className="bd-checkin-room"><div><strong>{roomAssigned?record.assignedRoomNumber??'Room #'+record.assignedRoomId:'Room not assigned'}</strong><span>{record.roomTypeName??'Booked category'}</span></div>
+     {!roomAssigned&&canDo('booking.assign_room')?<button type="button" className="btn-inline" disabled={busy} onClick={openRoomPicker}>Assign room</button>:bill&&<strong>{billMoney(accommodationMinor)}</strong>}
+    </div>
+    {canDo('finance.read')&&<><QueryFeedback loading={checkoutStatement.isPending} error={checkoutStatement.error} onRetry={()=>void checkoutStatement.refetch()}/>
+     {bill&&<div className="bd-checkin-financials">
+      <div><small>{recordedBalance<0?'Recorded credit':pendingRecordedMinor>0?'Balance after recorded payments':'Balance due'}</small><strong className={recordedBalance>0?'bd-due':recordedBalance===0?'bd-paid':''}>{billMoney(Math.abs(recordedBalance))}</strong></div>
+      <div><small>Paid (staff confirmed)</small><strong>{billMoney(recordedPayments-pendingRecordedMinor)}</strong>{pendingRecordedMinor>0&&<small>Pending: {billMoney(pendingRecordedMinor)}</small>}</div>
+      <div><small>Booking total</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
+     </div>}
+     {pendingPayment&&<p className="bd-checkin-note">Payment review pending. Do not collect the same payment again.</p>}
+     {bill&&bill.verifiedRefundsMinor>0&&<p className="bd-checkin-note">Verified refunds: {billMoney(bill.verifiedRefundsMinor)}</p>}
+    </>}
+   </section>
+   {blockedReason&&blockedReason!=='Confirm the guest’s identity to continue.'&&<div className="bd-checkin-warning" role="status"><AlertTriangle size={17}/><div>{record.checkIn>hotelDate?'Normal check-in opens '+dateLabel(record.checkIn)+'.':blockedReason} <button type="button" className="stay-text-button" disabled={busy} onClick={reviewArrivalRequirements}>Review requirements <ArrowRight size={14}/></button></div></div>}
+   <label className="stay-confirm-check bd-checkin-ack"><input type="checkbox" checked={acknowledged} disabled={busy||paymentBusy} onChange={e=>setAcknowledged(e.target.checked)}/><span>I have verified the guest’s identity.</span></label>
+   {lastOperation==='check-in'&&error&&<p role="alert" className="stay-feedback-error"><AlertTriangle size={16}/>{error}</p>}
+  </div>
+  <footer className="bd-checkin-footer">
+   <button type="button" className="btn-inline" disabled={busy||paymentBusy} onClick={closeCheckIn}>Cancel</button>
+   <div className="bd-checkin-actions">
+    {canTakeArrivalPayment&&<button type="button" className="btn-inline" disabled={busy||paymentBusy||checkoutStatement.isFetching} onClick={()=>setPaymentOpen(true)}><CreditCard size={16}/> Take payment</button>}
+    <button type="button" className="btn-primary" disabled={!canCheckIn||paymentBusy} onClick={()=>void perform('check-in')}>{busy?'Checking in…':'Check-in'}</button>
+   </div>
+  </footer>
+ </dialog>}
+
  {paymentOpen&&bill&&<dialog ref={paymentDialog} className="bd-take-payment-dialog" aria-labelledby="bd-take-payment-title"
-  onCancel={event=>{event.preventDefault();if(!paymentBusy)paymentDialog.current?.close();}} onClose={()=>setPaymentOpen(false)}>
+  onCancel={event=>{event.preventDefault();if(!paymentBusy)paymentDialog.current?.close();}} onClose={()=>{setPaymentOpen(false);setPaymentBusy(false);}}>
   <header className="bd-take-payment-header"><h3 id="bd-take-payment-title">Take payment</h3><button type="button" className="btn-inline" aria-label="Close payment" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}><X size={20}/></button></header>
   <div className="bd-take-payment-body">
    <RecordGuestPayment key={hotelId+'-'+record.id} bookingId={record.id} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={recordedBalance} initialAmountMinor={Math.max(0,recordedBalance)} compact onBusyChange={setPaymentBusy} onCancel={()=>paymentDialog.current?.close()}
+    onRecorded={checkInOpen?()=>{paymentDialog.current?.close();if(hotelId)void refresh(hotelId).catch(()=>{});}:undefined}
     onDone={()=>{paymentDialog.current?.close();if(hotelId)void refresh(hotelId).catch(()=>{});}}/>
   </div>
  </dialog>}
@@ -382,7 +438,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
 
    </div>
    <div className="desk-tools">
-    {allowStayAction&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
+    {allowStayAction&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>isConfirmed?openCheckIn():setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
     {isInHouse&&canOperate&&hotelId&&record.assignedRoomId&&
      <StayExtensionModal key={hotelId+'-'+record.id} hotelId={hotelId} record={record} today={hotelDate}
       openOnEntry={deskAction==='extend'} disabled={busy} onSaved={()=>refresh(hotelId)}/>}
@@ -530,7 +586,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      ?<button type="button" className="stay-next-strip-button" disabled={checkoutStatement.isFetching}
        onClick={()=>void checkoutStatement.refetch()}><RefreshCw size={15}/> Retry billing</button>
      :<button type="button" className="stay-next-strip-button" disabled={isInHouse&&canDo('finance.read')&&checkoutStatement.isFetching}
-       onClick={()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'})}>
+       onClick={()=>isConfirmed?openCheckIn():lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'})}>
        {isConfirmed?'Check-in details':'Checkout details'} <ArrowRight size={15}/>
       </button>}
    </div>
@@ -673,7 +729,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       <input className="wizard-input" type="datetime-local" value={confirmedDepartureAt}
        disabled={busy} onChange={event=>setConfirmedDepartureAt(event.target.value)}/>
      </label>}
-     {!earlyDepartureWindow&&!expiredStay&&<label className="stay-confirm-check">
+     {!isConfirmed&&!earlyDepartureWindow&&!expiredStay&&<label className="stay-confirm-check">
       <input type="checkbox" checked={acknowledged} disabled={busy}
        onChange={e=>setAcknowledged(e.target.checked)}/>
       <span>{isConfirmed
@@ -681,11 +737,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        :'I confirm the guest has departed and I have reviewed the bill.'}</span>
      </label>}
      {!earlyDepartureWindow&&!expiredStay&&<div className="stay-action-footer">
-      <button type="button" className="btn-primary stay-submit-btn" disabled={!canProceed}
-       onClick={()=>void perform(isConfirmed?'check-in':'check-out')}>
+      <button type="button" className="btn-primary stay-submit-btn" disabled={isConfirmed?busy:!canProceed}
+       onClick={()=>isConfirmed?openCheckIn():void perform('check-out')}>
        {busy?'Saving…':actionLabel} <ArrowRight size={17}/>
       </button>
-      {blockedReason&&<span className="stay-blocked-hint">{isConfirmed&&record.checkIn>hotelDate
+      {blockedReason&&(!isConfirmed||blockedReason!=='Confirm the guest’s identity to continue.')&&<span className="stay-blocked-hint">{isConfirmed&&record.checkIn>hotelDate
        ?'Normal check-in opens '+dateLabel(record.checkIn)+'.'
        :blockedReason}</span>}
      </div>}

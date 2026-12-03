@@ -13,10 +13,10 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange,onCancel}:{
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange,onCancel,onRecorded}:{
  bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
  onDone?:()=>void;
- checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;onCancel?:()=>void;
+ checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;onCancel?:()=>void;onRecorded?:()=>void;
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -78,6 +78,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    client.invalidateQueries({queryKey:['live','payment-safety',hotelId,bookingId]}),
    client.invalidateQueries({queryKey:['live','folio-ledger',hotelId]}),
    client.invalidateQueries({queryKey:['live','billing-folios',hotelId]}),
+   client.invalidateQueries({queryKey:['live','transactions',hotelId]}),
   ]).catch(()=>{});
  };
  async function startShift(){
@@ -129,6 +130,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    receiptReference.current=makeReference();
    setAmount('');setTendered('');setBankReference('');setConfirmed(false);
    refresh();
+   onRecorded?.();
   }catch(e){
    if(readSession().hotelId===hotelId)setError(
     (e instanceof Error?e.message:'The payment result could not be confirmed.')+

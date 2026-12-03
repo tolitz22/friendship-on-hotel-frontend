@@ -33,6 +33,7 @@ const schema=z.object({data:z.object({
  hotelId:id,bookingId:id,requestedBookingId:id,groupId:id.nullable(),reference:text,
  roomCount:z.number().int().positive(),rooms:z.array(room),currencies:z.array(amounts.extend({currency})),
  receipts:z.array(receipt).default([]),
+ checkout:z.object({financiallyEligible:z.boolean(),rooms:z.array(z.object({bookingId:id,reference:text,financiallyEligible:z.boolean(),reason:nullable}))}).optional(),
  complete:z.boolean(),allFoliosSigned:z.boolean(),allFoliosFinanciallyClear:z.boolean(),
 }),meta:z.object({readOnly:z.literal(true),finalInvoice:z.literal(false),postsTransactions:z.literal(false),crossRoomAllocationPerformed:z.literal(false)})});
 export function parseConsolidatedBill(raw:unknown,hotelId:string,bookingId:string){
@@ -52,6 +53,11 @@ export function parseConsolidatedBill(raw:unknown,hotelId:string,bookingId:strin
   }))throw new Error('Consolidated totals do not reconcile to the room folios.');
  }
  if(data.rooms.some(r=>r.amounts&&!data.currencies.some(c=>c.currency===r.currency)))throw new Error('Missing currency totals.');
+ if(data.checkout&&(data.checkout.rooms.length!==data.roomCount
+  ||new Set(data.checkout.rooms.map(r=>r.bookingId)).size!==data.roomCount
+  ||data.checkout.rooms.some(r=>!data.rooms.some(member=>member.bookingId===r.bookingId))
+  ||data.checkout.financiallyEligible!==(data.complete&&data.checkout.rooms.every(r=>r.financiallyEligible))))
+  throw new Error('Checkout readiness does not match the booking rooms.');
  const seen=new Set<string>();
  if(new Set(data.receipts.map(r=>r.receiptId)).size!==data.receipts.length)throw new Error('Duplicate receipt.');
  for(const receipt of data.receipts){
@@ -66,8 +72,8 @@ export function parseConsolidatedBill(raw:unknown,hotelId:string,bookingId:strin
  }
  return data;
 }
-export function useConsolidatedBill(hotelId:string,bookingId:string){
- return useQuery({queryKey:['live','consolidated-bill',hotelId,bookingId],enabled:!!hotelId&&id.safeParse(bookingId).success,
+export function useConsolidatedBill(hotelId:string,bookingId:string,enabled=true){
+ return useQuery({queryKey:['live','consolidated-bill',hotelId,bookingId],enabled:enabled&&!!hotelId&&id.safeParse(bookingId).success,
   retry:false,staleTime:0,refetchOnMount:'always',queryFn:async()=>{
    if(readSession().hotelId!==hotelId)throw new Error('Selected property changed.');
    const raw=await getJson<unknown>(hotelPath('/bookings/'+bookingId+'/consolidated-bill'));

@@ -39,6 +39,15 @@ export function BookingChannelAnalyticsPanel({hotelId}:{hotelId:string}){
     <div><span>Website checkout conversion</span><strong>{percent(data.website.checkoutConversionRate)}</strong></div>
    </div>
    <p className="report-hint">Booking counts use hotel-local creation dates and current statuses. Revenue uses accounting business dates, includes posted corrections and is not certified closed-day revenue. Direct includes phone, email and Facebook; OTA includes Agoda, Booking.com and Airbnb.</p>
+   <h3>Complimentary stays</h3>
+   {data.complimentary?<><div className="report-financial-grid">
+    <div><span>Complimentary room reservations</span><strong>{data.complimentary.roomReservations}</strong></div>
+    <div><span>Scheduled complimentary room nights</span><strong>{data.complimentary.bookedRoomNights}</strong></div>
+    <div><span>Scheduled nights of checked-out stays</span><strong>{data.complimentary.checkedOutScheduledRoomNights}</strong></div>
+    <div><span>Waived accommodation value · arrival cohort</span><strong>{money(data.complimentary.arrivalCohortWaivedValueMinor)}</strong><small className="cell-note">{data.complimentary.arrivalRoomReservations} arriving room reservations</small></div>
+   </div>
+   {data.complimentary.arrivalCohortMissingValueCount>0&&<p role="status" className="report-hint">Waived value unavailable: {data.complimentary.arrivalCohortMissingValueCount} arriving room reservations have missing or incompatible currency values.</p>}
+   <p className="report-hint">Room reservations include confirmed, in-house and checked-out stays overlapping the selected dates, excluding cancellations and no-shows. Each room is counted separately. Scheduled nights are not verified physical occupancy. Waived value covers the entire current stay for room reservations arriving within the date range, including extensions; it is not earned revenue or a nightly accounting allocation.</p></>:<p role="status" className="report-hint">Complimentary reporting is unavailable on the connected backend.</p>}
    <h3>Booking mix</h3>
    <div className="report-bars">{data.channels.map(row=><div className="report-bar-row" key={row.channel}>
     <span>{labels[row.channel]}</span><div className="report-bar-track"><div style={{width:(total?row.bookings/total*100:0)+'%'}}/></div><strong>{row.bookings}</strong>

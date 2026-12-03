@@ -119,3 +119,20 @@ export async function createGroupBooking(input:GroupBookingInput):Promise<GroupB
   throw new Error('The created group belongs to another hotel.');
  return payload.data;
 }
+
+export type AdditionalRoomInput={idempotencyKey:string;roomTypeId:number;ratePlanId:number;assignedRoomId?:number;checkIn:string;checkOut:string;expectedMinor:number;currency:'PHP';taxReviewToken?:string;dynamicQuoteToken?:string};
+export function useBookingRoomGroup(bookingId:string,enabled=true){
+ const {hotelId}=readSession();
+ return useQuery({queryKey:['live','booking-room-group',hotelId,bookingId],enabled:enabled&&!!hotelId&&id.safeParse(bookingId).success,
+ queryFn:async()=>{
+  const data=z.object({data:group.nullable()}).parse(await getJson<unknown>(hotelPath('/bookings/'+bookingId+'/room-group'))).data;
+  if(readSession().hotelId!==hotelId||data&&(data.hotelId!==hotelId||!data.rooms.some(r=>r.bookingId===bookingId)))throw new Error('Unexpected booking group.');
+  return data;
+ },retry:false,staleTime:0});
+}
+export async function addBookingRoom(hotelId:string,bookingId:string,input:AdditionalRoomInput){
+ if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
+ const data=z.object({data:group}).parse(await requestJson<unknown>(hotelPath('/bookings/'+bookingId+'/additional-rooms'),{method:'POST',body:input})).data;
+ if(readSession().hotelId!==hotelId||data.hotelId!==hotelId||!data.rooms.some(r=>r.bookingId===bookingId))throw new Error('Unexpected booking group. Reconcile the request before retrying.');
+ return data;
+}

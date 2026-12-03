@@ -13,10 +13,10 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange}:{
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange,onCancel}:{
  bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
  onDone?:()=>void;
- checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;
+ checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;onCancel?:()=>void;
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -25,6 +25,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const client=useQueryClient();
  const [method,setMethod]=useState<Method>('cash');
  const [methodChosen,setMethodChosen]=useState(!compact);
+ const [showShiftSetup,setShowShiftSetup]=useState(!compact);
  const [amount,setAmount]=useState(()=>currency==='PHP'&&(initialAmountMinor??(checkoutContext?recordedDifferenceMinor:0))>0?((initialAmountMinor??recordedDifferenceMinor)/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
  const [bankReference,setBankReference]=useState('');
@@ -155,6 +156,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     shift.data?(compact?null:<p className="billing-active-shift"><CheckCircle2 size={17}/>
      Your cash drawer is open · Shift #{shift.data.id}. This receipt will be recorded under your account.</p>):
     <div className="billing-open-shift">
+     {compact&&!showShiftSetup?<><p>Start your cash session before accepting cash.</p><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowShiftSetup(true)}>Start cash session <ArrowRight size={14}/></button></>:<>
      <div><strong>Open your cash drawer first</strong>
       <p>Cash payments must be recorded in your own shift. Count the money already in your drawer before opening it.</p></div>
      <label>Opening cash in drawer (₱)
@@ -168,6 +170,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
       disabled={busy||floatMinor===null||!openingConfirmed}>{busy?'Opening…':'Open my cash drawer'}</button>
      <Link to="/cashier-shifts" search={{booking:bookingId,hotel:hotelId??undefined,action:checkoutContext?'checkout':undefined}}>
       View cashier shifts <ArrowRight size={14}/></Link>
+     </>}
     </div>}
   </div>}
   {methodChosen&&method==='cash'&&shift.data&&!shift.data.cashTenderTrackingSupported&&
@@ -250,14 +253,15 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
     I checked the guest, the payment amount and {method==='cash'?'the cash received':'the transfer reference'}.
    </label>
-   <button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>
-    {busy?'Recording…':compact?'Take payment':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>
-   </button>
+   {!compact&&<button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>
+    {busy?'Recording…':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>
+   </button>}
    <p className="billing-payment-explanation"><Info size={15}/>
     {method==='cash'
      ?'Your receipt saves the cash given, change returned and net collected amount. The guest payment is recorded immediately; cash counting and independent drawer reconciliation happen separately at shift close.'
      :'Recording a transfer reference does not confirm that the money reached the hotel’s bank account.'}</p>
   </div>}
+  {compact&&<div className="compact-payment-actions"><button type="button" className="btn-inline" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>{busy?'Recording…':'Take payment'}</button></div>}
   </>}
   {notice&&<div className="billing-payment-complete" role="status">
    <p className="billing-payment-success"><CheckCircle2 size={17}/>{notice}</p>

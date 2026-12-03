@@ -6,6 +6,7 @@ import {z} from 'zod';
 import type {LiveRecord} from '../api/liveReservations';
 import {hotelPath,readSession} from '../api/session';
 import {addDays} from '../features/reservations/calendarDate';
+import {useHotelAuth} from './AuthProvider';
 import {dateLabel} from '../lib/format';
 
 const amount=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -18,6 +19,7 @@ const taxChargeSchema=z.object({
 type ExtensionQuote = {
  checkOut:string;nights:number;nightlyMinor:number;subtotalMinor:number;currency:string;saved:boolean;
  taxChargePlan?:z.infer<typeof taxChargeSchema>;
+ isComplimentary?:boolean;waivedRoomValueMinor?:number;
  quoteToken?:string;nightlyRates?:{date:string;amountMinor:number;source:string;ruleId:string|null}[];
 };
 
@@ -33,15 +35,24 @@ export function validateExtensionTaxQuote(quote:ExtensionQuote,departure:string)
  throw new Error('The extension tax totals could not be verified. Review again.');
 }
 
+export function validateComplimentaryExtensionQuote(quote:ExtensionQuote,complimentary:boolean){
+ if(complimentary!== (quote.isComplimentary===true))throw new Error('The extension pricing classification changed. Reload the booking.');
+ if(complimentary&&(quote.nightlyMinor!==0||quote.subtotalMinor!==0||quote.taxChargePlan!==undefined||!quote.quoteToken||!/^[a-f0-9]{64}$/.test(quote.quoteToken)||!amount.safeParse(quote.waivedRoomValueMinor).success))throw new Error('The complimentary extension waiver could not be verified.');
+}
+
 export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disabled=false,hideTrigger=false,onDismiss,onSaved}:{
- hotelId:string;record:Pick<LiveRecord,'id'|'reference'|'checkOut'>;today:string;
+ hotelId:string;record:Pick<LiveRecord,'id'|'reference'|'checkOut'|'isComplimentary'>;today:string;
  openOnEntry?:boolean;disabled?:boolean;hideTrigger?:boolean;onDismiss?:()=>void;onSaved:()=>void|Promise<void>;
 }){
  const client=useQueryClient();
+ const {user}=useHotelAuth();
+ const comp=record.isComplimentary===true;
+ const canAuthorize=!comp||!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const titleId=useId();
  const dialog=useRef<HTMLDialogElement>(null);
  const trigger=useRef<HTMLButtonElement>(null);
  const minimum=addDays(record.checkOut>today?record.checkOut:today,1);
+ const [authorized,setAuthorized]=useState(false);
  const [date,setDate]=useState(minimum);
  const [quote,setQuote]=useState<ExtensionQuote|null>(null);
  const [message,setMessage]=useState('');
@@ -50,17 +61,18 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
  const requestInProgress=useRef(false);
  const quoteDeparture=useRef('');
  useEffect(()=>{
-  if(openOnEntry&&!dialog.current?.open)dialog.current?.showModal();
- },[openOnEntry]);
+  if(openOnEntry&&canAuthorize&&!dialog.current?.open)dialog.current?.showModal();
+ },[openOnEntry,canAuthorize]);
 
  function open(){
-  setDate(minimum);setQuote(null);setError('');setMessage('');
+  if(!canAuthorize)return;
+  setAuthorized(false);setDate(minimum);setQuote(null);setError('');setMessage('');
   dialog.current?.showModal();
  }
 
  async function submit(save:boolean){
-  if(requestInProgress.current||date<minimum||readSession().hotelId!==hotelId)return;
-  if(save&&(!quote||quoteDeparture.current!==record.checkOut))return;
+  if(!canAuthorize||requestInProgress.current||date<minimum||readSession().hotelId!==hotelId)return;
+  if(save&&(!quote||quoteDeparture.current!==record.checkOut||(comp&&!authorized)))return;
   requestInProgress.current=true;setBusy(true);setError('');setMessage('');
   try{
    const result=await requestJson<{data:ExtensionQuote}>(hotelPath('/bookings/'+record.id+'/extend-stay'),{
@@ -71,8 +83,10 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
     },
    });
    if(readSession().hotelId!==hotelId)return;
+   validateComplimentaryExtensionQuote(result.data,comp);
+   if(result.data.checkOut!==date)throw new Error('The extension dates changed. Reconcile the booking before retrying.');
    if(result.data.saved){
-    setQuote(null);setMessage('Stay extended. New departure: '+dateLabel(result.data.checkOut)+'. The added nights are on the guest bill.');
+    setQuote(null);setMessage('Stay extended. New departure: '+dateLabel(result.data.checkOut)+(comp?'. Additional accommodation charges: zero.':'. The added nights are on the guest bill.'));
     // Extension changes stay dates, nightly charges and the financial statement.
     // Clear every billing view before it can show a stale quote.
     await Promise.all([
@@ -90,7 +104,7 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
    }else{
     if(result.data.checkOut!==date)throw new Error('The extension dates changed. Review again.');
     validateExtensionTaxQuote(result.data,record.checkOut);
-    quoteDeparture.current=record.checkOut;setQuote(result.data);
+    quoteDeparture.current=record.checkOut;setAuthorized(false);setQuote(result.data);
    }
   }catch(cause){
    setQuote(null);setError(cause instanceof Error?cause.message:'Could not extend this stay.');
@@ -99,7 +113,7 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
  const canConfirm=!!quote&&quoteDeparture.current===record.checkOut;
  const currency=new Intl.NumberFormat('en-PH',{style:'currency',currency:quote?.currency??'PHP'});
  return <>
-  {!hideTrigger&&<button ref={trigger} type="button" className="btn-inline" aria-haspopup="dialog" disabled={disabled}
+  {!hideTrigger&&<button ref={trigger} type="button" className="btn-inline" aria-haspopup="dialog" disabled={disabled||!canAuthorize} title={!canAuthorize?'Administrator authorization required for complimentary extensions':undefined}
    onClick={open}>Extend stay <ArrowRight size={15}/></button>}
   <dialog ref={dialog} className="billing-action-modal" aria-labelledby={titleId}
    style={{position:'fixed',inset:0,margin:'auto',width:'min(480px, calc(100% - 32px))',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',color:'var(--text)'}}
@@ -107,7 +121,7 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
    onClose={()=>{trigger.current?.focus();onDismiss?.();}}>
    <header className="billing-action-modal-header">
     <div><h3 id={titleId}>Extend stay</h3>
-     <p>{record.reference} · Current departure {dateLabel(record.checkOut)}</p></div>
+     <p>{comp?'Complimentary · ':''}{record.reference} · Current departure {dateLabel(record.checkOut)}</p></div>
     <button type="button" className="billing-modal-dismiss" aria-label="Close extend stay"
      disabled={busy} onClick={()=>dialog.current?.close()}><X size={20}/></button>
    </header>
@@ -117,15 +131,15 @@ export function StayExtensionModal({hotelId,record,today,openOnEntry=false,disab
   <form className="billing-payment-fields" onSubmit={event=>{event.preventDefault();void submit(canConfirm);}}>
    <label className="night-audit-date">New departure date
     <input className="wizard-input" type="date" required min={minimum} value={date} disabled={busy}
-     onChange={event=>{setDate(event.target.value);setQuote(null);setError('');setMessage('');}}/>
+     onChange={event=>{setDate(event.target.value);setAuthorized(false);setQuote(null);setError('');setMessage('');}}/>
    </label>
    {canConfirm&&<section aria-label="Extension price review"><h4>Added nights · {quote.nights}</h4>
     {quote.taxChargePlan?<p className="desk-muted">Entered rates are shown below; the reviewed total includes applicable tax.</p>:null}
-    {quote.nightlyRates?quote.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{dateLabel(night.date)} · {night.source.replaceAll('_',' ')}</span><strong>{currency.format(night.amountMinor/100)}</strong></div>):<p>{quote.nights} × {currency.format(quote.nightlyMinor/100)}</p>}
+    {comp?<><div className="rb-summary-row"><span>Original value of added nights</span><strong>{currency.format((quote.waivedRoomValueMinor??0)/100)}</strong></div><div className="rb-summary-row"><span>Complimentary waiver</span><strong>−{currency.format((quote.waivedRoomValueMinor??0)/100)}</strong></div></>:quote.nightlyRates?quote.nightlyRates.map(night=><div className="rb-summary-row" key={night.date}><span>{dateLabel(night.date)} · {night.source.replaceAll('_',' ')}</span><strong>{currency.format(night.amountMinor/100)}</strong></div>):<p>{quote.nights} × {currency.format(quote.nightlyMinor/100)}</p>}
     {quote.taxChargePlan&&<><div className="rb-summary-row"><span>Net room revenue</span><strong>{currency.format(quote.taxChargePlan.plan.netMinor/100)}</strong></div>
     <div className="rb-summary-row"><span>VAT</span><strong>{currency.format(quote.taxChargePlan.plan.vatMinor/100)}</strong></div></>}
-    <div className="rb-summary-row"><span>{quote.taxChargePlan?'Additional charges including tax':'Additional room charges'}</span><strong>{currency.format(quote.subtotalMinor/100)}</strong></div><p className="desk-muted">Original room charges and recorded payments remain unchanged. Added room charges are saved only after confirmation.</p></section>}
-   <button type="submit" className="btn-primary" disabled={busy||date<minimum}>
+    <div className="rb-summary-row"><span>{quote.taxChargePlan?'Additional charges including tax':'Additional room charges'}</span><strong>{currency.format(quote.subtotalMinor/100)}</strong></div><p className="desk-muted">{comp?'No additional accommodation charges will be recorded. Existing payments remain unchanged.':'Original room charges and recorded payments remain unchanged. Added room charges are saved only after confirmation.'}</p>{comp&&<label className="stay-confirm-check"><input type="checkbox" checked={authorized} disabled={busy} onChange={e=>setAuthorized(e.target.checked)}/> I authorize the complimentary waiver for these additional nights.</label>}</section>}
+   <button type="submit" className="btn-primary" disabled={!canAuthorize||busy||date<minimum||(canConfirm&&comp&&!authorized)}>
     {busy?'Working…':canConfirm?'Confirm extension':'Check availability and rate'}
    </button>
    {error&&<p role="alert" className="stay-feedback-error">{error}</p>}

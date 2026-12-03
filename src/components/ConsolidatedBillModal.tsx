@@ -14,6 +14,7 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
  const [busy,setBusy]=useState(false);
  const q=useConsolidatedBill(hotelId,bookingId);
  const bill=q.isError?undefined:q.data;
+ const consolidatedIds=new Set(bill?.receipts.flatMap(receipt=>receipt.roomPayments.map(p=>p.paymentId))??[]);
  useEffect(()=>{
   const dialog=ref.current,previous=document.activeElement;
   dialog?.showModal();
@@ -36,8 +37,21 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
     </section>)}</div>
     <p className="cb-note">{bill.allFoliosSigned?'All room folios have valid signed settlements.':bill.allFoliosFinanciallyClear?'Room folios financially clear; final sign-off is separate.':'Review individual room financial obligations before checkout.'} This is a recorded account summary, not a final tax invoice.</p>
     {bill.complete&&bill.currencies.length===1&&(collect||bill.currencies[0].outstandingRecordedChargesMinor>0)&&
-     (collect?<ConsolidatedPaymentForm hotelId={hotelId} bookingId={bookingId} currency={bill.currencies[0].currency} outstanding={bill.currencies[0].outstandingRecordedChargesMinor} onBusy={setBusy} onRecorded={()=>void q.refetch()}/>:<button type="button" className="btn-primary" onClick={()=>setCollect(true)}>Take payment</button>)}
+     (collect?<ConsolidatedPaymentForm hotelId={hotelId} bookingId={bookingId} currency={bill.currencies[0].currency} outstanding={bill.currencies[0].outstandingRecordedChargesMinor} onBusy={setBusy} onRecorded={()=>{setTab('payments');void q.refetch();}}/>:<button type="button" className="btn-primary" onClick={()=>setCollect(true)}>Take payment</button>)}
     <nav className="cb-tabs" aria-label="Bill details">{(['charges','payments','deposits'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='deposits'?'Deposits & refunds':statusLabel(t)}</button>)}</nav>
+    {tab==='payments'&&bill.receipts.length>0&&<section className="cb-room" aria-label="Consolidated receipts">
+     <h3>Consolidated receipts</h3>
+     {bill.receipts.map(receipt=><article className="cb-receipt" key={receipt.receiptId}>
+      <div className="cb-line"><span><strong>{receipt.reference}</strong><small>{statusLabel(receipt.method)} · {receipt.actorName??'Staff name unavailable'} · {receipt.createdAt}</small><small>Original collection · current room payment statuses below</small></span><strong>{formatBillingMoney(receipt.amountMinor,receipt.currency)}</strong></div>
+      <details><summary>{receipt.roomPayments.length} room allocation(s)</summary>
+       {receipt.roomPayments.map(p=>{
+        const room=bill.rooms.find(r=>r.bookingId===p.bookingId);
+        const current=room?.statement?.payments.find(item=>item.id===p.paymentId);
+        return <div className="cb-line" key={p.paymentId}><span>{room?.roomNumber?'Room '+room.roomNumber:room?.reference??p.bookingId}<small>{statusLabel(current?.status??'requires_review')}</small></span><strong>{formatBillingMoney(p.amountMinor,receipt.currency)}</strong></div>;
+       })}
+      </details>
+     </article>)}
+    </section>}
     {bill.rooms.map(room=><section className="cb-room" key={room.bookingId}>
      <header><div><h3>{room.roomNumber?'Room '+room.roomNumber:room.roomTypeName??'Unassigned room'}</h3><small>{room.reference} · {readableDate(room.checkIn)} – {readableDate(room.checkOut)} · {statusLabel(room.status)}</small>{room.isComplimentary&&<p>Complimentary accommodation</p>}</div>
       {room.statement&&<button type="button" className="btn-inline" disabled={busy||collect} onClick={()=>onRoomAccount(room.bookingId)}>Room account</button>}</header>
@@ -49,8 +63,8 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
        <div className="cb-line cb-total"><span>Room total</span><strong>{formatBillingMoney(room.amounts.netRecordedChargesMinor,room.currency)}</strong></div>
       </>}
       {tab==='payments'&&<>
-       {room.statement.payments.map(p=><div className="cb-line" key={p.id}><span>{statusLabel(p.method)} · {statusLabel(p.status)}<small>{p.reference??'No reference'} · {p.verificationStatus?statusLabel(p.verificationStatus):'No independent verification'}</small></span><strong>{formatBillingMoney(p.amountMinor,room.currency!)}</strong></div>)}
-       {!room.statement.payments.length&&<p>No recorded payments.</p>}
+       {room.statement.payments.filter(p=>!consolidatedIds.has(p.id)).map(p=><div className="cb-line" key={p.id}><span>{statusLabel(p.method)} · {statusLabel(p.status)}<small>{p.reference??'No reference'} · {p.verificationStatus?statusLabel(p.verificationStatus):'No independent verification'}</small></span><strong>{formatBillingMoney(p.amountMinor,room.currency!)}</strong></div>)}
+       {!room.statement.payments.some(p=>!consolidatedIds.has(p.id))&&<p>{room.statement.payments.length?'Included in consolidated receipts above.':'No recorded payments.'}</p>}
       </>}
       {tab==='deposits'&&<>
        <div className="cb-line"><span>Verified unallocated funds</span><strong>{formatBillingMoney(room.amounts.unallocatedVerifiedDepositsMinor,room.currency)}</strong></div>

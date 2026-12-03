@@ -29,7 +29,6 @@ const daily=[
  {to:'/' as const,label:'Overview',icon:LayoutDashboard},
  {to:'/front-desk' as const,label:'Front desk',icon:Hotel},
  {to:'/reservations' as const,label:'Bookings',icon:CalendarDays},
- {to:'/group-reservations' as const,label:'Group Bookings',icon:CalendarRange},
  {to:'/room-calendar' as const,label:'Room calendar',icon:CalendarRange},
  {to:'/rooms' as const,label:'Rooms & readiness',icon:BedDouble},
  {to:'/guests' as const,label:'Guests',icon:Users},
@@ -41,7 +40,7 @@ const daily=[
  {to:'/occupancy-verification' as const,label:'Occupancy checks',icon:ClipboardCheck},
  {to:'/occupancy-coverage' as const,label:'Occupancy report',icon:ClipboardList},
 ];
-const primaryPaths=['/messages','/','/front-desk','/reservations','/group-reservations','/room-calendar','/rooms','/billing'];
+const primaryPaths=['/messages','/','/front-desk','/reservations','/room-calendar','/rooms','/billing'];
 const primaryDaily=daily.filter(item=>primaryPaths.includes(item.to));
 const secondaryDaily=daily.filter(item=>!primaryPaths.includes(item.to)&&item.to!=='/cashier-shifts');
 const cashControls=daily.filter(item=>item.to==='/cashier-shifts');
@@ -303,11 +302,9 @@ export function AppShell(){
      {canViewWorkspacePath(role,'/room-calendar',effectivePermissions)&&<Link to="/room-calendar">Room calendar <ArrowRight size={13}/></Link>}
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/front-desk',effectivePermissions)&&<Link to="/front-desk">Front desk <ArrowRight size={13}/></Link>}
     </>:pathname==='/room-calendar'?<>
-     {canViewWorkspacePath(role,'/group-reservations',effectivePermissions)&&<Link to="/group-reservations">Group Bookings <ArrowRight size={13}/></Link>}
      {canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}
      {canViewWorkspacePath(role,'/rooms',effectivePermissions)&&<Link to="/rooms">Room readiness <ArrowRight size={13}/></Link>}
     </>:pathname==='/billing'?<>
-     {canViewWorkspacePath(role,'/group-reservations',effectivePermissions)&&<Link to="/group-reservations">Group Bookings <ArrowRight size={13}/></Link>}
      {canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}
 
     </>:pathname==='/housekeeping'?<>
@@ -316,7 +313,6 @@ export function AppShell(){
     </>:<>
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/front-desk',effectivePermissions)&&<Link to="/front-desk">Front desk <ArrowRight size={13}/></Link>}
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}
-     {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/group-reservations',effectivePermissions)&&<Link to="/group-reservations">Group Bookings <ArrowRight size={13}/></Link>}
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/room-calendar',effectivePermissions)&&<Link to="/room-calendar">Room calendar <ArrowRight size={13}/></Link>}
      {role==='housekeeping'&&canViewWorkspacePath(role,'/housekeeping',effectivePermissions)&&<Link to="/housekeeping">Cleaning tasks <ArrowRight size={13}/></Link>}
      {role==='maintenance'&&canViewWorkspacePath(role,'/maintenance',effectivePermissions)&&<Link to="/maintenance">Work orders <ArrowRight size={13}/></Link>}

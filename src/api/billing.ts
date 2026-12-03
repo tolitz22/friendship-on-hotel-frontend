@@ -117,3 +117,34 @@ export function useBillingReservationFallback(enabled:boolean,page:number,search
   retry:false,
  });
 }
+
+const consolidatedAccount=z.object({
+ bookingId:id,reference:z.string(),guestName:z.string().nullable(),groupId:id.nullable(),
+ roomCount:z.number().int().positive(),complete:z.boolean(),checkIn:z.string(),checkOut:z.string(),
+ status:z.string(),currencies:z.array(z.object({
+  currency:z.string().regex(/^[A-Z]{3}$/),netRecordedChargesMinor:z.number().int(),
+  staffConfirmedPaymentsMinor:z.number().int().nonnegative(),pendingReviewPaymentsMinor:z.number().int().nonnegative(),
+  outstandingMinor:z.number().int().nonnegative(),
+ })),signed:z.boolean(),guestBillSettled:z.boolean(),provisionalOnly:z.literal(true),
+});
+const consolidatedList=z.object({
+ data:z.array(consolidatedAccount),
+ meta:list.shape.meta.extend({grouped:z.literal(true),hotelId:id}),
+});
+export type ConsolidatedBillingAccount=z.infer<typeof consolidatedAccount>;
+export function useConsolidatedBillingAccounts(page:number,search:string){
+ const {hotelId}=readSession();
+ return useQuery({
+  queryKey:['live','billing-folios',hotelId,'consolidated',page,search],
+  enabled:!!hotelId,
+  queryFn:async()=>{
+   const result=consolidatedList.parse(await getJson<unknown>(hotelPath('/finance/folios'),{
+    page,per_page:20,search:search||undefined,grouped:1,
+   }));
+   if(readSession().hotelId!==hotelId||result.meta.hotelId!==hotelId||result.meta.page!==page
+    ||new Set(result.data.map(item=>item.bookingId)).size!==result.data.length)
+    throw new Error('Consolidated accounts do not match the requested hotel or page.');
+   return result;
+  },retry:false,staleTime:0,refetchOnMount:'always',
+ });
+}

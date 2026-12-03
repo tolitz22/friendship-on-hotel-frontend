@@ -27,7 +27,7 @@ const record=z.object({
  createdAt:z.string().nullable().optional(),updatedAt:z.string().nullable().optional(),createdDate:day.nullable().optional(),
  lifecycleState:z.string().nullable(),
  listOverview:z.object({groupId:id.nullable(),rooms:z.array(z.object({bookingId:id,number:z.string().nullable()})),registeredGuests:natural,checkIn:day,checkOut:day,mixedStatus:z.boolean(),amounts:z.array(z.object({currency:z.string().regex(/^[A-Z]{3}$/),totalMinor:z.number().int(),balanceMinor:z.number().int(),pendingMinor:natural})).nullable()}).optional(),
- bookingSource:bookingSourceSchema.optional(),
+ bookingSource:bookingSourceSchema.optional(),isComplimentary:z.boolean().optional(),complimentaryReason:z.string().nullable().optional(),complimentaryRoomValueMinor:z.number().nullable().optional(),
  paymentPlan:paymentPlanSchema.nullable().optional(),
  noShowEligibleAt:z.iso.datetime({offset:true}).nullable().optional(),
  noShowReviewRequired:z.boolean().optional(),

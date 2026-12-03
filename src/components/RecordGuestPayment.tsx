@@ -28,6 +28,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const [showShiftSetup,setShowShiftSetup]=useState(!compact);
  const [amount,setAmount]=useState(()=>currency==='PHP'&&(initialAmountMinor??(checkoutContext?recordedDifferenceMinor:0))>0?((initialAmountMinor??recordedDifferenceMinor)/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
+ const [trackTender,setTrackTender]=useState(!compact);
  const [bankReference,setBankReference]=useState('');
  const [openingFloat,setOpeningFloat]=useState('0.00');
  const [confirmed,setConfirmed]=useState(false);
@@ -52,7 +53,8 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const alreadyRecordedMinor=activePayments.reduce((sum,p)=>sum+p.amountMinor,0);
  const pendingMinor=activePayments.filter(p=>p.status==='pending_review')
   .reduce((sum,p)=>sum+p.amountMinor,0);
- const tenderedMinor=currency==='PHP'?parseBillingAmount(tendered):null;
+ // Exact cash is explicitly acknowledged by staff; never invent tender/change.
+ const tenderedMinor=trackTender?(currency==='PHP'?parseBillingAmount(tendered):null):amountMinor;
  const floatMinor=openingFloat==='0'||openingFloat==='0.00'?0:parseBillingAmount(openingFloat);
  const changeMinor=calculateCashChange(amountMinor,tenderedMinor);
  const overDifference=amountMinor!==null&&recordedDifferenceMinor>0&&amountMinor>recordedDifferenceMinor;
@@ -109,13 +111,13 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     });
     if(readSession().hotelId!==hotelId)return;
     cashConfirmed=result.status==='staff_confirmed';
-    setNotice('Cash receipt #'+result.paymentId+' saved. Cash handed over: '+
+    setNotice(trackTender?'Cash receipt #'+result.paymentId+' saved. Cash handed over: '+
      formatBillingMoney(result.cashTenderedMinor??tenderedMinor!,currency)+
      '. Change to return: '+formatBillingMoney(result.changeGivenMinor??changeMinor,currency)+
      '. Net cash added to drawer: '+formatBillingMoney(result.netReceiptMinor??amountMinor,currency)+
      (result.status==='staff_confirmed'
       ?'. Cash payment accepted. The drawer still needs an independent shift reconciliation.'
-      :'. Payment evidence awaits the required manager review.'));
+      :'. Payment evidence awaits the required manager review.'):'Cash receipt #'+result.paymentId+' saved: '+formatBillingMoney(result.netReceiptMinor??amountMinor,currency)+(cashConfirmed?'. Payment accepted.':'. Payment awaits the required review.'));
    }else{
     await recordBankEvidence(bookingId,requestKey,bankReference.trim(),amountMinor,
      potentialDuplicate&&allowSecond?duplicateReason.trim():undefined);
@@ -216,11 +218,12 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     <input className="wizard-input" inputMode="decimal" disabled={busy} value={amount}
      placeholder="0.00" onChange={e=>{setAmount(e.target.value);resetAttempt();}}/>
    </label>}
-   {method==='cash'&&<label>Cash handed to you (₱)
+   {compact&&method==='cash'&&<button type="button" className="btn-inline compact-tender-toggle" disabled={busy} aria-expanded={trackTender} onClick={()=>{setTrackTender(v=>!v);setTendered('');resetAttempt();}}>{trackTender?'Use exact cash amount':'Record cash tender and change'}</button>}
+   {method==='cash'&&trackTender&&<label>Cash handed to you (₱)
     <input className="wizard-input" inputMode="decimal" disabled={busy} value={tendered}
      placeholder="0.00" onChange={e=>{setTendered(e.target.value);resetAttempt();}}/>
    </label>}
-   {method==='cash'&&<div className="billing-change-summary" role="status">
+   {method==='cash'&&trackTender&&<div className="billing-change-summary" role="status">
     <span>Change to return to the guest</span>
     <strong>{changeMinor===null?'—':formatBillingMoney(changeMinor,currency)}</strong>
     {changeMinor!==null&&amountMinor!==null&&tenderedMinor!==null&&
@@ -251,15 +254,15 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    </section>}
    <label className="billing-payment-ack"><input type="checkbox" checked={confirmed}
     disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
-    I checked the guest, the payment amount and {method==='cash'?'the cash received':'the transfer reference'}.
+    {method==='cash'&&!trackTender?'I received exactly the payment amount in cash and no change was given.':<>I checked the guest, the payment amount and {method==='cash'?'the cash received':'the transfer reference'}.</>}
    </label>
    {!compact&&<button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>
     {busy?'Recording…':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>
    </button>}
-   <p className="billing-payment-explanation"><Info size={15}/>
+   {(!compact||method==='bank'||trackTender)&&<p className="billing-payment-explanation"><Info size={15}/>
     {method==='cash'
      ?'Your receipt saves the cash given, change returned and net collected amount. The guest payment is recorded immediately; cash counting and independent drawer reconciliation happen separately at shift close.'
-     :'Recording a transfer reference does not confirm that the money reached the hotel’s bank account.'}</p>
+     :'Recording a transfer reference does not confirm that the money reached the hotel’s bank account.'}</p>}
   </div>}
   {compact&&<div className="compact-payment-actions"><button type="button" className="btn-inline" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>{busy?'Recording…':'Take payment'}</button></div>}
   </>}

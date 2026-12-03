@@ -20,7 +20,8 @@ const schema=z.object({data:z.array(z.object({
 })),meta:z.object({hotelId:z.string(),currency:z.literal('PHP'),timezone:z.string(),page:z.number().int(),totalPages:z.number().int(),total:z.number().int()}),
  summary:z.object({incomingMinor:z.number().int(),outgoingMinor:z.number().int(),netMinor:z.number().int(),pendingMinor:z.number().int()})});
 const money=(n:number)=>formatBillingMoney(n,'PHP');
-const label=(s:string)=>({cashier_drawer:'Cash drawer',hotel_bank:'Hotel bank',hotel_card:'Hotel card',bank_transfer:'Bank transfer',staff_confirmed:'Staff confirmed',pending_review:'Pending review'}[s as 'cashier_drawer']??s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase()));
+const labels:Record<string,string>={cashier_drawer:'Cash drawer',hotel_bank:'Hotel bank',hotel_card:'Hotel card',bank_transfer:'Bank transfer',staff_confirmed:'Staff confirmed',pending_review:'Pending review'};
+const label=(s:string)=>labels[s]??s.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 
 function TransactionEntry({hotel,onClose,onSaved,onExpense}:{hotel:string;onClose:()=>void;onSaved:()=>void;onExpense:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
@@ -50,7 +51,7 @@ function TransactionEntry({hotel,onClose,onSaved,onExpense}:{hotel:string;onClos
     </select>
     {!!folios.data&&folios.data.meta.totalPages>1&&<div className="tx-pager"><button type="button" className="btn-inline" disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page}</span><button type="button" className="btn-inline" disabled={busy||page>=folios.data.meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
     {booking&&<QueryFeedback loading={statement.isPending} error={statement.error} onRetry={()=>void statement.refetch()}/>}
-    {bill&&statement.isSuccess&&!bill.signed&&bill.currency==='PHP'&&['confirmed','checked_in'].includes(bill.status)&&outstanding>0&&<RecordGuestPayment key={booking} bookingId={booking} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={outstanding} initialAmountMinor={outstanding} compact onBusyChange={setBusy} onCancel={onClose} onDone={onSaved}/>}
+    {bill&&statement.isSuccess&&!bill.signed&&bill.currency==='PHP'&&['confirmed','checked_in'].includes(bill.status)&&outstanding>0&&<RecordGuestPayment key={booking} bookingId={booking} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={outstanding} initialAmountMinor={outstanding} compact onBusyChange={setBusy} onCancel={onClose} onDone={onSaved} onRecorded={onSaved}/>}
     {bill&&(bill.signed||outstanding<=0||!['confirmed','checked_in'].includes(bill.status)||bill.currency!=='PHP')&&<p>No additional routine payment is due or permitted for this booking. Review its billing details.</p>}
    </>:<><p>Record a paid hotel expense with its amount, account, date, payee and description. Existing approval and accounting rules apply.</p><button type="button" className="btn-primary" onClick={onExpense}>Continue to expense form <ArrowUp size={16}/></button><Link to="/expenses" search={{record:true}}>Other expense and supplier workflows</Link></>}
   </div>

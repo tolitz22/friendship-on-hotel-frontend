@@ -77,3 +77,54 @@
 .rb-flow .rb-room-price{display:grid;gap:4px;text-align:right;font-size:14px;font-weight:700}
 .rb-flow .rb-room-price small,.rb-flow .rb-room-description small{font-size:11px;color:var(--muted);font-weight:400}
 @media(max-width:640px){.rb-flow .rb-room-option{gap:8px;padding:10px}.rb-flow .rb-room-icon{width:32px;height:32px}.rb-flow .rb-room-icon svg{width:18px}.rb-flow .rb-room-price{font-size:12px}}
+
+/* Focused booking workspace: one page scroll, compact desktop header and fields. */
+.rb-flow{max-width:none;width:100%;min-width:0;margin:0}
+.rb-flow .rb-top{padding:12px 18px;gap:12px;align-items:center}
+.rb-flow .rb-title-group{display:flex;align-items:center;gap:14px;min-width:0;flex-wrap:wrap}
+.rb-flow .rb-title-group h3{margin:0;font-size:clamp(18px,2vw,22px);line-height:1.25}
+.rb-flow .rb-back-link{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:4px 10px 4px 0;border:0;border-right:1px solid var(--border);border-radius:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.rb-flow .rb-back-link:hover{color:var(--accent)}
+.rb-flow .rb-steps{padding:10px 18px;gap:12px}
+.rb-flow .rb-step b{width:28px;height:28px;flex:none}
+.rb-flow .rb-layout,.rb-flow .rb-review{padding:16px}
+.rb-flow .rb-layout{gap:16px;align-items:start}
+.rb-flow .rb-main{min-width:0;padding:16px}
+.rb-flow .rb-section{padding-bottom:14px;margin-bottom:14px}
+.rb-flow .rb-section-heading{margin-bottom:10px}
+.rb-flow .rb-layout--guest .rb-section:last-child{padding-bottom:0;margin-bottom:0;border-bottom:0}
+.rb-flow .rb-guest-fields{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start;gap:12px}
+.rb-flow .rb-guest-field,.rb-flow .rb-source-field{min-width:0}
+.rb-flow .rb-guest-hint{margin:8px 0 0}
+.rb-flow .rb-wizard-footer{gap:8px;margin-top:14px;padding-top:12px}
+.rb-flow .rb-wizard-footer small{margin:0}
+.rb-flow .rb-summary{padding:14px;min-width:0}
+.rb-flow .rb-summary-row{margin-bottom:8px;gap:8px}
+.rb-flow .rb-summary-row strong{overflow-wrap:anywhere}
+.rb-flow .rb-summary-toggle{display:none}
+.rb-flow .rb-review-heading{margin-bottom:12px}
+.rb-flow .rb-review-card,.rb-flow .rb-review-confirm{padding:14px}
+@media(min-width:1051px){
+ .rb-flow .rb-layout,.rb-flow .rb-review-layout{grid-template-columns:minmax(0,1fr) minmax(280px,340px)}
+}
+@media(max-width:1050px){
+ .rb-flow .rb-summary-heading{display:none}
+ .rb-flow .rb-summary-toggle{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;min-height:40px;padding:0;border:0;background:transparent;color:inherit;font:inherit;font-weight:600;text-align:left;cursor:pointer}
+ .rb-flow .rb-summary-toggle span:last-child{color:var(--accent);font-size:12px}
+ .rb-flow .rb-summary-details{display:none}
+ .rb-flow .rb-summary-details.is-expanded{display:block;padding-top:10px;border-top:1px solid var(--border)}
+ .rb-flow .rb-summary{padding:8px 14px}
+}
+@media(max-width:660px){
+ .rb-flow .rb-top{padding:10px 12px;flex-wrap:wrap;gap:8px}
+ .rb-flow .rb-title-group{gap:8px}
+ .rb-flow .rb-back-link{font-size:12px;min-height:40px}
+ .rb-flow .rb-calendar-link{font-size:12px}
+ .rb-flow .rb-steps{padding:10px 12px;gap:8px}
+ .rb-flow .rb-step b{width:25px;height:25px}
+ .rb-flow .rb-layout,.rb-flow .rb-review{padding:10px;gap:10px}
+ .rb-flow .rb-main,.rb-flow .rb-review-card,.rb-flow .rb-review-confirm{padding:12px}
+ .rb-flow .rb-guest-fields{grid-template-columns:minmax(0,1fr);gap:10px}
+ .rb-flow .rb-wizard-footer .rb-main-action{min-height:44px}
+ .rb-flow .rb-wizard-footer small{font-size:11px}
+}

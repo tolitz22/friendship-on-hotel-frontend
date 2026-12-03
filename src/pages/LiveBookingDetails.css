@@ -81,3 +81,34 @@ body:has(.bd-dialog[open]){overflow:hidden}
 .compact-payment-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;margin-top:4px;border-top:1px solid var(--border)}
 .compact-payment-actions>button{min-height:44px;justify-content:center}
 .compact-payment-actions>.btn-primary{min-width:146px}
+
+/* Simple financial summary and payments register inside the booking modal. */
+.bd-billing-panel{gap:22px}
+.bd-billing-label{margin:0 0 9px;font-size:12px;letter-spacing:.045em;text-transform:uppercase;font-weight:550;color:var(--muted)}
+.bd-financial-summary{padding:14px 18px}
+.bd-financial-summary .bd-payment-row{padding:5px 0}
+.bd-financial-summary .bd-payment-total{margin-top:8px;padding-top:12px}
+.bd-financial-summary .bd-tax-line{font-size:12px;color:var(--muted)}
+.bd-paid{color:#38aa80}
+.bd-billing-table-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;flex-wrap:wrap}
+.bd-billing-table-heading .bd-billing-label{margin:0}
+.bd-billing-table-wrap{border:1px solid var(--border);border-radius:8px;overflow:auto}
+.bd-billing-table{width:100%;min-width:480px;border-collapse:collapse;font-size:13px}
+.bd-billing-table th,.bd-billing-table td{text-align:left;padding:12px 15px;border-bottom:1px solid var(--border);vertical-align:middle}
+.bd-billing-table th{font-weight:500;color:var(--muted);background:var(--surface);white-space:nowrap}
+.bd-billing-table td small{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.bd-billing-table td:nth-child(4),.bd-billing-table th:nth-child(4){text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.bd-billing-table td:last-child,.bd-billing-table th:last-child{width:36px;text-align:right;padding-left:4px}
+.bd-billing-table tbody tr:last-child td{border-bottom:0}
+.bd-payment-details{display:inline-flex;justify-content:center;min-width:30px;min-height:30px;padding:3px 6px!important;letter-spacing:2px;font-size:18px;text-decoration:none}
+.bd-inactive-payment{color:var(--muted);text-decoration:line-through}
+.bd-billing-table .bd-billing-empty{text-align:center;padding:24px;color:var(--muted)}
+.bd-billing-note{font-size:12px;color:var(--muted)}
+.bd-billing-advanced{border-top:1px solid var(--border);padding-top:12px;color:var(--muted);font-size:13px}
+.bd-billing-advanced summary{cursor:pointer;width:fit-content}
+.bd-billing-advanced>div{display:grid;gap:12px;margin-top:12px;color:var(--text)}
+.bd-billing-advanced>div>.btn-inline{justify-self:start}
+.bd-billing-advanced h3{font-size:14px;margin:0 0 6px}
+.bd-billing-advanced p{font-size:13px;margin:4px 0}
+.bd-sr-only{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(max-width:760px){.bd-billing-panel{gap:16px}.bd-financial-summary{padding:12px}.bd-billing-table td,.bd-billing-table th{padding:10px 9px}}

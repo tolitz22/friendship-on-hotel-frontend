@@ -23,14 +23,14 @@ const list=z.object({
  }),
 });
 export type BillingFolioRow=z.infer<typeof row>;
-export function useBillingFolios(page:number,search:string){
+export function useBillingFolios(page:number,search:string,receiptEligible=false){
  const {hotelId}=readSession();
  return useQuery({
-  queryKey:['live','billing-folios',hotelId,page,search],
+  queryKey:['live','billing-folios',hotelId,page,search,receiptEligible],
   enabled:!!hotelId,
   queryFn:async()=>{
    const result=list.parse(await getJson<unknown>(hotelPath('/finance/folios'),{
-    page,per_page:20,search:search||undefined,
+    page,per_page:20,search:search||undefined,receipt_eligible:receiptEligible?1:undefined,
    }));
    return result;
   },retry:false,staleTime:0,refetchOnMount:'always',

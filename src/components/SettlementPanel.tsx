@@ -107,17 +107,18 @@ function KeyValue({label,value}:{label:string;value:string}){
  return <div className="settlement-metric"><small>{label}</small><strong>{value}</strong></div>;
 }
 
+export async function getSettlementStatement(hotelId:string,bookingId:string):Promise<Statement>{
+ if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
+ const result=z.object({data:statement}).parse(await getJson<unknown>(hotelPath('/bookings/'+bookingId+'/settlement-statement'))).data;
+ if(readSession().hotelId!==hotelId||result.hotelId!==hotelId||result.bookingId!==bookingId)throw new Error('Unexpected reservation or hotel in settlement statement.');
+ return result;
+}
+
 export function useSettlementStatement(hotelId:string|null,bookingId:string,enabled=true){
  return useQuery({
   queryKey:['live','settlement-statement',hotelId,bookingId],
   enabled:enabled&&!!hotelId&&/^[1-9]\d*$/.test(bookingId),
-  queryFn:async():Promise<Statement>=>{
-   const result=z.object({data:statement}).parse(
-    await getJson<unknown>(hotelPath('/bookings/'+bookingId+'/settlement-statement'))).data;
-   if(result.hotelId!==hotelId||result.bookingId!==bookingId)
-    throw new Error('Unexpected reservation or hotel in settlement statement.');
-   return result;
-  },
+  queryFn:()=>getSettlementStatement(hotelId!,bookingId),
   retry:false,staleTime:0,refetchOnMount:'always',
  });
 }

@@ -21,7 +21,7 @@ import {getJson,requestJson} from '../api/http';
 import {z} from 'zod';
 import {addDays} from '../features/reservations/calendarDate';
 import {ApiError} from '../api/http';
-import {financialCheckoutBlock,useSettlementStatement} from '../components/SettlementPanel';
+import {financialCheckoutBlock,getSettlementStatement,useSettlementStatement} from '../components/SettlementPanel';
 import {isGuestBillSettled} from '../features/billing/reviewedPaymentSettlement';
 import {previewStayAmendment,canSavePricedAmendment,savePricedAmendment,type AmendmentPreview} from '../api/stayAmendmentPreview';
 import {StayExtensionModal} from '../components/StayExtensionModal';
@@ -40,7 +40,7 @@ import {hotelToday} from '../features/reservations/calendarDate';
 import {dateLabel,statusLabel,readableDateTime,readableDate} from '../lib/format';
 import {auditActorName} from '../components/ReadableAuditEvent';
 import {listHotelStaff} from '../api/liveStaff';
-import {useQuery} from '@tanstack/react-query';
+import {useQueries,useQuery} from '@tanstack/react-query';
 
 export function LiveReservationOperations({record,onClose,preferredRoomId,preferredRoomNumber,deskAction}:{
  record:LiveRecord;onClose:()=>void;preferredRoomId?:string|null;preferredRoomNumber?:string|null;
@@ -348,6 +348,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const isFinished=record.lifecycleState==='checked_out'||record.lifecycleState==='cancelled'||record.lifecycleState==='no_show';
  const roomAssigned=!!record.assignedRoomId;
  const linkedRooms=roomGroup.data?.rooms??[];
+ const extraRoomStatements=useQueries({queries:linkedRooms.filter(r=>r.bookingId!==record.id).map(r=>({queryKey:['live','settlement-statement',hotelId,r.bookingId],enabled:tab==='rooms'&&canDo('finance.read')&&!!hotelId,queryFn:()=>getSettlementStatement(hotelId!,r.bookingId),retry:false,staleTime:0}))});
+ const priceStatements=[...(bill?[bill]:[]),...extraRoomStatements.flatMap(q=>q.data?[q.data]:[])];
+ const priceRows=priceStatements.flatMap(s=>s.charges.filter(c=>c.type==='room_night').map(c=>({key:s.bookingId+'-'+c.id,roomType:linkedRooms.find(r=>r.bookingId===s.bookingId)?.roomTypeName??record.roomTypeName??'—',room:linkedRooms.find(r=>r.bookingId===s.bookingId)?.roomNumber??(s.bookingId===record.id?record.assignedRoomNumber:null)??'Not assigned',date:c.stayDate,amount:c.amountMinor,currency:s.currency})));
+ const priceReady=roomGroup.isSuccess&&!!bill&&extraRoomStatements.every(q=>q.isSuccess);
+ const priceCurrencies=[...new Set(priceStatements.map(s=>s.currency))];
  const nonCancelledRooms=linkedRooms.filter(r=>r.status!=='cancelled'&&r.status!=='no_show');
  const overviewRooms=nonCancelledRooms.length?nonCancelledRooms:linkedRooms;
  const overviewArrival=overviewRooms.length?overviewRooms.map(r=>r.checkIn).sort()[0]:record.checkIn;
@@ -630,11 +635,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
     <div className="bd-card-heading"><h3>Rooms {roomGroup.data?'('+roomGroup.data.roomCount+')':''}</h3>{(canAddRoom||canDo('booking.assign_room')&&(isConfirmed||isInHouse))&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
     {roomGroup.isError&&<p className="bd-rooms-hint">Linked rooms unavailable. <button className="btn-inline" type="button" onClick={()=>void roomGroup.refetch()}>Retry</button></p>}
     <BookingRoomList {...roomListProps}/>
-    {roomGroup.data&&<p className="bd-rooms-hint">Linked reservations have individual folios. <Link to="/group-reservations" search={{group:roomGroup.data.id}}>View group and combined financial summary</Link></p>}
    </div>
    {canDo('finance.read')&&<section className="bd-card" aria-label="Recorded room price breakdown">
-    <div className="bd-card-heading"><h3>Price breakdown{roomGroup.data?' · Current room':''}</h3><small>Recorded room-night charges</small></div>
-    {bill?<><div className="table-scroll"><table className="bd-price-table"><thead><tr><th>Room type</th><th>Room</th><th>Stay date</th><th>Amount</th></tr></thead><tbody>{bill.charges.filter(charge=>charge.type==='room_night').map(charge=><tr key={charge.id}><td>{record.roomTypeName??'—'}</td><td>{record.assignedRoomNumber??'Not assigned'}</td><td>{charge.stayDate?readableDate(charge.stayDate):'—'}</td><td>{billMoney(charge.amountMinor)}</td></tr>)}</tbody><tfoot><tr><td colSpan={3}>Recorded room charges subtotal</td><td>{billMoney(bill.charges.filter(charge=>charge.type==='room_night').reduce((sum,charge)=>sum+charge.amountMinor,0))}</td></tr></tfoot></table></div>{!bill.charges.some(charge=>charge.type==='room_night')&&<p>No recorded room-night charges.</p>}<small>Other charges, adjustments and refunds are shown in Billing.</small></>:<p>Room charge details are unavailable until the folio is loaded.</p>}
+    <div className="bd-card-heading"><h3>Price breakdown</h3><small>Recorded room-night charges</small></div>
+    {priceReady?<><div className="table-scroll"><table className="bd-price-table"><thead><tr><th>Room type</th><th>Room</th><th>Stay date</th><th>Amount</th></tr></thead><tbody>{priceRows.map(row=><tr key={row.key}><td>{row.roomType}</td><td>{row.room}</td><td>{row.date?readableDate(row.date):'—'}</td><td>{new Intl.NumberFormat('en-PH',{style:'currency',currency:row.currency}).format(row.amount/100)}</td></tr>)}</tbody><tfoot>{priceCurrencies.map(currency=><tr key={currency}><td colSpan={3}>Recorded room charges subtotal{priceCurrencies.length>1?' · '+currency:''}</td><td>{new Intl.NumberFormat('en-PH',{style:'currency',currency}).format(priceRows.filter(row=>row.currency===currency).reduce((sum,row)=>sum+row.amount,0)/100)}</td></tr>)}</tfoot></table></div>{priceRows.length===0&&<p>No recorded room-night charges.</p>}<small>Other charges, adjustments and refunds are shown in Billing.</small></>:<QueryFeedback loading={roomGroup.isPending||checkoutStatement.isPending||extraRoomStatements.some(q=>q.isPending)} error={roomGroup.error??checkoutStatement.error??extraRoomStatements.find(q=>q.isError)?.error??null} onRetry={()=>{void roomGroup.refetch();void checkoutStatement.refetch();extraRoomStatements.forEach(q=>void q.refetch());}}/>}
    </section>}
   </div>
   <div className="bd-panel" hidden={tab!=='actions'}>

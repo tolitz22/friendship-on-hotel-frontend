@@ -34,7 +34,7 @@ export function BookingRoomList({record,group,hotelId,finance,canAssign,onEdit,e
    <BedDouble size={20}/><div className="bd-room-entry-label"><strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Not assigned')}</strong><small>{r.roomTypeName} · {r.guestName??'Guest unavailable'}</small><small>{readableDate(r.checkIn)} – {readableDate(r.checkOut)}</small></div>
    {finance&&<strong className="bd-room-entry-price">{price!=null&&code?money(price,code):'—'}</strong>}
    {edit&&r.bookingId===record.id&&canAssign&&['confirmed','checked_in'].includes(r.status??'')&&<button type="button" className="btn-inline" aria-label="Edit assigned room" onClick={onEdit}><Pencil size={15}/></button>}
-   {r.bookingId!==record.id&&<Link className="btn-inline" to="/reservations" search={{booking:r.bookingId}}>{edit?'Manage':'View'}</Link>}
+   {edit&&r.bookingId!==record.id&&canAssign&&<Link className="btn-inline" to="/reservations" search={{booking:r.bookingId}}>Manage</Link>}
   </div>;
  })}{group&&finance&&summary.isError&&<small role="status">Group amounts unavailable. <button className="btn-inline" type="button" onClick={()=>void summary.refetch()}>Retry</button></small>}</div>;
 }

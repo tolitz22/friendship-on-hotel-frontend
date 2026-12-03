@@ -5,10 +5,13 @@ import {formatBillingMoney} from '../api/billing';
 import {statusLabel,readableDate} from '../lib/format';
 import {QueryFeedback} from './QueryFeedback';
 import './ConsolidatedBillModal.css';
+import {ConsolidatedPaymentForm} from './ConsolidatedPaymentForm';
 
 export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:{hotelId:string;bookingId:string;onClose:()=>void;onRoomAccount:(id:string)=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  const [tab,setTab]=useState<'charges'|'payments'|'deposits'>('charges');
+ const [collect,setCollect]=useState(false);
+ const [busy,setBusy]=useState(false);
  const q=useConsolidatedBill(hotelId,bookingId);
  const bill=q.isError?undefined:q.data;
  useEffect(()=>{
@@ -16,9 +19,9 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
   dialog?.showModal();
   return ()=>{dialog?.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();};
  },[]);
- return <dialog ref={ref} className="cb-dialog" aria-labelledby="cb-title" onCancel={e=>{e.preventDefault();onClose();}}>
+ return <dialog ref={ref} className="cb-dialog" aria-labelledby="cb-title" onCancel={e=>{e.preventDefault();if(!busy)onClose();}}>
   <header className="cb-header"><div><h2 id="cb-title">Guest bill</h2>{bill&&<p>{bill.reference} · {bill.roomCount} {bill.roomCount===1?'room':'rooms'}</p>}</div>
-   <button type="button" className="btn-inline" aria-label="Close guest bill" onClick={onClose}><X size={20}/></button></header>
+   <button type="button" className="btn-inline" aria-label="Close guest bill" disabled={busy} onClick={onClose}><X size={20}/></button></header>
   <main className="cb-content">
    <QueryFeedback loading={q.isPending} error={q.error} onRetry={()=>void q.refetch()}/>
    {bill&&<>
@@ -32,10 +35,12 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
      <small>Pending review: {formatBillingMoney(c.pendingReviewPaymentsMinor,c.currency)} · Verified refunds: {formatBillingMoney(c.verifiedRefundsMinor,c.currency)}</small>
     </section>)}</div>
     <p className="cb-note">{bill.allFoliosSigned?'All room folios have valid signed settlements.':bill.allFoliosFinanciallyClear?'Room folios financially clear; final sign-off is separate.':'Review individual room financial obligations before checkout.'} This is a recorded account summary, not a final tax invoice.</p>
+    {bill.complete&&bill.currencies.length===1&&(collect||bill.currencies[0].outstandingRecordedChargesMinor>0)&&
+     (collect?<ConsolidatedPaymentForm hotelId={hotelId} bookingId={bookingId} currency={bill.currencies[0].currency} outstanding={bill.currencies[0].outstandingRecordedChargesMinor} onBusy={setBusy} onRecorded={()=>void q.refetch()}/>:<button type="button" className="btn-primary" onClick={()=>setCollect(true)}>Take payment</button>)}
     <nav className="cb-tabs" aria-label="Bill details">{(['charges','payments','deposits'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='deposits'?'Deposits & refunds':statusLabel(t)}</button>)}</nav>
     {bill.rooms.map(room=><section className="cb-room" key={room.bookingId}>
      <header><div><h3>{room.roomNumber?'Room '+room.roomNumber:room.roomTypeName??'Unassigned room'}</h3><small>{room.reference} · {readableDate(room.checkIn)} – {readableDate(room.checkOut)} · {statusLabel(room.status)}</small>{room.isComplimentary&&<p>Complimentary accommodation</p>}</div>
-      {room.statement&&<button type="button" className="btn-inline" onClick={()=>onRoomAccount(room.bookingId)}>Room account</button>}</header>
+      {room.statement&&<button type="button" className="btn-inline" disabled={busy||collect} onClick={()=>onRoomAccount(room.bookingId)}>Room account</button>}</header>
      {!room.statement||!room.currency||!room.amounts?<p>Room folio unavailable.</p>:<>
       {tab==='charges'&&<>
        {room.statement.charges.map(c=><div className="cb-line" key={'charge-'+c.id}><span>{c.description}{c.stayDate&&<small>{readableDate(c.stayDate)}</small>}</span><strong>{formatBillingMoney(c.amountMinor,room.currency!)}</strong></div>)}
@@ -58,6 +63,6 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
     </section>)}
    </>}
   </main>
-  <footer className="cb-footer"><small>Room-account actions remain separate until consolidated collection is enabled.</small><button type="button" className="btn-inline" disabled={q.isFetching} onClick={()=>void q.refetch()}><RefreshCcw size={15}/> Refresh</button><button type="button" className="btn-primary" onClick={onClose}>Close</button></footer>
+  <footer className="cb-footer"><small>Consolidated payment records are not independent settlement evidence.</small><button type="button" className="btn-inline" disabled={q.isFetching||busy} onClick={()=>void q.refetch()}><RefreshCcw size={15}/> Refresh</button><button type="button" className="btn-primary" disabled={busy} onClick={onClose}>Close</button></footer>
  </dialog>;
 }

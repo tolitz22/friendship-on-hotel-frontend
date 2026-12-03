@@ -210,3 +210,14 @@ body:has(.bd-dialog[open]){overflow:hidden}
 .bd-status-scope{font-size:11px;color:var(--muted);padding:6px 12px;line-height:1.35}
 .bd-status-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 @media(max-width:600px){.bd-status-trigger{min-height:42px}.bd-status-options{right:0}.bd-status-option{min-height:44px}}
+
+/* Direct cancellation: a small confirmation rather than an approval workflow. */
+.bd-cancel-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(480px,calc(100% - 28px));max-height:calc(100dvh - 28px);overflow:auto;border:1px solid var(--border);border-radius:12px;padding:0;background:var(--surface);color:var(--text);box-shadow:0 20px 65px #0007}
+.bd-cancel-dialog::backdrop{background:#0008}
+.bd-cancel-body{display:grid;gap:10px;padding:18px 22px}
+.bd-cancel-body>strong{font-size:17px}
+.bd-cancel-body>small{font-size:12px;color:var(--muted);line-height:1.5}
+.bd-cancel-body>p{margin:0;font-size:14px;line-height:1.5}
+.bd-cancel-confirm{min-height:44px;padding:10px 16px;border:1px solid #b54242;background:#b54242;color:#fff;border-radius:7px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.bd-cancel-confirm:disabled{opacity:.55;cursor:not-allowed}
+.bd-cancel-confirm:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

@@ -55,7 +55,7 @@ test('shows waived value separately, cancelled authorizations and extension appr
  await expect(audit.getByText('Extension Approver',{exact:true})).toBeVisible();
  await audit.getByRole('button',{name:'Next',exact:true}).click();
  await expect(audit.getByText('Page 2 of 2')).toBeVisible();
- await expect(audit.getByText('COMP-QA-2',{exact:true})).toBeVisible();
+ await expect(audit.getByRole('row',{name:/COMP-QA-2/})).toBeVisible();
  await expect(audit.getByRole('button',{name:'Next',exact:true})).toBeDisabled();
  fixture.mismatch();
  await audit.getByRole('button',{name:'Refresh history'}).click();
@@ -63,7 +63,7 @@ test('shows waived value separately, cancelled authorizations and extension appr
  await expect(audit.getByRole('table')).toHaveCount(0);
  fixture.recover();
  await audit.getByRole('button',{name:'Refresh history'}).click();
- await expect(audit.getByText('COMP-QA-2',{exact:true})).toBeVisible();
+ await expect(audit.getByRole('row',{name:/COMP-QA-2/})).toBeVisible();
 });
 
 test('handles an older backend without displaying invented complimentary totals',async({page})=>{

@@ -43,7 +43,8 @@ for(const width of [320,390,760]){
   await expect(hk).toBeVisible();
   await expect(hk.getByRole('combobox',{name:'Room',exact:true})).toHaveCount(0);
   await expect(hk.getByRole('combobox',{name:'Task type',exact:true})).toHaveCount(0);
-  await expect(hk.getByRole('region',{name:'Task information'}).getByText('Assigned employee')).toBeVisible();
+  await expect(hk.getByRole('heading',{name:'Housekeeping assignment'})).toBeVisible();
+  await expect(hk.getByText('Currently assigned: You',{exact:true})).toBeVisible();
   const completed=hk.getByRole('button',{name:'Complete cleaning',exact:true});
   await expect(completed).toBeDisabled();
   await hk.getByRole('checkbox',{name:'Remove trash',exact:true}).check();
@@ -55,7 +56,8 @@ for(const width of [320,390,760]){
   await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});window.dispatchEvent(new Event('offline'));});
   await expect(hk.getByText('You’re offline. Your draft is open. Reconnect to save.')).toBeVisible();
   await expect(save).toBeDisabled();
-  await expect(hk.getByRole('checkbox',{name:'Remove trash',exact:true})).not.toBeChecked();
+  // Going offline must preserve the current draft, not discard checked items.
+  await expect(hk.getByRole('checkbox',{name:'Remove trash',exact:true})).toBeChecked();
   await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>true});window.dispatchEvent(new Event('online'));});
   await expect(save).toBeEnabled();
   await expect(hk.getByText('Complete cleaning to open final inspection.')).toBeVisible();

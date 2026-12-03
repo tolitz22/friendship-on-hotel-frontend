@@ -78,6 +78,7 @@ async function mockNoShow(page:Page, role:'admin'|'front_desk', options:{cleared
 test('opens the direct no-show review link and recovers a failed load before recording a review',async({page})=>{
  await mockNoShow(page,'admin');
  await page.goto('http://127.0.0.1:5174/reservations?booking=2');
+ await page.getByRole('dialog',{name:'Booking details'}).getByRole('button',{name:'Stay actions',exact:true}).click();
  await page.getByRole('link',{name:'Review no-show finances'}).click();
  await expect(page).toHaveURL(/\/billing\?.*action=no-show/);
  const dialog=page.getByRole('dialog',{name:'No-show financial review'});

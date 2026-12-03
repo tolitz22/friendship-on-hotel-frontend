@@ -4431,3 +4431,10 @@ dialog.no-show-dialog::backdrop { background: rgb(0 0 0 / 45%); }
  outline:none;
  box-shadow:none;
 }
+
+/* Report navigation must remain within the mobile viewport, without overlapping shortcuts. */
+@media(max-width:760px){
+ .report-controls[aria-label="Report views"]{min-width:0;max-width:100%;}
+ .report-controls[aria-label="Report views"] .view-switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;min-width:0;}
+ .report-controls[aria-label="Report views"] .view-switch button{min-width:0;min-height:44px;white-space:normal;overflow-wrap:anywhere;text-align:left;justify-content:flex-start;}
+}

@@ -1,11 +1,13 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import type {ReactNode} from 'react';
+import './LiveBookingDetails.css';
 import {GroupContextBar} from '../components/GroupContextBar';
 import {useNavigate,useSearch} from '@tanstack/react-router';
 import {useHotelAuth} from '../components/AuthProvider';
 import {LiveReservationOperations} from './LiveReservationOperations';
 import {LiveBookingForm} from './LiveBookingForm';
 import {LiveBookingsWorkspace} from './LiveBookingsWorkspace';
-import {AlertTriangle,CalendarDays} from 'lucide-react';
+import {AlertTriangle,CalendarDays,X} from 'lucide-react';
 import {
  useLiveAvailability,useLiveRatePlans,useLiveReservationRecords,useLiveRoomQuote,
  useLiveRoomTypes,useLiveReservationDetail,validLiveStay,defaultBookingDates,
@@ -25,6 +27,26 @@ const price=(minor:number,currency:string)=>currency==='PHP'
  ?new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(minor/100)
  :new Intl.NumberFormat('en-US').format(minor)+' '+currency+' minor units';
 
+function BookingDetailsDialog({children,onClose,loading}:{children:ReactNode;onClose:()=>void;loading:boolean}){
+ const dialog=useRef<HTMLDialogElement>(null);
+ const [opened,setOpened]=useState(false);
+ useEffect(()=>{
+  const element=dialog.current;
+  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  if(element&&!element.open)element.showModal();
+  setOpened(true);
+  return ()=>{if(element?.open)element.close();if(previous?.isConnected)previous.focus({preventScroll:true});};
+ },[]);
+ return <dialog ref={dialog} className="bd-dialog" aria-label="Booking details" onCancel={event=>{
+  event.preventDefault();
+  const button=dialog.current?.querySelector<HTMLButtonElement>('[data-booking-close]');
+  if(button){if(!button.disabled)button.click();}else onClose();
+ }}>
+  {loading&&<div className="bd-loading-header"><h2>Booking details</h2><button type="button" className="btn-inline" aria-label="Close booking details" onClick={onClose}><X size={20}/></button></div>}
+  {opened&&children}
+ </dialog>;
+}
+
 export function LiveReservations(){
  const {hotelId,user}=useHotelAuth();
  const canOperate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'));
@@ -34,10 +56,8 @@ export function LiveReservations(){
  const detail=useLiveReservationDetail(selectedRecordId);
  const openBooking=(booking:string)=>void navigation({to:'/reservations',search:{booking,
   group:routeSearch.group,hotel:routeSearch.hotel,checkIn:routeSearch.checkIn,
-  checkOut:routeSearch.checkOut}});
- const closeBooking=()=>void navigation({to:'/reservations',search:routeSearch.group
-  ?{group:routeSearch.group,hotel:routeSearch.hotel,checkIn:routeSearch.checkIn,
-    checkOut:routeSearch.checkOut}: {}});
+  checkOut:routeSearch.checkOut,q:routeSearch.q,filter:routeSearch.filter}});
+ const closeBooking=()=>void navigation({to:'/reservations',search:{group:routeSearch.group,hotel:routeSearch.hotel,checkIn:routeSearch.checkIn,checkOut:routeSearch.checkOut,q:routeSearch.q,filter:routeSearch.filter}});
  const [page,setPage]=useState(1);
  const [dates,setDates]=useState<BookingDateOptions>(defaultBookingDates);
  const [view,setView]=useState<'manage'|'new'>('manage');
@@ -50,7 +70,7 @@ export function LiveReservations(){
  },[search]);
  useEffect(()=>{
   setPage(1);setFilter(routeSearch.filter??'all');setSearch(routeSearch.q??'');setAppliedSearch(routeSearch.q??'');setDates(defaultBookingDates);
-  setView(routeSearch.mode==='new'||!!routeSearch.guest||!!routeSearch.room?'new':'manage');
+  setView(!routeSearch.booking&&(routeSearch.mode==='new'||!!routeSearch.guest||!!routeSearch.room)?'new':'manage');
  },[hotelId,routeSearch.mode,routeSearch.guest,routeSearch.room,routeSearch.q,routeSearch.filter]);
  const [inputs,setInputs]=useState<LiveStay>(initialStay);
  const [rateId,setRateId]=useState('');
@@ -84,17 +104,15 @@ export function LiveReservations(){
   <Panel title="Choose a property"><p role="status">Select your hotel from the authenticated workspace before creating or managing reservations.</p></Panel>
  </>;
  return <>
-  {!selectedRecordId&&!(view==='new'&&canOperate)&&<Heading title="Bookings" description="Find a guest booking, see what needs attention, and complete the next step."/>}
+  {(!!selectedRecordId||!(view==='new'&&canOperate))&&<Heading title="Bookings" description="Find a guest booking, see what needs attention, and complete the next step."/>}
   {routeSearch.group&&<GroupContextBar groupId={routeSearch.group} originHotel={routeSearch.hotel} selectedTab="rooms"/>}
-    {selectedRecordId?<>
-   <section className="stay-selected-workflow" aria-label="Selected reservation">
+   {selectedRecordId&&<BookingDetailsDialog key={hotelId+'-'+selectedRecordId} onClose={closeBooking} loading={!selectedRecord}>
     <QueryFeedback loading={detail.isPending} error={detail.error} onRetry={()=>void detail.refetch()}/>
     {selectedRecord&&<LiveReservationOperations key={hotelId+'-'+selectedRecord.id}
      record={selectedRecord} preferredRoomId={routeSearch.room??null}
      preferredRoomNumber={routeSearch.roomNumber??null} deskAction={routeSearch.deskAction??null} onClose={closeBooking}/>}
-   </section>
-  </>:<>
-   {view==='new'&&canOperate?<LiveBookingForm onBack={()=>{setView('manage');void navigation({to:'/reservations',search:{}});}}/>:
+   </BookingDetailsDialog>}
+   {!selectedRecordId&&view==='new'&&canOperate?<LiveBookingForm onBack={()=>{setView('manage');void navigation({to:'/reservations',search:{}});}}/>:
     <LiveBookingsWorkspace rows={filtered} pagination={pagination}
      isPending={records.isPending} isError={records.isError} error={records.error}
      isFetching={records.isFetching} searching={searching} search={search}
@@ -103,8 +121,7 @@ export function LiveReservations(){
      onPage={setPage} onClear={clearFilters} onRefresh={()=>void records.refetch()}
      onOpen={openBooking}
      onNew={()=>{setView('new');void navigation({to:'/reservations',search:{mode:'new'}});}}/>}
-  </>}
-  {!selectedRecordId&&view==='manage'&&<details className="workflow-disclosure">
+  {(selectedRecordId||view==='manage')&&<details className="workflow-disclosure">
    <summary>Optional · Check nightly availability and compare a rate</summary>
   <Panel title="Check room-type availability and nightly rate">
    <div className="desk-preview-note"><CalendarDays size={18}/>

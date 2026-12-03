@@ -9,7 +9,7 @@ import {requestedNotificationHotel} from '../features/notifications/pushNavigati
 import {StaffNotifications} from './StaffNotifications';
 import {HousekeepingInstallHelp} from './HousekeepingInstallHelp';
 import {Link,Navigate,Outlet,useNavigate,useRouterState} from '@tanstack/react-router';
-import {LayoutDashboard,CalendarDays,CalendarRange,BedDouble,Users,Wallet,ClipboardCheck,Wrench,ChartNoAxesCombined,Settings,Sun,Moon,Menu,X,Hotel,LogOut,ArrowRight,ChevronDown,ShieldCheck,ShieldAlert,ClipboardList,Receipt,Search} from 'lucide-react';
+import {LayoutDashboard,CalendarDays,CalendarRange,BedDouble,Users,Wallet,ClipboardCheck,Wrench,ChartNoAxesCombined,Settings,Sun,Moon,Menu,X,Hotel,LogOut,ArrowRight,ChevronDown,ShieldCheck,History,ClipboardList,Receipt,Search} from 'lucide-react';
 import {Suspense,useEffect,useRef,useState,type KeyboardEvent} from 'react';
 import {useTheme} from './ThemeProvider';
 import {dataMode} from '../api';
@@ -54,7 +54,7 @@ const administration=[
  {to:'/tax-reports' as const,label:'Tax reports',icon:Receipt},
  {to:'/folio-night-accounting' as const,label:'Nightly Room Charges',icon:ClipboardList},
  {to:'/reports' as const,label:'Reports',icon:ChartNoAxesCombined},
- {to:'/operational-exceptions' as const,label:'Exceptions & audit',icon:ShieldAlert},
+ {to:'/operational-exceptions' as const,label:'Audit Logs',icon:History},
  {to:'/manager-approvals' as const,label:'Manager approvals',icon:ClipboardList},
  {to:'/settings' as const,label:'Hotel settings',icon:Settings},
  {to:'/staff' as const,label:'Staff access',icon:Users},
@@ -309,7 +309,7 @@ export function AppShell(){
 
     </>:pathname==='/housekeeping'?<>
      {canViewWorkspacePath(role,'/rooms',effectivePermissions)&&<Link to="/rooms">Room readiness <ArrowRight size={13}/></Link>}
-     {admin&&canViewWorkspacePath(role,'/operational-exceptions',effectivePermissions)&&<Link to="/operational-exceptions">Exceptions & audit <ArrowRight size={13}/></Link>}
+     {admin&&canViewWorkspacePath(role,'/operational-exceptions',effectivePermissions)&&<Link to="/operational-exceptions">Audit Logs <ArrowRight size={13}/></Link>}
     </>:<>
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/front-desk',effectivePermissions)&&<Link to="/front-desk">Front desk <ArrowRight size={13}/></Link>}
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}

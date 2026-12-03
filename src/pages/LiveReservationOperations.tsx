@@ -350,10 +350,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   onCancel={event=>{event.preventDefault();if(!paymentBusy)paymentDialog.current?.close();}} onClose={()=>setPaymentOpen(false)}>
   <header className="bd-take-payment-header"><h3 id="bd-take-payment-title">Take payment</h3><button type="button" className="btn-inline" aria-label="Close payment" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}><X size={20}/></button></header>
   <div className="bd-take-payment-body">
-   <RecordGuestPayment key={hotelId+'-'+record.id} bookingId={record.id} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={recordedBalance} initialAmountMinor={Math.max(0,recordedBalance)} compact onBusyChange={setPaymentBusy}
+   <RecordGuestPayment key={hotelId+'-'+record.id} bookingId={record.id} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={recordedBalance} initialAmountMinor={Math.max(0,recordedBalance)} compact onBusyChange={setPaymentBusy} onCancel={()=>paymentDialog.current?.close()}
     onDone={()=>{paymentDialog.current?.close();if(hotelId)void refresh(hotelId).catch(()=>{});}}/>
   </div>
-  <footer className="bd-take-payment-footer"><button type="button" className="btn-inline" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}>Close</button></footer>
  </dialog>}
 
  <header className="stay-detail-header bd-header">

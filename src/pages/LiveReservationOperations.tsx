@@ -1,4 +1,5 @@
 import './LiveBookingDetails.css';
+import {RecordGuestPayment} from '../components/RecordGuestPayment';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
@@ -49,6 +50,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   &&(h.role==='admin'||h.permissions?.includes(permission)===true||h.role==='front_desk'&&!h.permissions));
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:manager});
  const [tab,setTab]=useState<'rooms'|'actions'|'guests'|'billing'|'notes'|'history'>(deskAction==='check-in'||deskAction==='check-out'||deskAction==='extend'?'actions':'rooms');
+ const [paymentOpen,setPaymentOpen]=useState(false);
+ const [paymentBusy,setPaymentBusy]=useState(false);
+ const paymentDialog=useRef<HTMLDialogElement>(null);
  const [roomPage,setRoomPage]=useState(1);
  const [showRoomPicker,setShowRoomPicker]=useState(false);
  const [housekeepingOpen,setHousekeepingOpen]=useState(false);
@@ -252,6 +256,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   }finally{inFlight.current=false;setBusy(false);}
  }
 
+ useEffect(()=>{
+  const dialog=paymentDialog.current;
+  if(paymentOpen&&dialog&&!dialog.open)dialog.showModal();
+ },[paymentOpen]);
  const isConfirmed=record.lifecycleState==='confirmed';
  const isInHouse=record.lifecycleState==='checked_in';
  const earlyDepartureWindow=isInHouse&&hotelDate>=record.checkIn&&hotelDate<record.checkOut;
@@ -338,6 +346,16 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       <p className="stay-security-note">This preview does not hold the room. We’ll check availability again when you assign the room.</p>
      </dialog>}
 
+ {paymentOpen&&bill&&<dialog ref={paymentDialog} className="bd-take-payment-dialog" aria-labelledby="bd-take-payment-title"
+  onCancel={event=>{event.preventDefault();if(!paymentBusy)paymentDialog.current?.close();}} onClose={()=>setPaymentOpen(false)}>
+  <header className="bd-take-payment-header"><h3 id="bd-take-payment-title">Take payment</h3><button type="button" className="btn-inline" aria-label="Close payment" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}><X size={20}/></button></header>
+  <div className="bd-take-payment-body">
+   <RecordGuestPayment key={hotelId+'-'+record.id} bookingId={record.id} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={recordedBalance} initialAmountMinor={Math.max(0,recordedBalance)} compact onBusyChange={setPaymentBusy}
+    onDone={()=>{paymentDialog.current?.close();if(hotelId)void refresh(hotelId).catch(()=>{});}}/>
+  </div>
+  <footer className="bd-take-payment-footer"><button type="button" className="btn-inline" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}>Close</button></footer>
+ </dialog>}
+
  <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
     <div className="stay-header-eyebrow">{record.reference}</div>
@@ -378,7 +396,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      {bill.verifiedRefundsMinor>0&&<div className="bd-payment-row"><span>Verified refunds</span><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
      <div className="bd-payment-row bd-payment-total"><span>{recordedBalance<0?'Credit':'Balance due'}</span><strong className={recordedBalance>0?'bd-due':''}>{billMoney(Math.abs(recordedBalance))}</strong></div>
      {pendingPayment&&<small>Payment review pending. Check existing receipts before collecting again.</small>}
-     <Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,...(isInHouse?{action:'checkout' as const}:{})}} className="btn-inline bd-payment-link"><CreditCard size={16}/>{recordedBalance>0&&!isFinished?'Take payment':'View billing'}</Link>
+     {recordedBalance>0&&!isFinished&&canOperate&&!bill.signed&&!pendingPayment&&bill.currency==='PHP'?
+      <button type="button" className="btn-inline bd-payment-link" disabled={busy||checkoutStatement.isFetching} onClick={()=>setPaymentOpen(true)}><CreditCard size={16}/> Take payment</button>:
+      <Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,...(isInHouse?{action:'checkout' as const}:{})}} className="btn-inline bd-payment-link"><CreditCard size={16}/> View billing</Link>}
     </>:<><QueryFeedback loading={checkoutStatement.isPending} error={checkoutStatement.error} onRetry={()=>void checkoutStatement.refetch()}/><Link to="/billing" search={{booking:record.id}} className="btn-inline bd-payment-link">Open billing</Link></>}
    </section>}
   </div>

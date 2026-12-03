@@ -66,7 +66,7 @@ export function LiveBookingsWorkspace({rows,pagination,isPending,isError,error,i
      <td><button type="button" className="cb-guest" onClick={e=>{e.stopPropagation();onOpen(r.id);}}>{r.guestName?.trim()||'Guest unavailable'}{extra>0?' +'+extra:''}</button>{!!o?.registeredGuests&&<small>{o.registeredGuests} registered {o.registeredGuests===1?'guest':'guests'}</small>}</td>
      <td><div className="cb-rooms">{rooms.map(room=><span key={room.bookingId}>{room.number??'Unassigned'}</span>)}</div></td>
      <td>{readableDate(a)}</td><td>—</td><td>{readableDate(b)}</td><td>{nights(a,b)}</td>
-     <td><span className="cb-state" data-state={state}>{state==='mixed'?'Mixed statuses':state==='arriving'?'Arriving':stateName(r.lifecycleState)}</span></td>
+     <td><span className="cb-state" data-state={state}>{state==='mixed'?'Needs review':state==='arriving'?'Arriving':stateName(r.lifecycleState)}</span></td>
      {showAmounts&&<><td className="cb-money">{o?.amounts?.map(m=><span key={m.currency}>{formatMoney(m.totalMinor,m.currency)}</span>)??'—'}</td><td className="cb-money">{o?.amounts?.map(m=><span key={m.currency} className={m.balanceMinor>0?'cb-due':''}>{formatMoney(m.balanceMinor,m.currency)}{m.pendingMinor>0&&<small>Review pending</small>}</span>)??'—'}</td></>}
      <td className="cb-reference">{r.reference}</td><td>{readableDateTime(r.createdAt??r.createdDate)}</td>
     </tr>;

@@ -301,6 +301,20 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const earlyDepartureWindow=isInHouse&&hotelDate>=record.checkIn&&hotelDate<record.checkOut;
  const isFinished=record.lifecycleState==='checked_out'||record.lifecycleState==='cancelled'||record.lifecycleState==='no_show';
  const roomAssigned=!!record.assignedRoomId;
+ const linkedRooms=roomGroup.data?.rooms??[];
+ const nonCancelledRooms=linkedRooms.filter(r=>r.status!=='cancelled'&&r.status!=='no_show');
+ const overviewRooms=nonCancelledRooms.length?nonCancelledRooms:linkedRooms;
+ const overviewArrival=overviewRooms.length?overviewRooms.map(r=>r.checkIn).sort()[0]:record.checkIn;
+ const overviewDeparture=overviewRooms.length?overviewRooms.map(r=>r.checkOut).sort().at(-1)??record.checkOut:record.checkOut;
+ const overviewNights=Math.max(0,(Date.parse(overviewDeparture+'T00:00:00Z')-Date.parse(overviewArrival+'T00:00:00Z'))/86400000);
+ const variedDates=overviewRooms.some(r=>r.checkIn!==overviewArrival||r.checkOut!==overviewDeparture);
+ const knownGuestIds=new Set(overviewRooms.flatMap(r=>r.guestId?[r.guestId]:[]));
+ const currentGuestId=linkedRooms.find(r=>r.bookingId===record.id)?.guestId;
+ const additionalGuests=currentGuestId?[...knownGuestIds].filter(id=>id!==currentGuestId).length:0;
+ const nationality=overviewRooms.find(r=>r.bookingId===record.id)?.nationality?.trim();
+ const groupSources=new Set(overviewRooms.flatMap(r=>r.bookingSource?[r.bookingSource]:[]));
+ const overviewSource=groupSources.size>1?'Multiple sources':bookingSourceLabel(record.bookingSource);
+ const overviewGuestCount=overviewRooms.length&&overviewRooms.every(r=>r.guestId)?knownGuestIds.size:null;
  const canAddRoom=canDo('booking.create')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
  const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canDo('booking.assign_room'),canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
  const allowStayAction=canOperate&&(isConfirmed||isInHouse);
@@ -441,6 +455,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
     <div className="stay-header-eyebrow">{record.reference}</div>
     <div className="stay-heading-line">
      <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
+     {additionalGuests>0&&<span className="bd-more-guests" title="Additional distinct registered guests">+{additionalGuests} more</span>}
+     {overviewRooms.length>1&&<span className="bd-more-guests">{overviewRooms.length} rooms</span>}
      <Status value={statusLabel(record.lifecycleState??'unknown')}/>
      {record.earlyCheckIn&&<span className="stay-early-chip">Early check-in recorded</span>}
     </div>
@@ -458,19 +474,33 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </header>
 
   <div className="bd-overview">
-   <section className="bd-card" aria-label="Stay details">
+   <section className="bd-card bd-stay-overview" aria-label="Stay details">
     <div className="bd-card-heading"><h3>Stay details</h3>{allowStayAction&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setTab('actions')}>Manage stay</button>}</div>
     <div className="bd-facts">
-     <div><small>Check-in</small><strong>{readableDate(record.checkIn)}</strong></div>
-     <div><small>Check-out</small><strong>{readableDate(record.checkOut)}</strong></div>
-     <div><small>Nights</small><strong>{Math.max(0,(Date.parse(record.checkOut+'T00:00:00Z')-Date.parse(record.checkIn+'T00:00:00Z'))/86400000)}</strong></div>
-     <div><small>Guest</small><strong>{record.guestName?.trim()||'Unavailable'}</strong></div>
-     <div><small>Booking source</small><strong>{bookingSourceLabel(record.bookingSource)}</strong></div>
-     <div><small>Room</small><strong>{record.assignedRoomNumber?'Room '+record.assignedRoomNumber:roomAssigned?'Room #'+record.assignedRoomId:'Not assigned'}</strong><small>{record.roomTypeName??'Booked category'}</small></div>
+     <div><small>{variedDates?'First check-in':'Check-in'}</small><strong>{readableDate(overviewArrival)}</strong></div>
+     <div><small>{variedDates?'Last check-out':'Check-out'}</small><strong>{readableDate(overviewDeparture)}</strong></div>
+     <div><small>{variedDates?'Stay span (nights)':'Nights'}</small><strong>{overviewNights}</strong></div>
+     <div><small>{overviewGuestCount!==null?'Registered guests':'Guest'}</small><strong>{overviewGuestCount!==null?overviewGuestCount+' '+(overviewGuestCount===1?'guest':'guests'):record.guestName?.trim()||'Unavailable'}</strong></div>
+     <div><small>Arrival time</small><strong>{'Not recorded'}</strong></div>
+     <div><small>Nationality{overviewRooms.length>1?' · current guest':''}</small><strong>{nationality||'Not recorded'}</strong></div>
+    </div>
+    <div className="bd-stay-room-section">
+     <div className="bd-stay-room-group"><div className="bd-stay-room-heading"><small>Rooms{overviewRooms.length>1?' ('+overviewRooms.length+')':''}</small>{(canAddRoom||canDo('booking.assign_room')&&allowStayAction)&&<button type="button" className="stay-text-button" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
+      <div className="bd-stay-room-tiles">
+       {overviewRooms.length?overviewRooms.map(r=><button key={r.bookingId} type="button" className="bd-stay-room-tile" onClick={()=>setTab('rooms')} title={r.reference+' · '+readableDate(r.checkIn)+' – '+readableDate(r.checkOut)}>
+        <strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Unassigned')}</strong><small>{r.roomTypeName}</small>
+        {variedDates&&<small>{readableDate(r.checkIn)} – {readableDate(r.checkOut)}</small>}
+        {(r.status==='cancelled'||r.status==='no_show')&&<small>{statusLabel(r.status)}</small>}
+       </button>):<button type="button" className="bd-stay-room-tile" onClick={()=>setTab('rooms')}><strong>{record.assignedRoomNumber??(roomAssigned?'Room #'+record.assignedRoomId:'Unassigned')}</strong><small>{record.roomTypeName??'Booked category'}</small></button>}
+      </div>
+      {roomGroup.isError&&<small role="status">Linked rooms unavailable. <button type="button" className="stay-text-button" onClick={()=>void roomGroup.refetch()}>Retry</button></small>}
+     </div>
+     <div className="bd-stay-source"><small>Booking source</small><strong>{overviewSource}</strong>{roomGroup.data&&<Link to="/group-reservations" search={{group:roomGroup.data.id}}>{roomGroup.data.reference}</Link>}</div>
     </div>
    </section>
    {canDo('finance.read')&&<section className="bd-card bd-payments" aria-label="Payment overview">
-    <div className="bd-card-heading"><h3>Payments</h3>{bill&&<small>{billStatus}</small>}</div>
+    <div className="bd-card-heading"><h3>{linkedRooms.length>1?'Payments · current room':'Payments'}</h3>{bill&&<small>{billStatus}</small>}</div>
+    {linkedRooms.length>1&&roomGroup.data&&<p className="bd-rooms-hint">Individual room folio · <Link to="/group-reservations" search={{group:roomGroup.data.id}}>View group financial summary</Link></p>}
     {checkoutStatement.isSuccess&&bill?<><div className="bd-payment-row"><span>Booking total</span><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
      <div className="bd-payment-row"><span>Recorded payments</span><strong>{billMoney(recordedPayments)}</strong></div>
      {bill.verifiedRefundsMinor>0&&<div className="bd-payment-row"><span>Verified refunds</span><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}

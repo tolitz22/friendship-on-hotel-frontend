@@ -46,7 +46,7 @@ const secondaryDaily=daily.filter(item=>!primaryPaths.includes(item.to)&&item.to
 const cashControls=daily.filter(item=>item.to==='/cashier-shifts');
 const administration=[
  {to:'/transactions' as const,label:'Transactions',icon:Wallet},
- {to:'/rate-calendar' as const,label:'Rate calendar',icon:Wallet},
+ {to:'/rate-calendar' as const,label:'Availability & Rate Calendar',icon:Wallet},
  {to:'/my-expense-claims' as const,label:'My expense claims',icon:Receipt},
  {to:'/expenses' as const,label:'Expenses',icon:Receipt},
  {to:'/night-audit' as const,label:'Daily Closing',icon:ClipboardCheck},

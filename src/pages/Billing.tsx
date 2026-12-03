@@ -1,5 +1,4 @@
 import {useEffect,useState} from 'react';
-import {GroupContextBar} from '../components/GroupContextBar';
 import {Link,useNavigate,useSearch} from '@tanstack/react-router';
 import {
  AlertTriangle,ArrowRight,Banknote,ClipboardList,
@@ -8,15 +7,14 @@ import {
 import {useHotelAuth} from '../components/AuthProvider';
 import {useFolios} from '../api/queries';
 import {dataMode} from '../api';
-import {useBillingFolios,useBillingReservationFallback,formatBillingMoney} from '../api/billing';
+import {useConsolidatedBillingAccounts,useBillingReservationFallback,formatBillingMoney} from '../api/billing';
 import {DemoNotice,Heading,Panel,Status} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {SettlementPanel} from '../components/SettlementPanel';
 import {currency,statusLabel,readableDate} from '../lib/format';
 
 function LiveBilling(){
- const {booking:requestedBooking,payment:requestedPayment,action:requestedAction,group:originGroup,hotel:originHotel,
-  checkIn:groupCheckIn,checkOut:groupCheckOut}=useSearch({from:'/billing'});
+ const {booking:requestedBooking,payment:requestedPayment,action:requestedAction,hotel:originHotel}=useSearch({from:'/billing'});
  const navigate=useNavigate();
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -29,12 +27,11 @@ function LiveBilling(){
   return ()=>window.clearTimeout(timer);
  },[search]);
  useEffect(()=>{setPage(1);setSearch('');setDebounced('');},[hotelId]);
- const folios=useBillingFolios(page,debounced);
+ const folios=useConsolidatedBillingAccounts(page,debounced);
  const fallback=useBillingReservationFallback(folios.isError,page,debounced);
  const selectedId=requestedBooking??null;
  const select=(booking:string)=>void navigate({to:'/billing',search:{booking}});
- const clear=()=>void navigate({to:'/billing',search:originGroup&&(!originHotel||originHotel===hotelId)
-  ?{group:originGroup,hotel:originHotel,checkIn:groupCheckIn,checkOut:groupCheckOut}:{}});
+ const clear=()=>void navigate({to:'/billing',search:{}});
  const loadingSearch=debounced!==search.trim();
  const foliosReady=folios.isSuccess&&!folios.isFetching;
  const directId=/^[1-9]\d*$/.test(search.trim())?search.trim():null;
@@ -55,7 +52,6 @@ function LiveBilling(){
    </div>
   </div>}
   {!selectedId&&<div className="billing-guidance"><Info size={18}/><p>Review existing payment records before collecting again. A recorded payment is not automatically independently verified.</p></div>}
-  {originGroup&&<GroupContextBar groupId={originGroup} originHotel={originHotel} selectedTab="billing"/>}
 
     {!selectedId&&<section className="billing-index" aria-label="Guest folio directory">
    <div className="billing-section-heading">
@@ -104,31 +100,32 @@ function LiveBilling(){
      <Link to="/reservations">View reservations <ArrowRight size={15}/></Link>
     </div>}
    {foliosReady&&!loadingSearch&&folios.data.data.length>0&&<>
-    <div className="billing-list-labels"><span>Guest & stay</span><span>Recorded charges</span><span>Staff-reviewed payments</span><span>Difference (not final)</span><span>Action</span></div>
+    <div className="billing-list-labels"><span>Guest & stay</span><span>Recorded charges</span><span>Staff-reviewed payments</span><span>Outstanding (not final)</span><span>Action</span></div>
     <div className="billing-folio-list">
      {folios.data.data.map(folio=>{
-      const difference=folio.netRecordedChargesMinor-folio.staffConfirmedPaymentsMinor;
-      const settlementLabel=folio.signed?'Signed account'
+      const pending=folio.currencies.some(amount=>amount.pendingReviewPaymentsMinor>0);
+      const settlementLabel=!folio.complete?'Incomplete account · review required'
+       :folio.signed?'Signed accounts'
        :folio.guestBillSettled?'Settled · payment reviewed'
-       :folio.pendingReviewPaymentsMinor>0?'Under review'
-       :folio.guestBillSettled==null?'Settlement status unavailable':'Open guest bill';
-      return <article className="billing-folio-row" key={folio.folioId}>
+       :pending?'Under review':'Open guest bill';
+      return <article className="billing-folio-row" key={folio.bookingId}>
        <div className="billing-folio-identity"><span className="billing-folio-icon"><FileText size={18}/></span>
         <div><strong>{folio.guestName?.trim()||'Guest name unavailable'}</strong>
          <small>{folio.reference} · {readableDate(folio.checkIn)} to {readableDate(folio.checkOut)}</small>
-         <span className="billing-stay-status">{statusLabel(folio.status)}</span></div>
+         <span className="billing-stay-status">{folio.roomCount} {folio.roomCount===1?'room':'rooms'} · {statusLabel(folio.status)}</span></div>
        </div>
-       <div className="billing-folio-amount"><small>Charges</small>
-        <strong>{formatBillingMoney(folio.netRecordedChargesMinor,folio.currency)}</strong></div>
+       <div className="billing-folio-amount"><small>Charges{!folio.complete?' · recorded rooms only':''}</small>
+        {folio.currencies.map(amount=><strong key={amount.currency}>{formatBillingMoney(amount.netRecordedChargesMinor,amount.currency)}</strong>)}
+        {folio.currencies.length===0&&<strong>Unavailable</strong>}</div>
        <div className="billing-folio-amount"><small>Reviewed payments</small>
-        <strong>{formatBillingMoney(folio.staffConfirmedPaymentsMinor,folio.currency)}</strong>
-        {folio.pendingReviewPaymentsMinor>0&&<span className="billing-pending">Payment evidence awaiting review</span>}</div>
-       <div className="billing-folio-amount billing-folio-difference"><small>{folio.guestBillSettled?'Guest balance':'Difference · not final'}</small>
-        <strong>{formatBillingMoney(difference,folio.currency)}</strong>
+        {folio.currencies.map(amount=><strong key={amount.currency}>{formatBillingMoney(amount.staffConfirmedPaymentsMinor,amount.currency)}</strong>)}
+        {pending&&<span className="billing-pending">Payment evidence awaiting review</span>}</div>
+       <div className="billing-folio-amount billing-folio-difference"><small>{folio.guestBillSettled?'Guest balance':'Outstanding · provisional'}</small>
+        {folio.complete?folio.currencies.map(amount=><strong key={amount.currency}>{formatBillingMoney(amount.outstandingMinor,amount.currency)}</strong>):<strong>Review required</strong>}
         <span className="billing-provisional">{settlementLabel}</span>
        </div>
        <Link to="/billing" search={{booking:folio.bookingId}} className="billing-open-link"
-        aria-label={'Open folio for booking '+folio.reference}>View bill <ArrowRight size={15}/></Link>
+        aria-label={'Open folio for booking '+folio.reference}>{folio.roomCount>1?'Review room bill':'View bill'} <ArrowRight size={15}/></Link>
       </article>;
      })}
     </div>
@@ -148,6 +145,7 @@ function LiveBilling(){
     <Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined,action:requestedAction==='checkout'?'checkout':undefined}}
      className="btn-inline">Cashier shifts <ArrowRight size={14}/></Link>
    </div>
+   <p className="billing-guidance">This detail currently shows the selected room folio. Consolidated bill details and payment collection are not yet enabled.</p>
    <SettlementPanel key={hotelId+'-'+selectedId} bookingId={selectedId} requestedAction={requestedAction} requestedPayment={requestedPayment}/>
   </section>:null}
  </div>;

@@ -116,7 +116,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const policy=reviewed?.policyTerms;
  const taxPreview=dynamicBookingEnabled?reviewed?.taxPreview:quote.data?.data.taxPreview;
  const taxCharge=dynamicBookingEnabled?reviewed?.taxChargePlan:quote.data?.data.taxChargePlan;
- const canComp=import.meta.env.VITE_BOOKING_COMPLIMENTARY_ENABLED==='true'&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin')&&!taxCharge?.requiresReview&&codeKind==='none';
+ const canComp=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin')&&!taxCharge?.requiresReview&&codeKind==='none';
  const compValid=!complimentary||(canComp&&!!compReason.trim()&&compReason.length<=120&&compRemarks.length<=1000);
  const taxReady=!taxCharge?.requiresReview||(taxCharge.writesEnabled&&!!taxCharge.reviewToken&&acceptedTaxToken===taxCharge.reviewToken);
 

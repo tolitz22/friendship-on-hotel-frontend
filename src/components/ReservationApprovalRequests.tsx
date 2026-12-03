@@ -13,7 +13,7 @@ export function ReservationApprovalRequests({record,canRequest,manager}:{
 }){
  const {hotelId}=readSession();
  const client=useQueryClient();
- const [action,setAction]=useState<ApprovalAction>('cancel_booking');
+ const [action,setAction]=useState<ApprovalAction>('amend_dates');
  const [reason,setReason]=useState('');
  const [checkIn,setCheckIn]=useState(record.checkIn);
  const [checkOut,setCheckOut]=useState(record.checkOut);
@@ -51,12 +51,11 @@ export function ReservationApprovalRequests({record,canRequest,manager}:{
    <h4><ClipboardCheck size={17}/> Manager approval requests</h4>
    {manager&&<Link to="/manager-approvals" className="text-link">Open manager inbox</Link>}
   </div>
-  <p className="desk-muted">Request cancellation, date changes, or a day-early check-in. Early check-in requires a different manager's approval and is recorded separately. Cancellation and date changes have additional finance restrictions.</p>
+  <p className="desk-muted">Request date changes or a day-early check-in. Existing cancellation requests remain in the history below.</p>
   {canRequest&&record.lifecycleState==='confirmed'&&<div>
    <label htmlFor="approval-action" className="wizard-label">Requested exception</label>
    <select id="approval-action" className="wizard-input" value={action} disabled={busy}
     onChange={e=>{setAction(e.target.value as ApprovalAction);changed();}}>
-    <option value="cancel_booking">Cancel booking</option>
     <option value="early_check_in">Early check-in (manager approval)</option>
     <option value="amend_dates">Change check-in / check-out dates</option>
    </select>

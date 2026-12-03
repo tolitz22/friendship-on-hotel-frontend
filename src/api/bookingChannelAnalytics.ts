@@ -13,6 +13,11 @@ const channel=z.object({
 });
 const schema=z.object({data:z.object({
  hotelId:z.string(),from:z.iso.date(),to:z.iso.date(),currency:z.string().regex(/^[A-Z]{3}$/),
+ complimentary:z.object({
+  roomReservations:count,bookedRoomNights:count,checkedOutScheduledRoomNights:count,
+  arrivalRoomReservations:count,arrivalCohortWaivedValueMinor:count.nullable(),
+  arrivalCohortMissingValueCount:count,
+ }).optional(),
  channels:z.array(channel).length(6),sources:z.array(z.object({source:z.string(),channel:channel.shape.channel,bookings:count,cancelled:count,cancellationRate:rate})),
  postedRoomRevenueMinor:minor.nullable(),unattributedRevenueMinor:minor.nullable(),
  website:z.object({checkoutStarts:count,confirmedCheckouts:count,checkoutConversionRate:rate,visitorConversionRate:z.null()}),

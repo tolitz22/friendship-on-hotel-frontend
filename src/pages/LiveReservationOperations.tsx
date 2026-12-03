@@ -8,7 +8,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard,CalendarDays,Moon} from 'lucide-react';
+import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard,CalendarDays,Moon,ChevronDown,Check} from 'lucide-react';
 import type {LiveRecord} from '../api/liveReservations';
 import {
  allowedOperation,assignLiveRoom,transferLiveRoom,transitionLiveStay,
@@ -34,7 +34,6 @@ import {ReservationApprovalRequests} from '../components/ReservationApprovalRequ
 import {EarlyCheckInRequest} from '../components/EarlyCheckInRequest';
 import {EarlyCheckOutRequest} from '../components/EarlyCheckOutRequest';
 import {ReservationSpecialRequests} from '../components/ReservationSpecialRequests';
-import {Status} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {hotelToday} from '../features/reservations/calendarDate';
 import {dateLabel,statusLabel,readableDateTime,readableDate} from '../lib/format';
@@ -78,6 +77,17 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const inFlight=useRef(false);
  const roomDialog=useRef<HTMLDialogElement>(null);
  const lifecycleRef=useRef<HTMLElement>(null);
+ const cancellationRef=useRef<HTMLDetailsElement>(null);
+ const statusMenuRef=useRef<HTMLDivElement>(null);
+ const statusButtonRef=useRef<HTMLButtonElement>(null);
+ const [statusMenuOpen,setStatusMenuOpen]=useState(false);
+ useEffect(()=>{
+  if(!statusMenuOpen)return;
+  const outside=(event:PointerEvent)=>{if(event.target instanceof Node&&!statusMenuRef.current?.contains(event.target))setStatusMenuOpen(false);};
+  document.addEventListener('pointerdown',outside);
+  return ()=>document.removeEventListener('pointerdown',outside);
+ },[statusMenuOpen]);
+ useEffect(()=>{setStatusMenuOpen(false);},[record.id,record.lifecycleState,hotelId]);
  const client=useQueryClient();
  const roomChoices=useLiveRoomChoices(record,roomPage,canDo('booking.assign_room')&&showRoomPicker);
  const history=useLiveReservationHistory(record,historyPage);
@@ -318,6 +328,24 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const canAddRoom=canDo('booking.create')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
  const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canDo('booking.assign_room'),canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
  const allowStayAction=canOperate&&(isConfirmed||isInHouse);
+ const currentStatus=record.lifecycleState??'unknown';
+ const statusOptions=[
+  {value:'pending',label:'Pending',hint:'Pending transitions are not supported.',allowed:false},
+  {value:'confirmed',label:'Confirmed',hint:'Reopening or reverting a stay is not supported.',allowed:false},
+  {value:'checked_in',label:'Checked in',hint:'Only confirmed bookings can check in.',allowed:canOperate&&isConfirmed&&canDo('booking.check_in')},
+  {value:'checked_out',label:'Checked out',hint:'Only checked-in bookings can check out.',allowed:canOperate&&isInHouse&&canDo('booking.check_out')},
+  {value:'cancelled',label:'Cancelled',hint:'Cancellation requires a confirmed booking and approval permission.',allowed:canOperate&&isConfirmed&&canDo('approval.request')},
+  {value:'no_show',label:'No show',hint:'Available once the hotel no-show policy permits.',allowed:canOperate&&canMarkNoShow},
+ ];
+ const statusLabelText=statusOptions.find(option=>option.value===currentStatus)?.label??statusLabel(currentStatus);
+ function chooseBookingStatus(value:string){
+  if(busy||paymentBusy||!statusOptions.some(option=>option.value===value&&option.allowed))return;
+  setStatusMenuOpen(false);
+  if(value==='checked_in'){openCheckIn();return;}
+  if(value==='checked_out'){setAcknowledged(false);setTab('actions');requestAnimationFrame(()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));return;}
+  if(value==='cancelled'){setTab('notes');requestAnimationFrame(()=>{const section=cancellationRef.current;if(section){section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});section.querySelector('summary')?.focus({preventScroll:true});}});return;}
+  if(value==='no_show'){setTab('actions');setNoShowError('');noShowDialog.current?.showModal();}
+ }
  const actionLabel=isConfirmed?'Check in guest':isInHouse?'Complete checkout':'View stay history';
  const readinessNeeded=isConfirmed&&readinessPolicy.data?.enforceAtCheckIn===true;
  const canProceed=isConfirmed?canCheckIn:canCheckOut;
@@ -450,6 +478,16 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </div>
  </dialog>}
 
+ {isConfirmed&&<dialog ref={noShowDialog} className="billing-action-modal no-show-dialog" aria-label="Confirm no-show" onCancel={event=>{if(busy)event.preventDefault();}}>
+       <header className="billing-action-modal-header"><div><h3>Mark as no-show?</h3><p>{record.reference} · {record.guestName}</p></div></header>
+       <form className="billing-payment-fields" onSubmit={markNoShow}>
+        <p>Use this when the guest never checked in. The room becomes available and the change is saved in booking history. Billing handles any penalty or deposit separately.</p>
+        {noShowError&&<p role="alert" className="stay-feedback-error">{noShowError}</p>}
+        <button type="submit" className="btn-primary" disabled={busy}>{busy?'Saving…':'Confirm no-show'}</button>
+        <button type="button" className="btn-inline" disabled={busy} onClick={()=>noShowDialog.current?.close()}>Keep booking</button>
+       </form>
+      </dialog>}
+
  <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
     <div className="stay-header-eyebrow">{record.reference}</div>
@@ -457,13 +495,22 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
      {additionalGuests>0&&<span className="bd-more-guests" title="Additional distinct registered guests">+{additionalGuests} more</span>}
      {overviewRooms.length>1&&<span className="bd-more-guests">{overviewRooms.length} rooms</span>}
-     <Status value={statusLabel(record.lifecycleState??'unknown')}/>
      {record.earlyCheckIn&&<span className="stay-early-chip">Early check-in recorded</span>}
     </div>
 
    </div>
    <div className="desk-tools">
     {allowStayAction&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>isConfirmed?openCheckIn():setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
+     <div className="bd-status-menu" ref={statusMenuRef} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setStatusMenuOpen(false);}} onKeyDown={event=>{if(event.key==='Escape'&&statusMenuOpen){event.preventDefault();event.stopPropagation();setStatusMenuOpen(false);statusButtonRef.current?.focus();}}}>
+      <button type="button" ref={statusButtonRef} className="bd-status-trigger" data-status={currentStatus} aria-expanded={statusMenuOpen} aria-controls={statusMenuOpen?'bd-status-options':undefined} aria-label={'Booking status: '+statusLabelText} disabled={busy||paymentBusy} onClick={()=>setStatusMenuOpen(v=>!v)}>{statusLabelText}<ChevronDown size={15} className={statusMenuOpen?'bd-status-chevron-open':''}/></button>
+      {statusMenuOpen&&<div className="bd-status-options" id="bd-status-options" role="group" aria-label="Change booking status">
+       {linkedRooms.length>1&&<small className="bd-status-scope">Current room booking only</small>}
+       {statusOptions.map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Open cancellation approval':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
+        <span className="bd-status-dot" aria-hidden="true"/><span>{option.label}</span>{option.value===currentStatus&&<Check size={16} className="bd-status-selected"/>}
+       </button>)}
+       <small className="bd-status-scope">Unavailable changes are disabled.</small>
+      </div>}
+     </div>
     {isInHouse&&canOperate&&hotelId&&record.assignedRoomId&&
      <StayExtensionModal key={hotelId+'-'+record.id} hotelId={hotelId} record={record} today={hotelDate}
       openOnEntry={deskAction==='extend'} disabled={busy} onSaved={()=>refresh(hotelId)}/>}
@@ -686,15 +733,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      {lateArrival&&<p className="stay-blocked-hint" role="status">Late arrival: scheduled arrival was {dateLabel(record.checkIn)}. Check-in is available for the remaining stay, subject to room availability.</p>}
      {canMarkNoShow&&<button type="button" className="btn-inline" disabled={busy}
       onClick={()=>{setNoShowError('');noShowDialog.current?.showModal();}}>Mark as no-show</button>}
-      <dialog ref={noShowDialog} className="billing-action-modal no-show-dialog" aria-label="Confirm no-show" onCancel={event=>{if(busy)event.preventDefault();}}>
-       <header className="billing-action-modal-header"><div><h3>Mark as no-show?</h3><p>{record.reference} · {record.guestName}</p></div></header>
-       <form className="billing-payment-fields" onSubmit={markNoShow}>
-        <p>Use this when the guest never checked in. The room becomes available and the change is saved in booking history. Billing handles any penalty or deposit separately.</p>
-        {noShowError&&<p role="alert" className="stay-feedback-error">{noShowError}</p>}
-        <button type="submit" className="btn-primary" disabled={busy}>{busy?'Saving…':'Confirm no-show'}</button>
-        <button type="button" className="btn-inline" disabled={busy} onClick={()=>noShowDialog.current?.close()}>Keep booking</button>
-       </form>
-      </dialog>
+
      {isConfirmed&&!expiredStay&&<div className="stay-requirement">
       <span className={roomAssigned?'stay-requirement-mark done':'stay-requirement-mark'}>
        {roomAssigned?<CheckCircle2 size={17}/>:<BedDouble size={17}/>}
@@ -898,7 +937,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       canEdit={canOperate&&!isFinished}/>
     </div>
    </details>
-   {(canOperate||manager)&&<details className="stay-secondary-disclosure">
+   {(canOperate||manager)&&<details ref={cancellationRef} className="stay-secondary-disclosure">
     <summary>Cancellation or date change request <span>Manager approval required</span></summary>
     <div className="stay-secondary-content"><ReservationApprovalRequests
      key={hotelId+'-'+record.id} record={record} canRequest={canOperate} manager={manager}/></div>

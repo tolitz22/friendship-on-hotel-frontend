@@ -280,7 +280,65 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    roomNumber={record.assignedRoomNumber??null} roomType={record.roomTypeName??null}
    manager={manager} onClose={()=>setHousekeepingOpen(false)}/>}
 
-  <header className="stay-detail-header bd-header">
+      {showRoomPicker&&<dialog ref={roomDialog} className="billing-action-modal"
+      style={{margin:'auto',width:'min(670px, calc(100% - 32px))',color:'var(--text)'}}
+      aria-labelledby="stay-room-picker-title" onClose={()=>setShowRoomPicker(false)}
+      onCancel={event=>{if(inFlight.current)event.preventDefault();}}>
+      <header className="billing-action-modal-header">
+       <div><h3 id="stay-room-picker-title">{movingRoom?'Transfer occupied guest':roomAssigned?'Change room':'Select room'}</h3>
+        <p>{record.reference} · {dateLabel(record.checkIn)} – {dateLabel(record.checkOut)}</p></div>
+       <button className="btn-inline" type="button" disabled={busy} onClick={()=>roomDialog.current?.close()}>Close</button>
+      </header>
+      {preferredRoomId&&<p className="stay-entry-note">
+       Calendar selection: Room {preferredRoomNumber??preferredRoomId}. Choose it below if currently available.
+      </p>}
+      <div className="stay-picker-caption">
+       <span>Rooms matching {roomChoices.data?.meta.roomTypeName??record.roomTypeName??'booked category'}</span>
+       <button type="button" className="stay-text-button" onClick={()=>void roomChoices.refetch()}
+        disabled={roomChoices.isFetching||busy}><RefreshCw size={14}/> Refresh availability</button>
+      </div>
+      <QueryFeedback loading={roomChoices.isPending} error={roomChoices.error}
+       onRetry={()=>void roomChoices.refetch()}/>
+      {roomChoices.isSuccess&&<div className="stay-room-choices" role="radiogroup" aria-label="Available physical rooms">
+       {roomChoices.data.data.length===0&&<p>No matching rooms on this page. Browse another page or ask a manager to review inventory.</p>}
+       {roomChoices.data.data.map(room=><label key={room.id}
+        className={'stay-room-choice'+(roomId===room.id?' selected':'')+
+         (room.status==='unavailable'||room.current?' unavailable':'')}>
+        <input type="radio" name={'room-choice-'+record.id} value={room.id}
+         checked={roomId===room.id} disabled={busy||room.status!=='available'||room.current}
+         onChange={()=>{setRoomId(room.id);setTransferConfirmed(false);setError('');setSuccess('');}}/>
+        <span><strong>Room {room.number}</strong><small>Floor {room.floor??'—'}</small></span>
+        <em>{room.current?'Assigned now':room.reason==='maintenance_block'?'Maintenance block':
+         room.reason==='reservation_conflict'?'Already booked':room.reason==='not_ready'?'Not ready':'Available'}</em>
+       </label>)}
+      </div>}
+      {roomChoices.isSuccess&&<div className="stay-room-pagination">
+       <span>Page {roomChoices.data.meta.page} of {Math.max(1,roomChoices.data.meta.totalPages)} · {roomChoices.data.meta.total} rooms</span>
+       <div>
+        <button className="btn-inline" type="button" disabled={roomPage<=1||busy}
+         onClick={()=>{setRoomPage(p=>p-1);setRoomId('');}}>Previous</button>
+        <button className="btn-inline" type="button" disabled={roomPage>=roomChoices.data.meta.totalPages||busy}
+         onClick={()=>{setRoomPage(p=>p+1);setRoomId('');}}>Next</button>
+       </div>
+      </div>}
+      {movingRoom&&<div className="billing-payment-fields">
+       <p>The guest stays checked in, the original room is queued for cleaning, and all existing charges and payments remain unchanged. Handle physical keys separately.</p>
+       <label>Reason for transfer<textarea className="wizard-input" rows={2} maxLength={300} value={transferReason} disabled={busy} onChange={e=>{setTransferReason(e.target.value);setTransferConfirmed(false);}} placeholder="Explain the room issue or guest request"/></label>
+       <label className="cash-shift-confirm"><input type="checkbox" checked={transferConfirmed} disabled={busy} onChange={e=>setTransferConfirmed(e.target.checked)}/> I confirmed the guest and belongings have moved out of the original room.</label>
+      </div>}
+      <div className="stay-room-save">
+       <span>{choiceStatus}</span>
+       <button className="btn-primary" type="button" disabled={!canAssign}
+        onClick={()=>void perform('assign')}>
+        {busy?'Saving room…':selectedRoom?(movingRoom?'Transfer to room ':'Assign room ')+selectedRoom.number:'Select an available room'}
+       </button>
+      </div>
+      {lastOperation==='assign'&&error&&<p role="alert" className="stay-feedback-error">
+       <AlertTriangle size={16}/>{error}</p>}
+      <p className="stay-security-note">This preview does not hold the room. We’ll check availability again when you assign the room.</p>
+     </dialog>}
+
+ <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
     <div className="stay-header-eyebrow">{record.reference}</div>
     <div className="stay-heading-line">
@@ -593,63 +651,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      </div>}
      {lastOperation==='assign'&&success&&<p role="status" className="stay-feedback-success">
       <CheckCircle2 size={17}/>{success}</p>}
-     {showRoomPicker&&<dialog ref={roomDialog} className="billing-action-modal"
-      style={{margin:'auto',width:'min(670px, calc(100% - 32px))',color:'var(--text)'}}
-      aria-labelledby="stay-room-picker-title" onClose={()=>setShowRoomPicker(false)}
-      onCancel={event=>{if(inFlight.current)event.preventDefault();}}>
-      <header className="billing-action-modal-header">
-       <div><h3 id="stay-room-picker-title">{movingRoom?'Transfer occupied guest':roomAssigned?'Change room':'Select room'}</h3>
-        <p>{record.reference} · {dateLabel(record.checkIn)} – {dateLabel(record.checkOut)}</p></div>
-       <button className="btn-inline" type="button" disabled={busy} onClick={()=>roomDialog.current?.close()}>Close</button>
-      </header>
-      {preferredRoomId&&<p className="stay-entry-note">
-       Calendar selection: Room {preferredRoomNumber??preferredRoomId}. Choose it below if currently available.
-      </p>}
-      <div className="stay-picker-caption">
-       <span>Rooms matching {roomChoices.data?.meta.roomTypeName??record.roomTypeName??'booked category'}</span>
-       <button type="button" className="stay-text-button" onClick={()=>void roomChoices.refetch()}
-        disabled={roomChoices.isFetching||busy}><RefreshCw size={14}/> Refresh availability</button>
-      </div>
-      <QueryFeedback loading={roomChoices.isPending} error={roomChoices.error}
-       onRetry={()=>void roomChoices.refetch()}/>
-      {roomChoices.isSuccess&&<div className="stay-room-choices" role="radiogroup" aria-label="Available physical rooms">
-       {roomChoices.data.data.length===0&&<p>No matching rooms on this page. Browse another page or ask a manager to review inventory.</p>}
-       {roomChoices.data.data.map(room=><label key={room.id}
-        className={'stay-room-choice'+(roomId===room.id?' selected':'')+
-         (room.status==='unavailable'||room.current?' unavailable':'')}>
-        <input type="radio" name={'room-choice-'+record.id} value={room.id}
-         checked={roomId===room.id} disabled={busy||room.status!=='available'||room.current}
-         onChange={()=>{setRoomId(room.id);setTransferConfirmed(false);setError('');setSuccess('');}}/>
-        <span><strong>Room {room.number}</strong><small>Floor {room.floor??'—'}</small></span>
-        <em>{room.current?'Assigned now':room.reason==='maintenance_block'?'Maintenance block':
-         room.reason==='reservation_conflict'?'Already booked':room.reason==='not_ready'?'Not ready':'Available'}</em>
-       </label>)}
-      </div>}
-      {roomChoices.isSuccess&&<div className="stay-room-pagination">
-       <span>Page {roomChoices.data.meta.page} of {Math.max(1,roomChoices.data.meta.totalPages)} · {roomChoices.data.meta.total} rooms</span>
-       <div>
-        <button className="btn-inline" type="button" disabled={roomPage<=1||busy}
-         onClick={()=>{setRoomPage(p=>p-1);setRoomId('');}}>Previous</button>
-        <button className="btn-inline" type="button" disabled={roomPage>=roomChoices.data.meta.totalPages||busy}
-         onClick={()=>{setRoomPage(p=>p+1);setRoomId('');}}>Next</button>
-       </div>
-      </div>}
-      {movingRoom&&<div className="billing-payment-fields">
-       <p>The guest stays checked in, the original room is queued for cleaning, and all existing charges and payments remain unchanged. Handle physical keys separately.</p>
-       <label>Reason for transfer<textarea className="wizard-input" rows={2} maxLength={300} value={transferReason} disabled={busy} onChange={e=>{setTransferReason(e.target.value);setTransferConfirmed(false);}} placeholder="Explain the room issue or guest request"/></label>
-       <label className="cash-shift-confirm"><input type="checkbox" checked={transferConfirmed} disabled={busy} onChange={e=>setTransferConfirmed(e.target.checked)}/> I confirmed the guest and belongings have moved out of the original room.</label>
-      </div>}
-      <div className="stay-room-save">
-       <span>{choiceStatus}</span>
-       <button className="btn-primary" type="button" disabled={!canAssign}
-        onClick={()=>void perform('assign')}>
-        {busy?'Saving room…':selectedRoom?(movingRoom?'Transfer to room ':'Assign room ')+selectedRoom.number:'Select an available room'}
-       </button>
-      </div>
-      {lastOperation==='assign'&&error&&<p role="alert" className="stay-feedback-error">
-       <AlertTriangle size={16}/>{error}</p>}
-      <p className="stay-security-note">This preview does not hold the room. We’ll check availability again when you assign the room.</p>
-     </dialog>}
+
     </section>}
 
     {isFinished&&<section className="stay-completed-card">

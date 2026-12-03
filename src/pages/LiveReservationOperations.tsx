@@ -1,4 +1,6 @@
 import './LiveBookingDetails.css';
+import {BookingRoomList,BookingRoomsDialog} from '../components/BookingRoomsDialog';
+import {useBookingRoomGroup} from '../api/groupReservations';
 import {RecordGuestPayment} from '../components/RecordGuestPayment';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
@@ -51,6 +53,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   &&(h.role==='admin'||h.permissions?.includes(permission)===true||h.role==='front_desk'&&!h.permissions));
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:manager});
  const [tab,setTab]=useState<'rooms'|'actions'|'guests'|'billing'|'notes'|'history'>(deskAction==='check-in'||deskAction==='check-out'||deskAction==='extend'?'actions':'rooms');
+ const [editRoomsOpen,setEditRoomsOpen]=useState(false);
+ const roomGroup=useBookingRoomGroup(record.id,canDo('reservation.read'));
  const [checkInOpen,setCheckInOpen]=useState(false);
  const checkInDialog=useRef<HTMLDialogElement>(null);
  const openedArrivalShortcut=useRef<string|null>(null);
@@ -225,6 +229,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    client.invalidateQueries({queryKey:['live','housekeeping',hotel]}),
    client.invalidateQueries({queryKey:['live','room-rack',hotel]}),
    client.invalidateQueries({queryKey:['live','reservation-detail',hotel,record.id]}),
+   client.invalidateQueries({queryKey:['live','booking-room-group',hotel]}),
+   client.invalidateQueries({queryKey:['live','group-room-amounts',hotel]}),
    client.invalidateQueries({queryKey:['live','booking-turnover',hotel,record.id]}),
    client.invalidateQueries({queryKey:['live','front-desk','manifest',hotel]}),
    client.invalidateQueries({queryKey:['live','availability',hotel]}),
@@ -295,6 +301,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const earlyDepartureWindow=isInHouse&&hotelDate>=record.checkIn&&hotelDate<record.checkOut;
  const isFinished=record.lifecycleState==='checked_out'||record.lifecycleState==='cancelled'||record.lifecycleState==='no_show';
  const roomAssigned=!!record.assignedRoomId;
+ const canAddRoom=canDo('booking.create')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
+ const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canDo('booking.assign_room'),canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
  const allowStayAction=canOperate&&(isConfirmed||isInHouse);
  const actionLabel=isConfirmed?'Check in guest':isInHouse?'Complete checkout':'View stay history';
  const readinessNeeded=isConfirmed&&readinessPolicy.data?.enforceAtCheckIn===true;
@@ -319,6 +327,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   :!acknowledged?'Confirm the guest’s identity to continue.':null;
 
  return <div className="stay-detail-page">
+  {editRoomsOpen&&<BookingRoomsDialog {...roomListProps} onClose={()=>setEditRoomsOpen(false)} onSaved={()=>{if(hotelId)void refresh(hotelId).catch(()=>{});}}/>}
   {housekeepingOpen&&hotelId&&record.assignedRoomId&&<ArrivalHousekeepingDialog
    key={hotelId+'-'+record.assignedRoomId} hotelId={hotelId} roomId={record.assignedRoomId}
    roomNumber={record.assignedRoomNumber??null} roomType={record.roomTypeName??null}
@@ -478,11 +487,13 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </nav>
   <div className="bd-panel" hidden={tab!=='rooms'}>
    <div className="bd-card">
-    <div className="bd-card-heading"><h3>Room details</h3>{canDo('booking.assign_room')&&(isConfirmed||isInHouse)&&<button type="button" className="btn-inline" disabled={busy} onClick={openRoomPicker}>{movingRoom?'Transfer room':roomAssigned?'Edit room':'Assign room'}</button>}</div>
-    <div className="bd-room-line"><BedDouble size={22}/><div><strong>{record.assignedRoomNumber?'Room '+record.assignedRoomNumber:roomAssigned?'Room #'+record.assignedRoomId:'Not assigned'}</strong><small>{record.roomTypeName??'Booked room category'} · {record.guestName??'Guest unavailable'}</small></div></div>
+    <div className="bd-card-heading"><h3>Rooms {roomGroup.data?'('+roomGroup.data.roomCount+')':''}</h3>{(canAddRoom||canDo('booking.assign_room')&&(isConfirmed||isInHouse))&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
+    {roomGroup.isError&&<p className="bd-rooms-hint">Linked rooms unavailable. <button className="btn-inline" type="button" onClick={()=>void roomGroup.refetch()}>Retry</button></p>}
+    <BookingRoomList {...roomListProps}/>
+    {roomGroup.data&&<p className="bd-rooms-hint">Linked reservations have individual folios. <Link to="/group-reservations" search={{group:roomGroup.data.id}}>View group and combined financial summary</Link></p>}
    </div>
    {canDo('finance.read')&&<section className="bd-card" aria-label="Recorded room price breakdown">
-    <div className="bd-card-heading"><h3>Price breakdown</h3><small>Recorded room-night charges</small></div>
+    <div className="bd-card-heading"><h3>Price breakdown{roomGroup.data?' · Current room':''}</h3><small>Recorded room-night charges</small></div>
     {bill?<><div className="table-scroll"><table className="bd-price-table"><thead><tr><th>Room type</th><th>Room</th><th>Stay date</th><th>Amount</th></tr></thead><tbody>{bill.charges.filter(charge=>charge.type==='room_night').map(charge=><tr key={charge.id}><td>{record.roomTypeName??'—'}</td><td>{record.assignedRoomNumber??'Not assigned'}</td><td>{charge.stayDate?readableDate(charge.stayDate):'—'}</td><td>{billMoney(charge.amountMinor)}</td></tr>)}</tbody><tfoot><tr><td colSpan={3}>Recorded room charges subtotal</td><td>{billMoney(bill.charges.filter(charge=>charge.type==='room_night').reduce((sum,charge)=>sum+charge.amountMinor,0))}</td></tr></tfoot></table></div>{!bill.charges.some(charge=>charge.type==='room_night')&&<p>No recorded room-night charges.</p>}<small>Other charges, adjustments and refunds are shown in Billing.</small></>:<p>Room charge details are unavailable until the folio is loaded.</p>}
    </section>}
   </div>

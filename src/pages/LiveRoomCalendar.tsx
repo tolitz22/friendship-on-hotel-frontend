@@ -122,7 +122,7 @@ export function LiveRoomCalendar(){
  const data=calendar.data?.data;
  const statusOptions=Array.from(new Set(['pending','confirmed','checked_in','checked_out',...((data?.bookings??[]).map(b=>b.status??'unknown'))]));
  if(bookingStatus!=='all'&&!statusOptions.includes(bookingStatus))statusOptions.push(bookingStatus);
- const statusLabel=(status:string)=>({pending:'Pending',confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',unknown:'Unknown status'} as Record<string,string>)[status]??status.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+ const statusLabel=(status:string)=>({pending:'Pending',confirmed:'Confirmed',checked_in:'Checked in',checked_out:'Checked out',needs_review:'Needs review',unknown:'Unknown status'} as Record<string,string>)[status]??status.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
  const visibleRooms=useMemo(()=>{
   const rooms=data?.rooms??[];
   if(bookingStatus==='all')return rooms;
@@ -224,7 +224,7 @@ export function LiveRoomCalendar(){
    {calendar.isSuccess&&data&&<div className="lrc-operations-summary" aria-label="Room schedule overview">
     <div title="Rooms on this page out of the total matching rooms"><small>Rooms</small><strong>{visibleRooms.length}/{meta?.total??visibleRooms.length}</strong></div>
     <div title="Assigned bookings matching the status filter on the current room page"><small>{bookingStatus==='all'?'Assigned':'Matching'}</small><strong>{data.bookings.filter(b=>(showCheckedOut||b.status!=='checked_out')&&matchesBookingStatus(b.status)).length}</strong></div>
-    <div title="In-house reservations on the current room page"><small>In house</small><strong>{data.bookings.filter(b=>b.status==='checked_in').length}</strong></div>
+    <div title="In-house reservations on the current room page"><small>In house</small><strong>{data.bookings.filter(b=>(b.roomStatus??b.status)==='checked_in').length}</strong></div>
     <div title="Maintenance blocks on the current room page"><small>Blocks</small><strong>{data.blocks.length}</strong></div>
     <div title="Unassigned bookings across the hotel or selected group for these dates" className={(focusGroupId?data.unassignedGroupTotal:data.unassignedBookings)>0?'lrc-unassigned-attention':''}>
      <small>{focusGroupId?'Group unassigned':'Unassigned'}</small>
@@ -241,7 +241,7 @@ export function LiveRoomCalendar(){
     <span><i className="lrc-dot lrc-inhouse"/> In house</span>
     {showCheckedOut&&<span><i className="lrc-dot lrc-history"/> Checked out (historical)</span>}
     <span><i className="lrc-dot lrc-maintenance"/> Maintenance block</span>
-    <span><i className="lrc-dot lrc-conflict"/> Overlap / inspect</span>
+    <span><i className="lrc-dot lrc-conflict"/> Overlap / needs review</span>
     <span><i className="lrc-dot lrc-free"/> No assigned booking</span>
     {bookingStatus!=='all'&&<span><i className="lrc-dot lrc-filtered"/> Other status</span>}
    </div>
@@ -296,7 +296,7 @@ export function LiveRoomCalendar(){
       {hiddenBookings>0&&<small className="lrc-filtered-note">{hiddenBookings} assigned {hiddenBookings===1?'booking':'bookings'} with other status</small>}
       {shownBookings.map(b=><div key={b.id} className="lrc-day-record">
        <strong>{b.guestName??b.reference}</strong>
-       <small>{b.reference} · {b.status?.replaceAll('_',' ')??'Unknown status'}</small>
+       <small>{b.reference} · {statusLabel(b.status??'unknown')}</small>
        {b.groupName&&<small>Group: {b.groupName} · {b.groupReference}</small>}
        <small>{dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small>
        <button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id);}}>View booking <ArrowUpRight size={14}/></button>
@@ -397,7 +397,7 @@ export function LiveRoomCalendar(){
          :(bar.item.reason||'Maintenance');
         const visibleDay=bar.item.checkIn<dates.start?dates.start:bar.item.checkIn;
         return <button type="button" key={bar.item.id+'-'+bar.item.checkIn+'-'+bar.item.checkOut}
-         className={'rack-booking-bar '+(filtered?'rack-bar-filtered':booking?(bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':bar.item.status==='pending'?'rack-bar-pending':'rack-bar-reserved'):'rack-bar-block')
+         className={'rack-booking-bar '+(filtered?'rack-bar-filtered':booking?(bar.item.status==='needs_review'?'rack-bar-conflict':bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':bar.item.status==='pending'?'rack-bar-pending':'rack-bar-reserved'):'rack-bar-block')
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
          style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}

@@ -13,7 +13,7 @@ import {addBookingRoom} from '../api/groupReservations';
 import type {AdditionalRoomInput,GroupBooking} from '../api/groupReservations';
 import {QueryFeedback} from './QueryFeedback';
 import {hotelToday} from '../features/reservations/calendarDate';
-import {readableDate,statusLabel} from '../lib/format';
+import {readableDate} from '../lib/format';
 
 const money=(n:number,currency:string)=>new Intl.NumberFormat('en-PH',{style:'currency',currency}).format(n/100);
 type Props={record:LiveRecord;group:GroupBooking|null|undefined;hotelId:string|null;finance:boolean;canAssign:boolean;canAdd:boolean;onEdit:()=>void};
@@ -30,7 +30,7 @@ export function BookingRoomList({record,group,hotelId,finance,canAssign,onEdit,e
   const price=group?financial?.netRecordedChargesMinor:amount;
   const code=group?financial?.currency:currency;
   return <div className="bd-room-entry" key={r.bookingId}>
-   <BedDouble size={20}/><div className="bd-room-entry-label"><strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Not assigned')}</strong><small>{r.roomTypeName} · {r.guestName??'Guest unavailable'}</small><small>{readableDate(r.checkIn)} – {readableDate(r.checkOut)} · {statusLabel(r.status??'unknown')}</small></div>
+   <BedDouble size={20}/><div className="bd-room-entry-label"><strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Not assigned')}</strong><small>{r.roomTypeName} · {r.guestName??'Guest unavailable'}</small><small>{readableDate(r.checkIn)} – {readableDate(r.checkOut)}</small></div>
    {finance&&<strong className="bd-room-entry-price">{price!=null&&code?money(price,code):'—'}</strong>}
    {edit&&r.bookingId===record.id&&canAssign&&['confirmed','checked_in'].includes(r.status??'')&&<button type="button" className="btn-inline" aria-label="Edit assigned room" onClick={onEdit}><Pencil size={15}/></button>}
    {r.bookingId!==record.id&&<Link className="btn-inline" to="/reservations" search={{booking:r.bookingId}}>{edit?'Manage':'View'}</Link>}

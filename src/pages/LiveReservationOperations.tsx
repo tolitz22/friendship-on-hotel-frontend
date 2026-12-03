@@ -14,7 +14,8 @@ import {
 } from '../api/liveReservationOperations';
 import type {Operation} from '../api/liveReservationOperations';
 import {hotelPath,readSession} from '../api/session';
-import {requestJson} from '../api/http';
+import {getJson,requestJson} from '../api/http';
+import {z} from 'zod';
 import {addDays} from '../features/reservations/calendarDate';
 import {ApiError} from '../api/http';
 import {financialCheckoutBlock,useSettlementStatement} from '../components/SettlementPanel';
@@ -126,11 +127,26 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   :!acknowledged?'Confirm the departure checklist to continue.':busy?'Saving checkout…':null;
  const canCheckOut=checkoutBlockReason===null;
  const bill=canDo('finance.read')?checkoutStatement.data:undefined;
+ const paymentDates=useQuery({queryKey:['live','folio-ledger',hotelId,record.id,'booking-payment-dates'],enabled:tab==='billing'&&canDo('finance.read')&&!!hotelId&&!!bill?.payments.length,retry:false,queryFn:async()=>{
+  if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
+  const result=z.object({data:z.object({summary:z.object({folioId:z.string()}),payments:z.array(z.object({id:z.string(),createdAt:z.string().nullable()}))})}).parse(await getJson<unknown>(hotelPath('/bookings/'+record.id+'/folio-ledger'))).data;
+  if(readSession().hotelId!==hotelId||result.summary.folioId!==bill?.folioId)throw new Error('Payment details do not match this booking.');
+  return result.payments;
+ }});
+ const roomCharges=bill?.charges.filter(c=>c.type==='room_night')??[];
+ const accommodationMinor=roomCharges.reduce((sum,c)=>sum+c.amountMinor,0);
+ const otherChargesMinor=bill?.charges.filter(c=>c.type!=='room_night').reduce((sum,c)=>sum+c.amountMinor,0)??0;
+ const adjustmentMinor=bill?bill.netRecordedChargesMinor-accommodationMinor-otherChargesMinor:0;
+ const roomTax=bill?.taxAllocations.filter(t=>roomCharges.some(c=>c.id===t.folioEntryId))??[];
+ const completeRoomTax=roomCharges.length>0&&roomCharges.every(c=>roomTax.filter(t=>t.folioEntryId===c.id).length===1);
+ const roomVatMinor=roomTax.reduce((sum,t)=>sum+t.vatMinor,0);
+ const paymentDate=(id:string)=>{const value=paymentDates.data?.find(p=>p.id===id)?.createdAt;if(!value)return '—';return readableDateTime(/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?$/.test(value)?value.replace(' ','T')+'Z':value);};
  const activePayments=bill?.payments.filter(p=>p.status==='pending_review'||p.status==='staff_confirmed')??[];
  const recordedPayments=activePayments.reduce((sum,p)=>sum+p.amountMinor,0);
  const pendingPayment=activePayments.some(p=>p.status==='pending_review'||(bill?.settlementWorkflowEnabled&&p.verificationStatus!=='verified'));
  const billMoney=(minor:number)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:bill?.currency??'PHP'}).format(minor/100);
  const recordedBalance=bill?bill.netRecordedChargesMinor-recordedPayments+bill.verifiedRefundsMinor:0;
+ const pendingRecordedMinor=activePayments.filter(p=>p.status==='pending_review').reduce((sum,p)=>sum+p.amountMinor,0);
  const billStatus=!bill?'Unavailable':financialBlock
   ?pendingPayment?'Review pending':recordedBalance>0?'Unpaid balance':'Needs attention'
   :paymentReady||bill.routineCashCheckoutEligible?'Paid'
@@ -419,16 +435,56 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    Opened from the front desk queue. Review the details before confirming a change.
   </p>}
    </div>
-   <div className="bd-panel" hidden={tab!=='billing'||!canDo('finance.read')}>
-   {record.paymentPlan&&(record.paymentPlan.advanceMinor>0||record.paymentPlan.securityMinor>0)&&<section className="stay-operation-impact" aria-label="Original booking collection plan">
-    <h3>Booking collection plan</h3>
-    {record.paymentPlan.advanceMinor>0&&<p>Planned advance: {(record.paymentPlan.advanceMinor/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'})} · {record.paymentPlan.advanceTiming==='check_in'?'at check-in':'after booking'}. Check actual receipts in Billing.</p>}
-    {record.paymentPlan.securityMinor>0&&<p>Refundable security deposit requirement: {(record.paymentPlan.securityMinor/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'})} at check-in. This is a requirement only, not proof of collection.</p>}
-    <Link to="/billing" search={{booking:record.id}}>View actual guest payments</Link>
-   </section>}
-
-   {canDo('finance.read')&&<><div className="bd-card"><h3>Guest billing</h3><p>Review the complete folio, record payment, or reconcile receipts in the existing billing workspace.</p><Link to="/billing" search={{booking:record.id}} className="btn-primary">Open billing <ArrowRight size={16}/></Link></div><BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/></>}
-   </div>
+   {tab==='billing'&&canDo('finance.read')&&<div className="bd-panel bd-billing-panel">
+    <QueryFeedback loading={checkoutStatement.isPending} error={checkoutStatement.error} onRetry={()=>void checkoutStatement.refetch()}/>
+    {checkoutStatement.isSuccess&&bill&&<>
+     <section aria-label="Financial summary">
+      <h3 className="bd-billing-label">Financial summary</h3>
+      <div className="bd-card bd-financial-summary">
+       <div className="bd-payment-row"><span>Accommodation</span><strong>{billMoney(accommodationMinor)}</strong></div>
+       {completeRoomTax&&<div className="bd-payment-row bd-tax-line"><span>Recorded accommodation VAT</span><span>{billMoney(roomVatMinor)}</span></div>}
+       {otherChargesMinor!==0&&<div className="bd-payment-row"><span>Other charges</span><strong>{billMoney(otherChargesMinor)}</strong></div>}
+       {adjustmentMinor!==0&&<div className="bd-payment-row"><span>Net adjustments</span><strong>{billMoney(adjustmentMinor)}</strong></div>}
+       <div className="bd-payment-row bd-payment-total"><strong>Booking total</strong><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
+       <div className="bd-payment-row"><span>Paid (staff confirmed)</span><strong>{billMoney(recordedPayments-pendingRecordedMinor)}</strong></div>
+       {pendingRecordedMinor>0&&<div className="bd-payment-row"><span>Payment awaiting review</span><strong>{billMoney(pendingRecordedMinor)}</strong></div>}
+       {bill.verifiedRefundsMinor>0&&<div className="bd-payment-row"><span>Verified refunds</span><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
+       <div className="bd-payment-row"><span>{recordedBalance<0?'Recorded credit':pendingRecordedMinor>0?'Balance after recorded payments':'Balance due'}</span><strong className={recordedBalance>0?'bd-due':recordedBalance===0?'bd-paid':''}>{billMoney(Math.abs(recordedBalance))}</strong></div>
+       {pendingPayment&&<small role="status">Payment review pending. Check existing payments before collecting again.</small>}
+      </div>
+     </section>
+     <section aria-label="Booking payments">
+      <div className="bd-billing-table-heading"><h3 className="bd-billing-label">Payments</h3>
+       {recordedBalance>0&&!isFinished&&canOperate&&!bill.signed&&!pendingPayment&&bill.currency==='PHP'&&<button type="button" className="btn-inline" disabled={busy||checkoutStatement.isFetching} onClick={()=>setPaymentOpen(true)}><CreditCard size={15}/> Take payment</button>}
+      </div>
+      <div className="bd-billing-table-wrap"><table className="bd-billing-table">
+       <thead><tr><th>Account</th><th>Transaction type</th><th>Date</th><th>Amount</th><th><span className="bd-sr-only">Details</span></th></tr></thead>
+       <tbody>{[...bill.payments].reverse().map(p=><tr key={p.id}>
+        <td>{p.method==='cash'?'Cash':p.method==='bank_transfer'?'Bank transfer':p.method==='paymongo'?'PayMongo':statusLabel(p.method)}</td>
+        <td>Booking payment{p.status!=='staff_confirmed'&&<small>{statusLabel(p.status)}</small>}{p.status==='staff_confirmed'&&bill.settlementWorkflowEnabled&&p.verificationStatus!=='verified'&&<small>Verification pending</small>}</td>
+        <td>{paymentDates.isPending?'—':paymentDate(p.id)}</td>
+        <td className={['voided','rejected'].includes(p.status)?'bd-inactive-payment':''}>{billMoney(p.amountMinor)}</td>
+        <td><Link to="/billing" search={{booking:record.id,payment:p.id,hotel:hotelId??undefined}} className="btn-inline bd-payment-details" aria-label={'View payment '+p.reference} title="View payment details"><span aria-hidden="true">···</span></Link></td>
+       </tr>)}
+       {bill.payments.length===0&&<tr><td colSpan={5} className="bd-billing-empty">No payments recorded yet.</td></tr>}
+       </tbody></table></div>
+       {paymentDates.isError&&<p className="bd-billing-note">Payment dates unavailable. <button type="button" className="btn-inline" onClick={()=>void paymentDates.refetch()}>Retry dates</button></p>}
+     </section>
+    </>}
+    <details className="bd-billing-advanced">
+     <summary>Advanced billing details</summary>
+     <div>
+      {record.paymentPlan&&(record.paymentPlan.advanceMinor>0||record.paymentPlan.securityMinor>0)&&<section aria-label="Original booking collection plan">
+       <h3>Booking collection plan</h3>
+       {record.paymentPlan.advanceMinor>0&&<p>Planned advance: {billMoney(record.paymentPlan.advanceMinor)} · {record.paymentPlan.advanceTiming==='check_in'?'at check-in':'after booking'}.</p>}
+       {record.paymentPlan.securityMinor>0&&<p>Refundable security deposit requirement: {billMoney(record.paymentPlan.securityMinor)} at check-in.</p>}
+       <small>Requirements only, not proof of collection.</small>
+      </section>}
+      <BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/>
+      <Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}} className="btn-inline">Open full billing &amp; adjustments <ArrowRight size={15}/></Link>
+     </div>
+    </details>
+   </div>}
   <div className="bd-panel" hidden={tab!=='actions'}>
   {allowStayAction&&isConfirmed&&!expiredStay&&<section className="stay-next-strip" aria-label="Recommended next step">
    <span className={'stay-next-strip-icon '+(

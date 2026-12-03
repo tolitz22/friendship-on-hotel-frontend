@@ -12,7 +12,6 @@
 .rc-availability{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
 .rc-availability:before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}
 .rc-available{color:#15803d}
-.rc-low{color:#a16207}
 .rc-sold{color:#b91c1c}
 .rc-over{color:#b91c1c;font-weight:700}
 .rc-unknown{color:inherit;opacity:.65}
@@ -23,7 +22,17 @@
 .rc-grid{min-width:620px;grid-template-columns:repeat(7,minmax(84px,1fr))}
 .rc-empty-day{min-height:94px}
 [data-theme="dark"] .rc-available{color:#86efac}
-[data-theme="dark"] .rc-low{color:#fde047}
 [data-theme="dark"] .rc-sold,[data-theme="dark"] .rc-over{color:#fca5a5}
 @media(max-width:1250px){.rc-workspace.rc-editor-open{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:680px){.rc-controls{padding:10px}.rc-grid{min-width:610px}.rc-night{min-height:88px;padding:6px}.rc-metrics>div{padding:9px}.rc-panel-actions{gap:6px}.rc-metrics small{font-size:.7rem}}
+
+/* Clear selection workflow and immutable historical nights. */
+.rc-update-cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:9px 15px;white-space:nowrap;border-radius:8px}
+.rc-update-cta:disabled{opacity:.5;cursor:not-allowed}
+.rc-clear{display:inline-flex;align-items:center;gap:5px;min-height:40px}
+.rc-night.rc-past,.rc-night.rc-past:hover{cursor:default;opacity:.55;background:#94a3b810;border-color:var(--border,#aaa);outline:none}
+.rc-night.rc-past .rc-day-number{justify-content:space-between;width:100%}
+.rc-night.rc-past .rc-day-number svg{opacity:.7}
+.rc-night .rc-availability{font-size:.7rem}
+.rc-unknown:has(svg):before{display:none}
+@media(max-width:680px){.rc-panel-actions{width:100%;justify-content:flex-start}.rc-update-cta{flex:1;min-width:135px}.rc-clear{flex:none}}

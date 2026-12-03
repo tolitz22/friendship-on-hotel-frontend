@@ -26,6 +26,7 @@ const record=z.object({
  checkIn:day,checkOut:day,
  createdAt:z.string().nullable().optional(),updatedAt:z.string().nullable().optional(),createdDate:day.nullable().optional(),
  lifecycleState:z.string().nullable(),
+ listOverview:z.object({groupId:id.nullable(),rooms:z.array(z.object({bookingId:id,number:z.string().nullable()})),registeredGuests:natural,checkIn:day,checkOut:day,mixedStatus:z.boolean(),amounts:z.array(z.object({currency:z.string().regex(/^[A-Z]{3}$/),totalMinor:z.number().int(),balanceMinor:z.number().int(),pendingMinor:natural})).nullable()}).optional(),
  bookingSource:bookingSourceSchema.optional(),
  paymentPlan:paymentPlanSchema.nullable().optional(),
  noShowEligibleAt:z.iso.datetime({offset:true}).nullable().optional(),
@@ -122,13 +123,13 @@ export function parseQuote(value:unknown,stay:LiveStay,ratePlanId:string){
 export type ReservationListFilter='all'|'needs_room'|'arrivals'|'in_house'|'completed'|'checked_out'|'cancelled'|'no_show';
 export type BookingDateOptions={field:'created_at'|'updated_at'|'check_in'|'check_out'|'stay';from:string;to:string;sortBy:'created_at'|'updated_at'|'check_in'|'check_out';direction:'asc'|'desc';source?:BookingSource};
 export const defaultBookingDates:BookingDateOptions={field:'created_at',from:'',to:'',sortBy:'created_at',direction:'desc'};
-export function useLiveReservationRecords(page:number,search='',filter:ReservationListFilter='all',dates:BookingDateOptions=defaultBookingDates){
+export function useLiveReservationRecords(page:number,search='',filter:ReservationListFilter='all',dates:BookingDateOptions=defaultBookingDates,grouped=false){
  const {hotelId}=readSession();
  return useQuery({
-  queryKey:['live','reservation-records',hotelId,page,search,filter,dates],
+  queryKey:['live','reservation-records',hotelId,page,search,filter,dates,grouped],
   enabled:!!hotelId,
   queryFn:async()=>parseRecords(await getJson<unknown>(
-   hotelPath('/reservation-records'),{page,per_page:20,search:search||undefined,filter,date_field:dates.field,date_from:dates.from||undefined,date_to:dates.to||undefined,sort_by:dates.sortBy,sort_dir:dates.direction,booking_source:dates.source}
+   hotelPath('/reservation-records'),{page,per_page:20,grouped:grouped?1:undefined,search:search||undefined,filter,date_field:dates.field,date_from:dates.from||undefined,date_to:dates.to||undefined,sort_by:dates.sortBy,sort_dir:dates.direction,booking_source:dates.source}
   ),hotelId!),
   retry:false,
  });

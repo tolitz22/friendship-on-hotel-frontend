@@ -43,7 +43,8 @@ const daily=[
 ];
 const primaryPaths=['/messages','/','/front-desk','/reservations','/group-reservations','/room-calendar','/rooms','/billing'];
 const primaryDaily=daily.filter(item=>primaryPaths.includes(item.to));
-const secondaryDaily=daily.filter(item=>!primaryPaths.includes(item.to));
+const secondaryDaily=daily.filter(item=>!primaryPaths.includes(item.to)&&item.to!=='/cashier-shifts');
+const cashControls=daily.filter(item=>item.to==='/cashier-shifts');
 const administration=[
  {to:'/rate-calendar' as const,label:'Rate calendar',icon:Wallet},
  {to:'/my-expense-claims' as const,label:'My expense claims',icon:Receipt},
@@ -93,6 +94,7 @@ export function AppShell(){
  const closeButton=useRef<HTMLButtonElement>(null);
  const restoreMenuFocus=useRef(false);
  const [showAdvanced,setShowAdvanced]=useState(false);
+ const [showCashControls,setShowCashControls]=useState(false);
  const [showMoreOperations,setShowMoreOperations]=useState(false);
  const [notificationPromptHost,setNotificationPromptHost]=useState<HTMLDivElement|null>(null);
  const pathname=useRouterState({select:s=>s.location.pathname});
@@ -237,6 +239,10 @@ export function AppShell(){
     </>}
     <p className="nav-heading nav-section">{admin||dataMode==='mock'?'MANAGEMENT':'ACCOUNT'}</p>
     {renderNav(administration,'management')}
+    {dataMode==='api'&&workspace.daily.includes('/cashier-shifts')&&canViewWorkspacePath(role,'/cashier-shifts',effectivePermissions)&&<>
+     <button type="button" className="nav-link nav-expand" aria-expanded={showCashControls||pathname==='/cashier-shifts'} onClick={()=>setShowCashControls(v=>!v)}><ChevronDown size={17} className={showCashControls?'nav-chevron-open':''}/><span>Cash controls</span></button>
+     {(showCashControls||pathname==='/cashier-shifts')&&<div className="nav-nested">{renderNav(cashControls,'daily')}</div>}
+    </>}
     {dataMode==='api'&&workspace.advanced.length>0&&<>
      <button type="button" className="nav-link nav-expand" aria-expanded={showAdvanced||advanced.some(item=>item.to===pathname)}
       onClick={()=>setShowAdvanced(v=>!v)}>
@@ -302,7 +308,7 @@ export function AppShell(){
     </>:pathname==='/billing'?<>
      {canViewWorkspacePath(role,'/group-reservations',effectivePermissions)&&<Link to="/group-reservations">Group Bookings <ArrowRight size={13}/></Link>}
      {canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}
-     {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/cashier-shifts',effectivePermissions)&&<Link to="/cashier-shifts">Cashier shifts <ArrowRight size={13}/></Link>}
+
     </>:pathname==='/housekeeping'?<>
      {canViewWorkspacePath(role,'/rooms',effectivePermissions)&&<Link to="/rooms">Room readiness <ArrowRight size={13}/></Link>}
      {admin&&canViewWorkspacePath(role,'/operational-exceptions',effectivePermissions)&&<Link to="/operational-exceptions">Exceptions & audit <ArrowRight size={13}/></Link>}

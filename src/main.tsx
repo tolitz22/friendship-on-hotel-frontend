@@ -45,6 +45,7 @@ import {Guests} from './pages/Guests';
 import {Housekeeping} from './pages/Housekeeping';
 import {LiveHousekeeping} from './pages/LiveHousekeeping';
 import {Billing} from './pages/Billing';
+import {Transactions} from './pages/Transactions';
 import {FrontDesk} from './pages/FrontDesk';
 import {Maintenance} from './pages/Maintenance';
 import {LiveMaintenance} from './pages/LiveMaintenance';
@@ -106,6 +107,7 @@ const roomCalendar=createRoute({getParentRoute:()=>root,path:'/room-calendar',
   hotel:normalizeBillingBookingId(value.hotel),
  }),component:LiveRoomCalendar});
 const functionalRoutes=[
+ createRoute({getParentRoute:()=>root,path:'/transactions',component:Transactions}),
  createRoute({getParentRoute:()=>root,path:'/super-admin',component:SuperAdminDashboard}),
  createRoute({getParentRoute:()=>root,path:'/messages',validateSearch:(value:Record<string,unknown>):{conversation?:string;hotel?:string;push?:string}=>({conversation:normalizeBillingBookingId(value.conversation),hotel:normalizeBillingBookingId(value.hotel),push:normalizeBillingBookingId(value.push)==='1'?'1':undefined}),component:Messages}),
  createRoute({getParentRoute:()=>root,path:'/my-expense-claims',component:MyExpenseClaims}),

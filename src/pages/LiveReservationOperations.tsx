@@ -531,11 +531,12 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
 
  <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
-    <div className="stay-header-eyebrow">{record.reference}</div>
+    <div className="stay-header-eyebrow">{record.reference}</div>{record.isComplimentary&&record.complimentaryReason&&<small>Complimentary reason: {record.complimentaryReason}</small>}
     <div className="stay-heading-line">
      <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
      {additionalGuests>0&&<span className="bd-more-guests" title="Additional distinct registered guests">+{additionalGuests} more</span>}
      {overviewRooms.length>1&&<span className="bd-more-guests">{overviewRooms.length} rooms</span>}
+     {record.isComplimentary&&<span className="bd-more-guests" title={record.complimentaryReason??'Complimentary accommodation'}>Complimentary</span>}
      {record.earlyCheckIn&&<span className="stay-early-chip">Early check-in recorded</span>}
     </div>
 

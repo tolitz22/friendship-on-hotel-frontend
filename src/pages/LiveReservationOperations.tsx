@@ -2,6 +2,8 @@ import './LiveBookingDetails.css';
 import {BookingRoomList,BookingRoomsDialog} from '../components/BookingRoomsDialog';
 import {useBookingRoomGroup} from '../api/groupReservations';
 import {useGroupFinancialSummary} from '../api/groupFinance';
+import {ConsolidatedBillModal} from '../components/ConsolidatedBillModal';
+import {useConsolidatedBill} from '../api/consolidatedBill';
 import {RecordGuestPayment} from '../components/RecordGuestPayment';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
@@ -62,6 +64,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const checkInDialog=useRef<HTMLDialogElement>(null);
  const openedArrivalShortcut=useRef<string|null>(null);
  const [paymentOpen,setPaymentOpen]=useState(false);
+ const [combinedBillOpen,setCombinedBillOpen]=useState(false);
+ const consolidated=useConsolidatedBill(hotelId??'',record.id,canDo('finance.read')&&record.lifecycleState==='checked_in');
+ const combinedReadiness=consolidated.data?.checkout;
  const [paymentBusy,setPaymentBusy]=useState(false);
  const paymentDialog=useRef<HTMLDialogElement>(null);
  const [roomPage,setRoomPage]=useState(1);
@@ -143,9 +148,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const compStatement=checkoutStatement.data;
  const compHasActivity=!!compStatement&&(compStatement.charges.length>0||compStatement.adjustments.length>0||compStatement.payments.length>0||compStatement.refunds.length>0||compStatement.allocations.length>0);
  const compFinancialBlock=comp&&compStatement?(!compStatement.canSignOff||!compStatement.signedSnapshotIntegrity?compStatement.blockers[0]??'Resolve complimentary booking financial obligations.':compHasActivity&&!compStatement.signed?'Complete reviewed settlement before checkout.':null):null;
- const financialBlock=checkoutStatement.isSuccess?(comp?compFinancialBlock:financialCheckoutBlock(checkoutStatement.data)):null;
+ const financialBlock=comp?compFinancialBlock:combinedReadiness?combinedReadiness.financiallyEligible?null:combinedReadiness.rooms.find(r=>!r.financiallyEligible)?.reason??'Resolve the combined bill before checkout.':checkoutStatement.isSuccess?financialCheckoutBlock(checkoutStatement.data):null;
  const paymentCovered=checkoutStatement.isSuccess&&isGuestBillSettled(checkoutStatement.data);
- const paymentReady=paymentCovered&&!financialBlock;
+ const paymentReady=(combinedReadiness?.financiallyEligible??paymentCovered)&&!financialBlock;
 
  // Checkout permission is independent of permission to view the financial statement.
  // Billing preview is advisory for submission; the lifecycle endpoint validates billing under lock.
@@ -153,8 +158,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   :!allowedOperation(record,'check-out',hotelDate)?'Normal checkout opens '+dateLabel(record.checkOut)+'. Use early checkout if the guest is leaving sooner.'
   :comp&&canDo('finance.read')&&(!checkoutStatement.isSuccess||checkoutStatement.isFetching)?'Refresh the guest bill before complimentary checkout.'
   :roomGroup.data&&roomGroup.data.roomCount>1&&canDo('finance.read')&&(!combined||groupFinance.isFetching)?'Refresh the combined booking bill before checkout.'
-  :combined&&combined.balanceAfterRecordedPaymentsMinor>0?'Collect the remaining booking balance before checkout.'
-  :combined&&combined.pendingReviewPaymentsMinor>0?'Resolve recorded payments before checkout.'
+  :roomGroup.data&&roomGroup.data.roomCount>1&&canDo('finance.read')&&(!combinedReadiness||consolidated.isFetching||consolidated.isError)?'Refresh the consolidated financial checks before checkout.'
+  :combinedReadiness&&!combinedReadiness.financiallyEligible?financialBlock??'Review the combined bill before checkout.'
+  :combined&&!combinedReadiness&&combined.balanceAfterRecordedPaymentsMinor>0?'Collect the remaining booking balance before checkout.'
+  :combined&&!combinedReadiness&&combined.pendingReviewPaymentsMinor>0?'Resolve recorded payments before checkout.'
   :comp&&compFinancialBlock?compFinancialBlock
   :checkoutStatement.data?.payments.some(p=>p.status==='pending_review'||p.status==='rejected'||(p.status==='staff_confirmed'&&p.verificationStatus==='rejected'))?'Resolve unconfirmed or rejected payments before checkout.'
   :!acknowledged?'Confirm the departure checklist to continue.':busy?'Saving checkout…':null;
@@ -288,6 +295,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    client.invalidateQueries({queryKey:['live','readiness-dashboard',hotel]}),
    client.invalidateQueries({queryKey:['live','reservation-history',hotel]}),
    client.invalidateQueries({queryKey:['live','billing-folios',hotel]}),
+   client.invalidateQueries({queryKey:['live','consolidated-bill',hotel]}),
    client.invalidateQueries({queryKey:['live','financial-business-day',hotel]}),
    client.invalidateQueries({queryKey:['live','night-audit-preview',hotel]}),
    client.invalidateQueries({queryKey:['live','night-audit-reconciliation',hotel]}),
@@ -512,6 +520,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </footer>
  </dialog>}
 
+ {combinedBillOpen&&hotelId&&<ConsolidatedBillModal hotelId={hotelId} bookingId={record.id}
+  onClose={()=>{setCombinedBillOpen(false);if(record.lifecycleState==='checked_in')setTab('actions');void refresh(hotelId).catch(()=>{});}}
+  onRoomAccount={()=>{setCombinedBillOpen(false);setTab('billing');}}/>}
  {paymentOpen&&bill&&<dialog ref={paymentDialog} className="bd-take-payment-dialog" aria-labelledby="bd-take-payment-title"
   onCancel={event=>{event.preventDefault();if(!paymentBusy)paymentDialog.current?.close();}} onClose={()=>{setPaymentOpen(false);setPaymentBusy(false);}}>
   <header className="bd-take-payment-header"><h3 id="bd-take-payment-title">Take payment</h3><button type="button" className="btn-inline" aria-label="Close payment" disabled={paymentBusy} onClick={()=>paymentDialog.current?.close()}><X size={20}/></button></header>
@@ -615,7 +626,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      <div className="bd-payment-row"><span>Recorded payments</span><strong>{billMoney(combined.recordedPaymentsMinor)}</strong></div>
      <div className="bd-payment-row bd-payment-total"><span>Balance due</span><strong>{billMoney(combined.balanceAfterRecordedPaymentsMinor)}</strong></div>
      {combined.pendingReviewPaymentsMinor>0&&<small>Existing recorded payments must not be collected again.</small>}
-     {payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline bd-payment-link" disabled={busy||groupFinance.isFetching} onClick={()=>setPaymentOpen(true)}><CreditCard size={16}/> Take payment</button>}
+     {payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline bd-payment-link" disabled={busy||groupFinance.isFetching} onClick={()=>setCombinedBillOpen(true)}><CreditCard size={16}/> Take payment</button>}
     </>:<QueryFeedback loading={groupFinance.isPending} error={groupFinance.error} onRetry={()=>void groupFinance.refetch()}/>:checkoutStatement.isSuccess&&bill?<><div className="bd-payment-row"><span>Booking total</span><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
      <div className="bd-payment-row"><span>Recorded payments</span><strong>{billMoney(recordedPayments)}</strong></div>
      {bill.verifiedRefundsMinor>0&&<div className="bd-payment-row"><span>Verified refunds</span><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
@@ -655,7 +666,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        <div className="bd-payment-row bd-payment-total"><strong>Booking total</strong><strong>{billMoney(combined.netRecordedChargesMinor)}</strong></div>
        <div className="bd-payment-row"><span>Recorded payments</span><strong>{billMoney(combined.recordedPaymentsMinor)}</strong></div>
        <div className="bd-payment-row"><span>Balance due</span><strong>{billMoney(combined.balanceAfterRecordedPaymentsMinor)}</strong></div>
-       {payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline" disabled={busy||groupFinance.isFetching} onClick={()=>setPaymentOpen(true)}>Take payment</button>}
+       {payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline" disabled={busy||groupFinance.isFetching} onClick={()=>setCombinedBillOpen(true)}>Take payment</button>}
       </div>:<QueryFeedback loading={groupFinance.isPending} error={groupFinance.error} onRetry={()=>void groupFinance.refetch()}/>}
       <p className="bd-billing-note">Individual room transactions remain available in the room folios.</p>
      </section>:checkoutStatement.isSuccess&&bill&&<>
@@ -746,7 +757,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      :isConfirmed&&roomAssigned&&readinessNeeded&&readiness.isSuccess&&!readiness.data.advisoryReady
      ?<button type="button" aria-haspopup="dialog" className="stay-next-strip-button" onClick={()=>setHousekeepingOpen(true)}>View room tasks <ArrowRight size={15}/></button>
      :isInHouse&&financialBlock
-     ?<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,action:'checkout'}} className="stay-next-strip-button">{recordedBalance>0?'Collect payment':'Review bill'} <ArrowRight size={15}/></Link>
+     ?<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}} className="stay-next-strip-button">{recordedBalance>0?'Collect payment':'Review bill'} <ArrowRight size={15}/></Link>
      :isInHouse&&checkoutStatement.isError
      ?<button type="button" className="stay-next-strip-button" disabled={checkoutStatement.isFetching}
        onClick={()=>void checkoutStatement.refetch()}><RefreshCw size={15}/> Retry billing</button>
@@ -869,9 +880,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      {isInHouse&&<section className="stay-operation-impact" aria-label="Guest bill and payment status">
       <div className="stay-section-heading">
        <div><h3>Guest bill</h3>{bill&&<p role="status"><strong>{linkedRooms.length>1?(combined?combined.balanceAfterRecordedPaymentsMinor>0?'Balance due':combined.pendingReviewPaymentsMinor>0?'Payment pending':'No recorded balance':'Loading combined bill'):billStatus}</strong></p>}</div>
-       {canDo('finance.read')&&(linkedRooms.length>1?<button type="button" className="stay-text-button" onClick={()=>setTab('billing')}>View bill <ArrowRight size={15}/></button>:<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,action:'checkout'}} className="stay-text-button">{recordedBalance>0?'Collect payment':'View bill'} <ArrowRight size={15}/></Link>)}
+       {canDo('finance.read')&&(linkedRooms.length>1?<button type="button" className="stay-text-button" onClick={()=>setCombinedBillOpen(true)}>View bill <ArrowRight size={15}/></button>:<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}} className="stay-text-button">{recordedBalance>0?'Collect payment':'View bill'} <ArrowRight size={15}/></Link>)}
       </div>
-      {linkedRooms.length>1&&combined?<><div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(combined.netRecordedChargesMinor)}</strong></div><div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(combined.recordedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Balance due</small><strong>{billMoney(combined.balanceAfterRecordedPaymentsMinor)}</strong></div>{payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline" disabled={busy||groupFinance.isFetching} onClick={()=>setPaymentOpen(true)}>Take payment</button>}{combined.pendingReviewPaymentsMinor>0&&<p className="stay-security-note">Existing payments require reconciliation. Do not collect them again.</p>}</>:linkedRooms.length>1?<QueryFeedback loading={groupFinance.isPending} error={groupFinance.error} onRetry={()=>void groupFinance.refetch()}/>:bill?<>{comp&&<><div className="stay-facts-item"><small>Complimentary accommodation (current room)</small><strong>{billMoney(accommodationMinor)}</strong></div><div className="stay-facts-item"><small>Other charges and adjustments</small><strong>{billMoney(otherChargesMinor+adjustmentMinor)}</strong></div>{record.paymentPlan&&record.paymentPlan.securityMinor>0&&<div className="stay-facts-item"><small>Planned refundable security deposit (not proof of receipt)</small><strong>{billMoney(record.paymentPlan.securityMinor)}</strong></div>}<div className="stay-facts-item"><small>Verified funds received</small><strong>{billMoney(bill.verifiedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds applied to charges</small><strong>{billMoney(bill.verifiedAllocatedMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds awaiting disposition</small><strong>{billMoney(bill.unallocatedVerifiedDepositsMinor)}</strong></div>{compFinancialBlock?<p role="status" className="stay-blocked-hint">{compFinancialBlock}</p>:<p className="stay-security-note">No additional payment is required for this reviewed room account. All linked rooms are checked by the server before departure.</p>}</>}<div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
+      {linkedRooms.length>1&&combined?<><div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(combined.netRecordedChargesMinor)}</strong></div><div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(combined.recordedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Balance due</small><strong>{billMoney(combined.balanceAfterRecordedPaymentsMinor)}</strong></div>{payableGroup&&canOperate&&!isFinished&&<button type="button" className="btn-inline" disabled={busy||groupFinance.isFetching} onClick={()=>setCombinedBillOpen(true)}>Take payment</button>}{combined.pendingReviewPaymentsMinor>0&&<p className="stay-security-note">Existing payments require reconciliation. Do not collect them again.</p>}</>:linkedRooms.length>1?<QueryFeedback loading={groupFinance.isPending} error={groupFinance.error} onRetry={()=>void groupFinance.refetch()}/>:bill?<>{comp&&<><div className="stay-facts-item"><small>Complimentary accommodation (current room)</small><strong>{billMoney(accommodationMinor)}</strong></div><div className="stay-facts-item"><small>Other charges and adjustments</small><strong>{billMoney(otherChargesMinor+adjustmentMinor)}</strong></div>{record.paymentPlan&&record.paymentPlan.securityMinor>0&&<div className="stay-facts-item"><small>Planned refundable security deposit (not proof of receipt)</small><strong>{billMoney(record.paymentPlan.securityMinor)}</strong></div>}<div className="stay-facts-item"><small>Verified funds received</small><strong>{billMoney(bill.verifiedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds applied to charges</small><strong>{billMoney(bill.verifiedAllocatedMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds awaiting disposition</small><strong>{billMoney(bill.unallocatedVerifiedDepositsMinor)}</strong></div>{compFinancialBlock?<p role="status" className="stay-blocked-hint">{compFinancialBlock}</p>:<p className="stay-security-note">No additional payment is required for this reviewed room account. All linked rooms are checked by the server before departure.</p>}</>}<div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
        <div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(recordedPayments)}</strong></div>
        {pendingRecordedMinor>0&&<div className="stay-facts-item"><small>Awaiting confirmation (do not collect again)</small><strong>{billMoney(pendingRecordedMinor)}</strong></div>}
        {bill.verifiedRefundsMinor>0&&<div className="stay-facts-item"><small>Refunds</small><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}

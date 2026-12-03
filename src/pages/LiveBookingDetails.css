@@ -77,3 +77,7 @@ body:has(.bd-dialog[open]){overflow:hidden}
  .bd-take-payment-header,.bd-take-payment-body,.bd-take-payment-footer{padding:12px 14px}
  .compact-guest-payment .billing-payment-methods>button{padding:10px;min-height:64px}
 }
+
+.compact-payment-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:14px;margin-top:4px;border-top:1px solid var(--border)}
+.compact-payment-actions>button{min-height:44px;justify-content:center}
+.compact-payment-actions>.btn-primary{min-width:146px}

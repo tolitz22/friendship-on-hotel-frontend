@@ -1,16 +1,21 @@
 import {useEffect,useRef,useState} from 'react';
-import {X,RefreshCcw} from 'lucide-react';
+import {X,RefreshCcw,Printer} from 'lucide-react';
 import {useConsolidatedBill} from '../api/consolidatedBill';
 import {formatBillingMoney} from '../api/billing';
 import {statusLabel,readableDate} from '../lib/format';
 import {QueryFeedback} from './QueryFeedback';
 import './ConsolidatedBillModal.css';
 import {ConsolidatedPaymentForm} from './ConsolidatedPaymentForm';
+import {printConsolidatedBill} from '../features/billing/printConsolidatedBill';
+import {useHotelAuth} from './AuthProvider';
 
 export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:{hotelId:string;bookingId:string;onClose:()=>void;onRoomAccount:(id:string)=>void}){
  const ref=useRef<HTMLDialogElement>(null);
  const [tab,setTab]=useState<'charges'|'payments'|'deposits'>('charges');
  const [collect,setCollect]=useState(false);
+ const [printError,setPrintError]=useState('');
+ const {user}=useHotelAuth();
+ const propertyName=user?.hotels.find(h=>h.id===hotelId)?.name??'Hotel';
  const [busy,setBusy]=useState(false);
  const q=useConsolidatedBill(hotelId,bookingId);
  const bill=q.isError?undefined:q.data;
@@ -25,6 +30,7 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
    <button type="button" className="btn-inline" aria-label="Close guest bill" disabled={busy} onClick={onClose}><X size={20}/></button></header>
   <main className="cb-content">
    <QueryFeedback loading={q.isPending} error={q.error} onRetry={()=>void q.refetch()}/>
+   {printError&&<p role="alert">{printError}</p>}
    {bill&&<>
     {!bill.complete&&<p role="alert">Some room folios are unavailable. Totals are partial and must not be used for collection or checkout.</p>}
     <div className="cb-summary">{bill.currencies.map(c=><section key={c.currency} aria-label={c.currency+' totals'}>
@@ -77,6 +83,6 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
     </section>)}
    </>}
   </main>
-  <footer className="cb-footer"><small>Consolidated payment records are not independent settlement evidence.</small><button type="button" className="btn-inline" disabled={q.isFetching||busy} onClick={()=>void q.refetch()}><RefreshCcw size={15}/> Refresh</button><button type="button" className="btn-primary" disabled={busy} onClick={onClose}>Close</button></footer>
+  <footer className="cb-footer"><button type="button" className="btn-inline" disabled={busy||q.isFetching||!bill?.complete} onClick={()=>{if(!bill)return;setPrintError('');try{printConsolidatedBill(bill,propertyName);}catch(e){setPrintError(e instanceof Error?e.message:'Unable to open print preview.');}}}><Printer size={15}/> Print bill</button><small>Consolidated payment records are not independent settlement evidence.</small><button type="button" className="btn-inline" disabled={q.isFetching||busy} onClick={()=>void q.refetch()}><RefreshCcw size={15}/> Refresh</button><button type="button" className="btn-primary" disabled={busy} onClick={onClose}>Close</button></footer>
  </dialog>;
 }

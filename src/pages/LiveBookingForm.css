@@ -128,3 +128,22 @@
  .rb-flow .rb-wizard-footer .rb-main-action{min-height:44px}
  .rb-flow .rb-wizard-footer small{font-size:11px}
 }
+
+/* Optional physical-room selection: retain a compact step-two workspace. */
+.rb-flow .rb-assignment{display:grid;gap:5px;margin:12px 0}
+.rb-flow .rb-assignment .rb-label small{font-size:11px;color:var(--muted);font-weight:400;margin-left:6px}
+.rb-flow .rb-assignment .rb-hint{margin:0;line-height:1.5}
+.rb-flow .rb-assignment .rb-hint .btn-inline{margin-left:8px;min-height:32px}
+.rb-flow .rb-rate-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.rb-flow .rb-rate-fields>div{min-width:0}
+.rb-flow .rb-rate-eligibility{grid-template-columns:minmax(0,1fr);gap:10px}
+.rb-flow .rb-layout--room .rb-room-options{gap:7px;margin:6px 0 10px}
+.rb-flow .rb-layout--room .rb-room-option{padding:8px 12px}
+.rb-flow .rb-layout--room .room-type-photo--booking{width:76px;height:52px;flex:none;object-fit:cover}
+.rb-flow .rb-summary-details>p{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0 0}
+.rb-flow .rb-wizard-footer small{flex-basis:100%;text-align:right}
+@media(max-width:660px){
+ .rb-flow .rb-rate-fields{grid-template-columns:minmax(0,1fr);gap:10px}
+ .rb-flow .rb-layout--room .rb-room-option{padding:8px}
+ .rb-flow .rb-layout--room .room-type-photo--booking{width:54px;height:42px}
+}

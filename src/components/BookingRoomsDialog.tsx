@@ -11,6 +11,7 @@ import {dynamicBookingEnabled,useDynamicBookingQuote} from '../api/dynamicBookin
 import {getBookingRoomChoices} from '../api/liveBooking';
 import {addBookingRoom} from '../api/groupReservations';
 import type {AdditionalRoomInput,GroupBooking} from '../api/groupReservations';
+import {useHotelAuth} from './AuthProvider';
 import {QueryFeedback} from './QueryFeedback';
 import {hotelToday} from '../features/reservations/calendarDate';
 import {readableDate} from '../lib/format';
@@ -39,6 +40,9 @@ export function BookingRoomList({record,group,hotelId,finance,canAssign,onEdit,e
 }
 export function BookingRoomsDialog(props:Props&{onClose:()=>void;onSaved:()=>void;amount?:number;currency?:string}){
  const {record,group,hotelId,canAdd,canAssign,onClose,onSaved}=props;
+ const {user}=useHotelAuth();
+ const comp=record.isComplimentary===true;
+ const canAuthorize=!comp||!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const dialog=useRef<HTMLDialogElement>(null);
  const client=useQueryClient();
  const [adding,setAdding]=useState(false);
@@ -62,10 +66,11 @@ export function BookingRoomsDialog(props:Props&{onClose:()=>void;onSaved:()=>voi
  const choices=useQuery({queryKey:['live','booking-room-choices',hotelId,type,arrival,departure],enabled:valid&&canAssign&&!!hotelId,retry:false,queryFn:()=>getBookingRoomChoices(hotelId!,stay)});
  const pricing=dynamicBookingEnabled?dynamic.data:quote.data?.data;
  const tax=pricing?.taxChargePlan,preview=pricing?.taxPreview;
- const total=tax?.writesEnabled&&preview?.status==='available'?preview.totalMinor:pricing?.roomSubtotalMinor;
+ const originalTotal=tax?.writesEnabled&&preview?.status==='available'?preview.totalMinor:pricing?.roomSubtotalMinor;
+ const total=comp&&originalTotal!==undefined?0:originalTotal;
  const dynamicToken=dynamicBookingEnabled?dynamic.data?.quoteToken:undefined;
  const token=JSON.stringify([type,rate,arrival,departure,room,total,dynamicToken,tax?.reviewToken]);
- const ready=!!hotelId&&!!checked&&canAdd&&availability.isSuccess&&availability.data.data.canBook&&!availability.isFetching&&pricing?.currency==='PHP'&&total!==undefined
+ const ready=!!hotelId&&!!checked&&canAdd&&canAuthorize&&(!comp||!tax?.requiresReview)&&availability.isSuccess&&availability.data.data.canBook&&!availability.isFetching&&pricing?.currency==='PHP'&&total!==undefined
   &&(dynamicBookingEnabled?dynamic.isSuccess&&!dynamic.isFetching:quote.isSuccess&&!quote.isFetching)
   &&(!tax?.requiresReview||(tax.writesEnabled&&!!tax.reviewToken&&preview?.status==='available'))
   &&(!room||(canAssign&&choices.isSuccess&&!choices.isFetching&&choices.data.some(r=>r.id===room&&r.status==='available')))&&accepted===token;
@@ -90,8 +95,8 @@ export function BookingRoomsDialog(props:Props&{onClose:()=>void;onSaved:()=>voi
  return <dialog ref={dialog} className="bd-edit-rooms-dialog" aria-label="Edit rooms" onCancel={e=>{e.preventDefault();close();}}>
   <header className="bd-checkin-header"><h3>{adding?'Add room':'Edit rooms'}</h3><button type="button" className="btn-inline" aria-label="Close edit rooms" disabled={locked} onClick={close}><X size={20}/></button></header>
   <div className="bd-edit-rooms-body">
-   {!adding?<><BookingRoomList {...props} edit/>{canAdd&&<button type="button" className="btn-inline bd-add-room" onClick={()=>setAdding(true)}><Plus size={18}/> Add room</button>}
-    {group&&<p className="bd-rooms-hint">Each room has its own booking and bill. <Link to="/group-reservations" search={{group:group.id}}>View group booking</Link></p>}</>:<>
+   {!adding?<><BookingRoomList {...props} edit/>{canAdd&&canAuthorize&&<button type="button" className="btn-inline bd-add-room" onClick={()=>setAdding(true)}><Plus size={18}/> Add room</button>}
+    {group&&<p className="bd-rooms-hint">Linked rooms are managed through this booking.</p>}{comp&&!canAuthorize&&<p className="bd-rooms-hint">An administrator must authorize additional complimentary rooms.</p>}</>:<>
     <div className="bd-room-fields"><label>Check-in<input className="wizard-input" type="date" min={record.checkIn>hotelToday()?record.checkIn:hotelToday()} max={record.checkOut} value={arrival} disabled={locked} onChange={e=>{setArrival(e.target.value);reset();}}/></label><label>Check-out<input className="wizard-input" type="date" min={arrival} max={record.checkOut} value={departure} disabled={locked} onChange={e=>{setDeparture(e.target.value);reset();}}/></label></div>
     <QueryFeedback loading={types.isPending||rates.isPending} error={types.error??rates.error} onRetry={()=>{void types.refetch();void rates.refetch();}}/>
     <label>Room type<select className="wizard-input" value={type} disabled={locked} onChange={e=>{setType(e.target.value);setRate('');reset();}}><option value="">Select room type</option>{types.data?.data.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
@@ -100,9 +105,9 @@ export function BookingRoomsDialog(props:Props&{onClose:()=>void;onSaved:()=>voi
     {valid&&<QueryFeedback loading={availability.isPending||(!!rate&&(dynamicBookingEnabled?dynamic.isPending:quote.isPending))} error={availability.error??(dynamicBookingEnabled?dynamic.error:quote.error)} onRetry={()=>{setAccepted('');void availability.refetch();if(rate){if(dynamicBookingEnabled)void dynamic.refetch();else void quote.refetch();}}}/>}
     {availability.isSuccess&&!availability.data.data.canBook&&<p role="alert">No availability for the selected stay.</p>}
     {tax?.requiresReview&&!tax.writesEnabled&&<p role="alert">Tax charge configuration requires review before booking.</p>}
-    {pricing&&total!==undefined&&<><div className="bd-room-quote"><span>Additional room charges</span><strong>{money(total,pricing.currency)}</strong></div>
-     {dynamicBookingEnabled&&dynamic.data&&<details><summary>Nightly pricing and terms</summary>{dynamic.data.nightlyRates.map(n=><div className="bd-payment-row" key={n.date}><span>{readableDate(n.date)}</span><strong>{money(n.amountMinor,pricing.currency)}</strong></div>)}{dynamic.data.policyTerms&&<p>Free cancellation days: {dynamic.data.policyTerms.freeCancelDays}. Deposit: {dynamic.data.policyTerms.depositKind} · {dynamic.data.policyTerms.depositValue}. Late cancellation: {dynamic.data.policyTerms.lateCancelKind} · {dynamic.data.policyTerms.lateCancelValue}. No-show: {dynamic.data.policyTerms.noShowKind} · {dynamic.data.policyTerms.noShowValue}.</p>}</details>}
-     <label className="stay-confirm-check"><input type="checkbox" checked={accepted===token} disabled={locked} onChange={e=>setAccepted(e.target.checked?token:'')}/> I reviewed the room charges and booking terms.</label></>}
+    {pricing&&total!==undefined&&<><div className="bd-room-quote"><span>{comp?'Complimentary accommodation due':'Additional room charges'}</span><strong>{money(total,pricing.currency)}</strong></div>
+     {comp&&originalTotal!==undefined&&<p className="bd-rooms-hint">Original value {money(originalTotal,pricing.currency)} · Fully waived</p>}{dynamicBookingEnabled&&dynamic.data&&<details><summary>Nightly pricing and terms</summary>{dynamic.data.nightlyRates.map(n=><div className="bd-payment-row" key={n.date}><span>{readableDate(n.date)}</span><strong>{money(n.amountMinor,pricing.currency)}</strong></div>)}{dynamic.data.policyTerms&&<p>Free cancellation days: {dynamic.data.policyTerms.freeCancelDays}. Deposit: {dynamic.data.policyTerms.depositKind} · {dynamic.data.policyTerms.depositValue}. Late cancellation: {dynamic.data.policyTerms.lateCancelKind} · {dynamic.data.policyTerms.lateCancelValue}. No-show: {dynamic.data.policyTerms.noShowKind} · {dynamic.data.policyTerms.noShowValue}.</p>}</details>}
+     <label className="stay-confirm-check"><input type="checkbox" checked={accepted===token} disabled={locked} onChange={e=>setAccepted(e.target.checked?token:'')}/> {comp?'I authorize the complimentary waiver for this additional room.':'I reviewed the room charges and booking terms.'}</label></>}
     <small className="bd-rooms-hint">Uses the current guest and a separate room folio. Existing payments will not be moved.</small>
    </>}
    {error&&<p role="alert" className="stay-feedback-error">{error}</p>}

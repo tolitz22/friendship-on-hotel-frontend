@@ -24,7 +24,7 @@ type Selection={room:RoomCalendarData['rooms'][number];day:string;bookingId?:str
 type RackEntry={
  id:string;roomId:string;checkIn:string;checkOut:string;
  kind:'booking'|'block';reference:string;status?:string|null;
- guestName?:string|null;reason?:string;
+ guestName?:string|null;reason?:string;isComplimentary?:boolean;
  groupId?:string|null;groupName?:string|null;groupReference?:string|null;
 };
 const parse=(day:string)=>new Date(day+'T00:00:00Z');
@@ -390,11 +390,11 @@ export function LiveRoomCalendar(){
        {bars.map(bar=>{
         const booking=bar.item.kind==='booking';
         const filtered=booking&&!matchesBookingStatus(bar.item.status);
-        const label=filtered?'Other status':booking
+        const label=filtered?'Other status':(booking&&bar.item.isComplimentary?'COMP · ':'')+(booking
          ?(bar.item.groupName
           ?bar.item.groupName+' ('+(bar.item.groupReference??'group')+') · '+(bar.item.guestName||bar.item.reference)
           :(bar.item.guestName||bar.item.reference))
-         :(bar.item.reason||'Maintenance');
+         :(bar.item.reason||'Maintenance'));
         const visibleDay=bar.item.checkIn<dates.start?dates.start:bar.item.checkIn;
         return <button type="button" key={bar.item.id+'-'+bar.item.checkIn+'-'+bar.item.checkOut}
          className={'rack-booking-bar '+(filtered?'rack-bar-filtered':booking?(bar.item.status==='needs_review'?'rack-bar-conflict':bar.item.status==='checked_out'?'rack-bar-history':bar.item.status==='checked_in'?'rack-bar-inhouse':bar.item.status==='pending'?'rack-bar-pending':'rack-bar-reserved'):'rack-bar-block')

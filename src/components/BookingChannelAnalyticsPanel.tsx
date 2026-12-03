@@ -5,6 +5,7 @@ import {addDays,hotelToday} from '../features/reservations/calendarDate';
 import {isReportRange} from '../features/reports/reportMath';
 import {Panel} from './ui';
 import {QueryFeedback} from './QueryFeedback';
+import {ComplimentaryAuthorizationPanel} from './ComplimentaryAuthorizationPanel';
 import {WebsiteConversionPanel} from './WebsiteConversionPanel';
 
 const labels:Record<string,string>={direct:'Direct',walk_in:'Walk-in',website:'Website',ota:'OTA',other:'Other',unknown:'Unknown',phone:'Phone',email:'Email',facebook:'Facebook',agoda:'Agoda',booking_com:'Booking.com',airbnb:'Airbnb'};
@@ -48,6 +49,7 @@ export function BookingChannelAnalyticsPanel({hotelId}:{hotelId:string}){
    </div>
    {data.complimentary.arrivalCohortMissingValueCount>0&&<p role="status" className="report-hint">Waived value unavailable: {data.complimentary.arrivalCohortMissingValueCount} arriving room reservations have missing or incompatible currency values.</p>}
    <p className="report-hint">Room reservations include confirmed, in-house and checked-out stays overlapping the selected dates, excluding cancellations and no-shows. Each room is counted separately. Scheduled nights are not verified physical occupancy. Waived value covers the entire current stay for room reservations arriving within the date range, including extensions; it is not earned revenue or a nightly accounting allocation.</p></>:<p role="status" className="report-hint">Complimentary reporting is unavailable on the connected backend.</p>}
+   {data.complimentary&&<ComplimentaryAuthorizationPanel key={hotelId+':'+from+':'+to} hotelId={hotelId} from={from} to={to}/>}
    <h3>Booking mix</h3>
    <div className="report-bars">{data.channels.map(row=><div className="report-bar-row" key={row.channel}>
     <span>{labels[row.channel]}</span><div className="report-bar-track"><div style={{width:(total?row.bookings/total*100:0)+'%'}}/></div><strong>{row.bookings}</strong>

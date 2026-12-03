@@ -5,7 +5,7 @@ import {hotelPath,readSession} from './session';
 
 const id=z.string().regex(/^[1-9]\d*$/);
 const groupRoom=z.object({
- bookingId:id,reference:z.string(),guestName:z.string().nullable(),
+ bookingId:id,reference:z.string(),guestName:z.string().nullable(),guestId:id.nullable().optional(),nationality:z.string().nullable().optional(),bookingSource:z.string().nullable().optional(),
  roomTypeName:z.string(),roomNumber:z.string().nullable(),roomId:id.nullable(),
  checkIn:z.iso.date(),checkOut:z.iso.date(),status:z.string().nullable(),
 });

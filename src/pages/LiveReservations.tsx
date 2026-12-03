@@ -27,7 +27,7 @@ const price=(minor:number,currency:string)=>currency==='PHP'
  ?new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(minor/100)
  :new Intl.NumberFormat('en-US').format(minor)+' '+currency+' minor units';
 
-function BookingDetailsDialog({children,onClose,loading}:{children:ReactNode;onClose:()=>void;loading:boolean}){
+export function BookingDetailsDialog({children,onClose,loading}:{children:ReactNode;onClose:()=>void;loading:boolean}){
  const dialog=useRef<HTMLDialogElement>(null);
  const [opened,setOpened]=useState(false);
  useEffect(()=>{

@@ -665,6 +665,14 @@ function GroupDetails({id,selectedTab,originHotel}:{id:string;selectedTab?:'room
 }
 
 export function GroupReservations(){
+ return <Panel title="Group booking workspace hidden">
+  <p>Manage multiple rooms through the regular Bookings page. The separate group booking and group billing workspace is temporarily hidden.</p>
+  <Link to="/reservations" className="btn-primary">Go to bookings <ArrowRight size={15}/></Link>
+ </Panel>;
+}
+
+// Retained for a future controlled reactivation.
+export function LegacyGroupReservations(){
  const {hotelId,user}=useHotelAuth();
  const canBook=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'));
  const canCreateGuest=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');

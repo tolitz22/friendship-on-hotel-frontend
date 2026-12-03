@@ -169,3 +169,20 @@ body:has(.bd-dialog[open]){overflow:hidden}
 .bd-rooms-hint{font-size:12px;line-height:1.5;color:var(--muted);margin:8px 0 0}
 .bd-edit-rooms-dialog .bd-checkin-footer>.btn-primary{min-width:130px}
 @media(max-width:600px){.bd-edit-rooms-body{padding:12px 14px}.bd-room-entry{padding:10px;gap:8px;flex-wrap:wrap}.bd-room-entry>svg{display:none}.bd-room-entry-label{flex-basis:55%}.bd-room-entry-price{font-size:13px}.bd-room-fields{gap:8px}}
+
+/* Multi-room stay overview: summary facts followed by room tiles and booking source. */
+.bd-more-guests{color:var(--muted);font-size:13px;font-weight:500;white-space:nowrap}
+.bd-stay-overview{align-self:stretch}
+.bd-stay-overview .bd-facts{gap:16px 12px;padding:4px 0 16px}
+.bd-stay-room-section{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;padding-top:14px;border-top:1px solid var(--border)}
+.bd-stay-room-group,.bd-stay-source{min-width:0;display:grid;align-content:start;gap:8px}
+.bd-stay-room-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bd-stay-room-heading .stay-text-button{font-size:12px}
+.bd-stay-room-tiles{display:flex;flex-wrap:wrap;gap:8px}
+.bd-stay-room-tile{display:grid;align-content:start;gap:3px;min-width:70px;max-width:100%;min-height:58px;padding:9px 11px;border:1px solid var(--border);border-radius:7px;background:var(--canvas);color:var(--text);font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+.bd-stay-room-tile strong{font-size:15px;line-height:1.2}
+.bd-stay-room-tile small{font-size:11px;line-height:1.35;color:var(--muted)}
+.bd-stay-room-tile:hover,.bd-stay-room-tile:focus-visible{border-color:var(--accent)}
+.bd-stay-source strong{font-size:14px;font-weight:550;overflow-wrap:anywhere}
+.bd-stay-source a{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.bd-stay-room-section{grid-template-columns:minmax(0,1fr)}.bd-stay-source{border-top:1px solid var(--border);padding-top:10px}.bd-stay-overview .bd-facts{gap:12px}.bd-stay-room-tile{min-width:66px}}

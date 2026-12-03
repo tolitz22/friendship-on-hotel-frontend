@@ -1,0 +1,41 @@
+.transactions-workspace{min-width:0;width:100%}
+.transactions-header{display:flex;align-items:center;justify-content:space-between;margin:0 0 16px}
+.transactions-header h1{font-size:23px;line-height:1.3;margin:0}
+.transactions-header p{font-size:13px;color:var(--muted);margin:5px 0 0}
+.transactions-toolbar,.transactions-tools,.transactions-totals{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.transactions-toolbar{justify-content:space-between;margin-bottom:16px}
+.transactions-tools{flex:1 1 340px}
+.transactions-search{display:flex;align-items:center;gap:8px;padding:0 12px;border:1px solid var(--border);border-radius:8px;min-height:40px;color:var(--muted);flex:1 1 180px;max-width:300px}
+.transactions-search input{border:0;background:transparent;color:var(--text);outline:none;width:100%;min-width:0;font:inherit}
+.transactions-search:focus-within{border-color:var(--accent)}
+.transactions-totals{gap:16px;justify-content:flex-end}
+.transactions-totals>div{display:grid;gap:3px;text-align:right;padding-right:12px;border-right:1px solid var(--border)}
+.transactions-totals small,.transactions-note,.tx-pager small{font-size:12px;color:var(--muted)}
+.transactions-totals strong,.tx-amount{font-variant-numeric:tabular-nums;font-weight:600}
+.tx-in{color:#34b88b}.tx-out{color:#e16b75}
+.transactions-filters{display:flex;flex-wrap:wrap;gap:12px;padding:12px;border:1px solid var(--border);border-radius:9px;margin-bottom:12px;align-items:end}
+.transactions-filters label,.tx-entry-body>label{display:grid;gap:5px;font-size:13px;color:var(--muted)}
+.transactions-filters label{flex:1 1 145px}
+.transactions-table-wrap{border:1px solid var(--border);border-radius:10px;overflow:auto}
+.transactions-table{width:100%;min-width:900px;border-collapse:collapse;font-size:13px}
+.transactions-table th,.transactions-table td{text-align:left;padding:14px 13px;border-bottom:1px solid var(--border);vertical-align:middle}
+.transactions-table th{background:var(--surface);color:var(--muted);font-weight:500;white-space:nowrap}
+.transactions-table tbody tr:nth-child(even){background:var(--surface)}
+.transactions-table td:nth-child(5){max-width:260px;overflow-wrap:anywhere}
+.transactions-table td:nth-child(7),.transactions-table th:nth-child(7){text-align:right;white-space:nowrap}
+.transactions-table td svg{vertical-align:middle;margin-left:4px}
+.transactions-table tbody tr:last-child td{border-bottom:0}
+.transactions-table .tx-empty{text-align:center;padding:32px;color:var(--muted)}
+.tx-pager{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:12px 0}
+.transactions-note{line-height:1.5;margin:10px 0}
+.tx-dialog{position:fixed;inset:0;margin:auto;width:min(590px,calc(100% - 24px));max-height:calc(100dvh - 24px);overflow:auto;overscroll-behavior:contain;border:1px solid var(--border);border-radius:12px;padding:0;color:var(--text);background:var(--surface);box-shadow:0 20px 60px #0006;box-sizing:border-box}
+.tx-dialog::backdrop{background:#0008}
+body:has(.tx-dialog[open]){overflow:hidden}
+.tx-dialog>header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);z-index:2}
+.tx-dialog h2{font-size:18px;margin:0}
+.tx-entry-body{display:grid;gap:12px;padding:16px 18px}
+.tx-type-options{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tx-type-options button{min-height:48px;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--border);border-radius:8px;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+.tx-type-options button.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.tx-dialog .compact-guest-payment{display:grid;gap:12px;padding:0;margin:0;border:0;background:transparent}
+@media(max-width:700px){.transactions-toolbar{gap:12px}.transactions-tools{flex-basis:100%}.transactions-search{max-width:none}.transactions-totals{flex:1 1 100%;justify-content:space-between}.transactions-totals>div{padding-right:8px;text-align:left}.transactions-toolbar>.btn-primary{width:100%;justify-content:center}.tx-entry-body{padding:12px}}

@@ -135,7 +135,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const canCheckIn=canDo('booking.check_in')&&allowedOperation(record,'check-in',hotelDate)
   &&readyForEnforcedCheckin&&!roomRestricted&&acknowledged&&!busy;
  const checkoutStatement=useSettlementStatement(hotelId,record.id,canDo('finance.read'));
- const financialBlock=checkoutStatement.isSuccess?financialCheckoutBlock(checkoutStatement.data):null;
+ const comp=record.isComplimentary===true;
+ const compStatement=checkoutStatement.data;
+ const compHasActivity=!!compStatement&&(compStatement.charges.length>0||compStatement.adjustments.length>0||compStatement.payments.length>0||compStatement.refunds.length>0||compStatement.allocations.length>0);
+ const compFinancialBlock=comp&&compStatement?(!compStatement.canSignOff||!compStatement.signedSnapshotIntegrity?compStatement.blockers[0]??'Resolve complimentary booking financial obligations.':compHasActivity&&!compStatement.signed?'Complete reviewed settlement before checkout.':null):null;
+ const financialBlock=checkoutStatement.isSuccess?(comp?compFinancialBlock:financialCheckoutBlock(checkoutStatement.data)):null;
  const paymentCovered=checkoutStatement.isSuccess&&isGuestBillSettled(checkoutStatement.data);
  const paymentReady=paymentCovered&&!financialBlock;
 
@@ -143,6 +147,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  // Billing preview is advisory for submission; the lifecycle endpoint validates billing under lock.
  const checkoutBlockReason=!canDo('booking.check_out')?'Your role does not have permission to complete checkout.'
   :!allowedOperation(record,'check-out',hotelDate)?'Normal checkout opens '+dateLabel(record.checkOut)+'. Use early checkout if the guest is leaving sooner.'
+  :comp&&canDo('finance.read')&&(!checkoutStatement.isSuccess||checkoutStatement.isFetching)?'Refresh the guest bill before complimentary checkout.'
+  :comp&&compFinancialBlock?compFinancialBlock
   :!acknowledged?'Confirm the departure checklist to continue.':busy?'Saving checkout…':null;
  const canCheckOut=checkoutBlockReason===null;
  const bill=canDo('finance.read')?checkoutStatement.data:undefined;
@@ -168,6 +174,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const pendingRecordedMinor=activePayments.filter(p=>p.status==='pending_review').reduce((sum,p)=>sum+p.amountMinor,0);
  const billStatus=!bill?'Unavailable':financialBlock
   ?pendingPayment?'Review pending':recordedBalance>0?'Unpaid balance':'Needs attention'
+  :comp&&!compHasActivity&&bill.netRecordedChargesMinor===0?'No payment required'
   :paymentReady||bill.routineCashCheckoutEligible?'Paid'
   :recordedBalance>0?'Unpaid balance':pendingPayment?'Review pending'
   :recordedBalance<0?'Credit / overpayment':recordedBalance===0?'No recorded balance':'Review bill';
@@ -836,7 +843,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        <div><h3>Guest bill</h3>{bill&&<p role="status"><strong>{billStatus}</strong></p>}</div>
        {canDo('finance.read')&&<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,action:'checkout'}} className="stay-text-button">{recordedBalance>0?'Collect payment':'View bill'} <ArrowRight size={15}/></Link>}
       </div>
-      {bill?<><div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
+      {bill?<>{comp&&<><div className="stay-facts-item"><small>Complimentary accommodation (current room)</small><strong>{billMoney(accommodationMinor)}</strong></div><div className="stay-facts-item"><small>Other charges and adjustments</small><strong>{billMoney(otherChargesMinor+adjustmentMinor)}</strong></div>{record.paymentPlan&&record.paymentPlan.securityMinor>0&&<div className="stay-facts-item"><small>Planned refundable security deposit (not proof of receipt)</small><strong>{billMoney(record.paymentPlan.securityMinor)}</strong></div>}<div className="stay-facts-item"><small>Verified funds received</small><strong>{billMoney(bill.verifiedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds applied to charges</small><strong>{billMoney(bill.verifiedAllocatedMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds awaiting disposition</small><strong>{billMoney(bill.unallocatedVerifiedDepositsMinor)}</strong></div>{compFinancialBlock?<p role="status" className="stay-blocked-hint">{compFinancialBlock}</p>:<p className="stay-security-note">No additional payment is required for this reviewed room account. All linked rooms are checked by the server before departure.</p>}</>}<div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
        <div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(recordedPayments)}</strong></div>
        {bill.verifiedRefundsMinor>0&&<div className="stay-facts-item"><small>Refunds</small><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
        <div className="stay-facts-item"><small>{recordedBalance<0?'Credit':'Balance'}</small><strong>{billMoney(Math.abs(recordedBalance))}</strong></div>

@@ -6,6 +6,7 @@ import {useHotelAuth} from './AuthProvider';
 import {useCurrentCashierShift,openCashierShift,receiveCash} from '../api/cashierShifts';
 import {parseBillingAmount,calculateCashChange,formatBillingMoney,recordBankEvidence,usePaymentSafety} from '../api/billing';
 import {readSession} from '../api/session';
+import {recordGroupPayment,useGroupFinancialSummary} from '../api/groupFinance';
 
 type Method='cash'|'bank';
 const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,18).toUpperCase();
@@ -13,8 +14,8 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange,onCancel,onRecorded}:{
- bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange,onCancel,onRecorded,groupId}:{
+ bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;groupId?:string;
  onDone?:()=>void;
  checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;onCancel?:()=>void;onRecorded?:()=>void;
 }){
@@ -45,7 +46,11 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const shift=useCurrentCashierShift(!!allowed&&!signed);
  const amountMinor=currency==='PHP'?parseBillingAmount(amount):null;
  const safety=usePaymentSafety(bookingId,method==='cash'?'cash':'bank_transfer',amountMinor);
- const matches=safety.data?.recentMatchingPaymentIds??[];
+ const groupSummary=useGroupFinancialSummary(groupId??'');
+ const groupTotals=groupSummary.data?.currencies.length===1?groupSummary.data.currencies[0]:undefined;
+ const groupDue=groupTotals?.balanceAfterRecordedPaymentsMinor??0;
+ const groupReady=!!groupId&&groupSummary.isSuccess&&!groupSummary.isFetching&&!!groupTotals&&groupTotals.currency===currency&&groupSummary.data?.rooms.every(r=>r.priced)&&groupTotals.pendingReviewPaymentsMinor===0;
+ const matches=groupId?[]:safety.data?.recentMatchingPaymentIds??[];
  const potentialDuplicate=amountMinor!==null&&matches.length>0;
  const allowSecond=manager&&duplicateConfirmed&&duplicateReason.trim().length>=12;
  const activePayments=safety.data?.payments.filter(p=>
@@ -61,7 +66,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const changeMinor=calculateCashChange(amountMinor,tenderedMinor);
  const overDifference=amountMinor!==null&&recordedDifferenceMinor>0&&amountMinor>recordedDifferenceMinor;
  const canSubmit=methodChosen&&!!hotelId&&!!allowed&&!signed&&!busy&&amountMinor!==null&&confirmed
-  &&safety.isSuccess&&(!potentialDuplicate||allowSecond)&&(
+  &&(groupId?groupReady&&amountMinor<=groupDue:safety.isSuccess&&(!potentialDuplicate||allowSecond))&&(
   method==='cash'?shift.isSuccess&&!shift.isFetching&&!!shift.data&&shift.data.status==='open'
    &&shift.data.cashTenderTrackingSupported&&changeMinor!==null:
   manager&&bankReference.trim().length>=3
@@ -76,7 +81,8 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   void Promise.all([
    client.invalidateQueries({queryKey:['live','current-cashier-shift',hotelId]}),
    client.invalidateQueries({queryKey:['live','cashier-shifts',hotelId]}),
-   client.invalidateQueries({queryKey:['live','settlement-statement',hotelId,bookingId]}),
+   client.invalidateQueries({queryKey:['live','settlement-statement',hotelId]}),
+   client.invalidateQueries({queryKey:['live','group-finance',hotelId]}),
    client.invalidateQueries({queryKey:['live','payment-safety',hotelId,bookingId]}),
    client.invalidateQueries({queryKey:['live','folio-ledger',hotelId]}),
    client.invalidateQueries({queryKey:['live','billing-folios',hotelId]}),
@@ -105,7 +111,14 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   let cashConfirmed=false;
   setBusy(true);setError('');setNotice('');
   try{
-   if(method==='cash'){
+   if(groupId){
+    if(method==='cash'&&(!shift.data||changeMinor===null))return;
+    const result=await recordGroupPayment(hotelId,groupId,{requestKey,reference:method==='cash'?receiptReference.current:bankReference.trim(),method:method==='cash'?'cash':'bank_transfer',amountMinor,...(method==='cash'?{shiftId:Number(shift.data!.id),cashTenderedMinor:tenderedMinor!,changeGivenMinor:changeMinor!}:{})});
+    if(readSession().hotelId!==hotelId)return;
+    const accepted=result.allocations.every(row=>row.status==='staff_confirmed');
+    cashConfirmed=method==='cash'&&accepted;
+    setNotice('Booking receipt #'+result.id+' recorded: '+formatBillingMoney(amountMinor,currency)+' across '+result.allocations.length+' room(s). '+(accepted?'Payment accepted.':'Existing payment policy requires reconciliation. Do not collect again.'));
+   }else if(method==='cash'){
     if(!shift.data||changeMinor===null)return;
     const result=await receiveCash(hotelId,shift.data.id,bookingId,{
      requestKey,reference:receiptReference.current,amountMinor,
@@ -190,7 +203,11 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
      placeholder="Reference shown on the transfer evidence" maxLength={120}
      onChange={e=>{setBankReference(e.target.value);resetAttempt();}}/>
    </label>}
-   <section className={'billing-payment-existing'+(compact&&safety.isSuccess&&activePayments.length===0?' compact-empty-payments':'')} aria-label="Existing guest payments">
+   {groupId?<section className="billing-payment-existing" aria-label="Combined booking balance">
+    <div className="billing-payment-existing-heading"><strong>Combined booking balance</strong><button type="button" className="btn-inline" disabled={groupSummary.isFetching} onClick={()=>void groupSummary.refetch()}>Refresh</button></div>
+    {groupTotals?<><p>Recorded payments: {formatBillingMoney(groupTotals.recordedPaymentsMinor,currency)}</p><p>Remaining balance: <strong>{formatBillingMoney(groupDue,currency)}</strong></p>{groupTotals.pendingReviewPaymentsMinor>0&&<p role="alert">Existing payments need reconciliation. Do not collect them again.</p>}</>:<p>{groupSummary.isError?'Unable to load combined bill. Retry before collecting.':'Loading combined bill…'}</p>}
+    <small>Payment is automatically distributed across outstanding room folios.</small>
+   </section>:<section className={'billing-payment-existing'+(compact&&safety.isSuccess&&activePayments.length===0?' compact-empty-payments':'')} aria-label="Existing guest payments">
     <div className="billing-payment-existing-heading"><strong>Before collecting another payment</strong>
      <button type="button" className="btn-inline" disabled={safety.isFetching}
       onClick={()=>void safety.refetch()}><RefreshCw size={14}/> Refresh payments</button></div>
@@ -217,7 +234,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
      </details>}
      {safety.data.hasMore&&<p>There are older records not shown here. Review the full folio history before recording another payment.</p>}
     </>}
-   </section>
+   </section>}
    {!compact&&<label>Payment amount (₱)
     <input className="wizard-input" inputMode="decimal" disabled={busy} value={amount}
      placeholder="0.00" onChange={e=>{setAmount(e.target.value);resetAttempt();}}/>
@@ -257,7 +274,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    </section>}
    <label className="billing-payment-ack"><input type="checkbox" checked={confirmed}
     disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>
-    {method==='cash'&&!trackTender?'I confirm that I received the entered payment amount in cash.':<>I checked the guest, the payment amount and {method==='cash'?'the cash received':'the transfer reference'}.</>}
+    {method==='cash'&&!trackTender?'I confirm that I received the entered payment amount in cash.':<>I checked the guest and payment amount and {method==='cash'?'received the cash':'confirmed the funds reached the hotel account'}.</>}
    </label>
    {!compact&&<button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>
     {busy?'Recording…':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>

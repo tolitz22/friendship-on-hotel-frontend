@@ -90,3 +90,18 @@ export async function allocateVerifiedGroupPayment(groupId:string,bookingId:stri
    +'/bookings/'+encodeURIComponent(bookingId)+'/payments/'+encodeURIComponent(paymentId)
    +'/allocations'),{method:'POST',body:input})).data;
 }
+
+export async function recordGroupPayment(hotelId:string,groupId:string,input:{
+ requestKey:string;reference:string;method:'cash'|'bank_transfer';amountMinor:number;
+ shiftId?:number;cashTenderedMinor?:number;changeGivenMinor?:number;
+}){
+ if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
+ const result=z.object({data:z.object({id,allocations:z.array(z.object({
+  bookingId:id,paymentId:id,amountMinor:amount,status:z.string(),
+ })).min(1),replayed:z.boolean()})}).parse(await requestJson<unknown>(
+  hotelPath('/group-reservations/'+encodeURIComponent(groupId)+'/payment-receipts'),{method:'POST',body:input}
+ )).data;
+ if(readSession().hotelId!==hotelId||result.allocations.reduce((sum,row)=>sum+row.amountMinor,0)!==input.amountMinor)
+  throw new Error('Receipt outcome requires reconciliation. Do not collect again.');
+ return result;
+}

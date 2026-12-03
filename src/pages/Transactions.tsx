@@ -30,8 +30,10 @@ function TransactionEntry({hotel,onClose,onSaved,onExpense}:{hotel:string;onClos
  const [search,setSearch]=useState('');
  const [booking,setBooking]=useState('');
  const [page,setPage]=useState(1);
- const folios=useBillingFolios(page,search.trim());
- const statement=useSettlementStatement(hotel,booking,direction==='in'&&!!booking);
+ const folios=useBillingFolios(page,search.trim(),true);
+ const eligibleSelection=!!booking&&!!folios.data?.data.some(f=>f.bookingId===booking);
+ useEffect(()=>{if(!busy&&booking&&folios.isSuccess&&!folios.isFetching&&!eligibleSelection)setBooking('');},[busy,booking,folios.isSuccess,folios.isFetching,eligibleSelection]);
+ const statement=useSettlementStatement(hotel,booking,direction==='in'&&eligibleSelection);
  const bill=statement.data;
  const outstanding=bill?Math.max(0,bill.netRecordedChargesMinor-bill.payments.filter(p=>['staff_confirmed','pending_review'].includes(p.status)).reduce((sum,p)=>sum+p.amountMinor,0)+bill.verifiedRefundsMinor):0;
  useEffect(()=>{const d=dialog.current;if(d&&!d.open)d.showModal();return()=>{if(d?.open)d.close();};},[]);
@@ -39,20 +41,20 @@ function TransactionEntry({hotel,onClose,onSaved,onExpense}:{hotel:string;onClos
   <header><h2>New transaction</h2><button type="button" className="btn-inline" aria-label="Close new transaction" disabled={busy} onClick={onClose}><X size={20}/></button></header>
   <div className="tx-entry-body">
    <div className="tx-type-options" aria-label="Transaction type">
-    <button type="button" disabled={busy} aria-pressed={direction==='in'} className={direction==='in'?'active':''} onClick={()=>setDirection('in')}><ArrowDown size={18}/> Income / receipt</button>
-    <button type="button" disabled={busy} aria-pressed={direction==='out'} className={direction==='out'?'active':''} onClick={()=>setDirection('out')}><ArrowUp size={18}/> Expense</button>
+    <button type="button" disabled={busy} aria-pressed={direction==='in'} className={direction==='in'?'active':''} onClick={()=>{setDirection('in');setBooking('');}}><ArrowDown size={18}/> Income / receipt</button>
+    <button type="button" disabled={busy} aria-pressed={direction==='out'} className={direction==='out'?'active':''} onClick={()=>{setDirection('out');setBooking('');}}><ArrowUp size={18}/> Expense</button>
    </div>
    {direction==='in'?<>
     <label>Booking<input className="wizard-input" placeholder="Search guest or booking reference" disabled={busy} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);setBooking('');}}/></label>
     <QueryFeedback loading={folios.isPending} error={folios.error} onRetry={()=>void folios.refetch()}/>
-    <select className="wizard-input" aria-label="Select booking" value={booking} disabled={busy} onChange={e=>setBooking(e.target.value)}>
+    <select className="wizard-input" aria-label="Select booking" value={booking} disabled={busy||folios.isPending||folios.isError||!folios.data?.data.length} onChange={e=>setBooking(e.target.value)}>
      <option value="">Select a booking</option>{folios.data?.data.map(f=><option key={f.bookingId} value={f.bookingId}>{f.reference} · {f.guestName??'Guest'}</option>)}
-     {booking&&!folios.data?.data.some(f=>f.bookingId===booking)&&<option value={booking}>Booking #{booking}</option>}
     </select>
-    {!!folios.data&&folios.data.meta.totalPages>1&&<div className="tx-pager"><button type="button" className="btn-inline" disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page}</span><button type="button" className="btn-inline" disabled={busy||page>=folios.data.meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div>}
-    {booking&&<QueryFeedback loading={statement.isPending} error={statement.error} onRetry={()=>void statement.refetch()}/>}
-    {bill&&statement.isSuccess&&!bill.signed&&bill.currency==='PHP'&&['confirmed','checked_in'].includes(bill.status)&&outstanding>0&&<RecordGuestPayment key={booking} bookingId={booking} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={outstanding} initialAmountMinor={outstanding} compact onBusyChange={setBusy} onCancel={onClose} onDone={onSaved} onRecorded={onSaved}/>}
-    {bill&&(bill.signed||outstanding<=0||!['confirmed','checked_in'].includes(bill.status)||bill.currency!=='PHP')&&<p>No additional routine payment is due or permitted for this booking. Review its billing details.</p>}
+    {folios.isSuccess&&folios.data.data.length===0&&<p role="status">No eligible bookings with an outstanding payment{search.trim()?' match your search':''}.</p>}
+    {!!folios.data&&folios.data.meta.totalPages>1&&<div className="tx-pager"><button type="button" className="btn-inline" disabled={busy||page<=1} onClick={()=>{setBooking('');setPage(p=>p-1);}}>Previous</button><span>Page {page}</span><button type="button" className="btn-inline" disabled={busy||page>=folios.data.meta.totalPages} onClick={()=>{setBooking('');setPage(p=>p+1);}}>Next</button></div>}
+    {eligibleSelection&&<QueryFeedback loading={statement.isPending} error={statement.error} onRetry={()=>void statement.refetch()}/>}
+    {eligibleSelection&&bill&&statement.isSuccess&&!bill.signed&&bill.currency==='PHP'&&['confirmed','checked_in'].includes(bill.status)&&outstanding>0&&<RecordGuestPayment key={booking} bookingId={booking} currency={bill.currency} signed={bill.signed} recordedDifferenceMinor={outstanding} initialAmountMinor={outstanding} compact onBusyChange={setBusy} onCancel={onClose} onDone={onSaved} onRecorded={onSaved}/>}
+    {eligibleSelection&&bill&&(bill.signed||outstanding<=0||!['confirmed','checked_in'].includes(bill.status)||bill.currency!=='PHP')&&<p>No additional routine payment is due or permitted for this booking. Review its billing details.</p>}
    </>:<><p>Record a paid hotel expense with its amount, account, date, payee and description. Existing approval and accounting rules apply.</p><button type="button" className="btn-primary" onClick={onExpense}>Continue to expense form <ArrowUp size={16}/></button><Link to="/expenses" search={{record:true}}>Other expense and supplier workflows</Link></>}
   </div>
  </dialog>;

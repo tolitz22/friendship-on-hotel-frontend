@@ -75,7 +75,7 @@ export function LiveReservations(){
  const [inputs,setInputs]=useState<LiveStay>(initialStay);
  const [rateId,setRateId]=useState('');
  const [requested,setRequested]=useState<{stay:LiveStay;rateId:string}|null>(null);
- const records=useLiveReservationRecords(page,appliedSearch,filter,dates);
+ const records=useLiveReservationRecords(page,appliedSearch,filter,dates,true);
  const types=useLiveRoomTypes();
  const rates=useLiveRatePlans();
  const availability=useLiveAvailability(requested?.stay??null);
@@ -104,7 +104,7 @@ export function LiveReservations(){
   <Panel title="Choose a property"><p role="status">Select your hotel from the authenticated workspace before creating or managing reservations.</p></Panel>
  </>;
  return <>
-  {(!!selectedRecordId||!(view==='new'&&canOperate))&&<Heading title="Bookings" description="Find a guest booking, see what needs attention, and complete the next step."/>}
+  {(!!selectedRecordId||!(view==='new'&&canOperate))&&<Heading title="Bookings" description=""/>}
   {routeSearch.group&&<GroupContextBar groupId={routeSearch.group} originHotel={routeSearch.hotel} selectedTab="rooms"/>}
    {selectedRecordId&&<BookingDetailsDialog key={hotelId+'-'+selectedRecordId} onClose={closeBooking} loading={!selectedRecord}>
     <QueryFeedback loading={detail.isPending} error={detail.error} onRetry={()=>void detail.refetch()}/>

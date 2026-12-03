@@ -61,6 +61,9 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const [selection,setSelection]=useState<BookingSelection>(()=>initialSelection(today,requestedGuest,requestedDay,requestedOut));
  const [step,setStep]=useState(1);
  const [summaryExpanded,setSummaryExpanded]=useState(false);
+ const [complimentary,setComplimentary]=useState(false);
+ const [compReason,setCompReason]=useState('');
+ const [compRemarks,setCompRemarks]=useState('');
  const [advance,setAdvance]=useState('');
  const [advanceTiming,setAdvanceTiming]=useState<BookingPaymentPlan['advanceTiming']>('after_booking');
  const [security,setSecurity]=useState('');
@@ -113,10 +116,12 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const policy=reviewed?.policyTerms;
  const taxPreview=dynamicBookingEnabled?reviewed?.taxPreview:quote.data?.data.taxPreview;
  const taxCharge=dynamicBookingEnabled?reviewed?.taxChargePlan:quote.data?.data.taxChargePlan;
+ const canComp=import.meta.env.VITE_BOOKING_COMPLIMENTARY_ENABLED==='true'&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin')&&!taxCharge?.requiresReview&&codeKind==='none';
+ const compValid=!complimentary||(canComp&&!!compReason.trim()&&compReason.length<=120&&compRemarks.length<=1000);
  const taxReady=!taxCharge?.requiresReview||(taxCharge.writesEnabled&&!!taxCharge.reviewToken&&acceptedTaxToken===taxCharge.reviewToken);
 
  useEffect(()=>{
-  setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));setStep(1);setAdvance('');setSecurity('');setAdvanceTiming('after_booking');setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
+  setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));setStep(1);setComplimentary(false);setCompReason('');setCompRemarks('');setAdvance('');setSecurity('');setAdvanceTiming('after_booking');setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
   // Retain an uncertain booking request when switching away and back to its
   // hotel. Replaying the original key is safer than generating a duplicate.
   setPending(hotelId?pendingByHotel.current.get(hotelId)??null:null);
@@ -147,11 +152,12 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const samePreview=checked!==null&&checked.guestId===selection.guestId
   &&checked.roomTypeId===selection.roomTypeId&&checked.ratePlanId===selection.ratePlanId
   &&checked.checkIn===selection.checkIn&&checked.checkOut===selection.checkOut&&checked.assignedRoomId===selection.assignedRoomId;
- const advanceMinor=plannedAmount(advance);
+ const advanceMinor=complimentary?0:plannedAmount(advance);
  const securityMinor=plannedAmount(security);
- const roomTotal=taxCharge?.writesEnabled&&taxPreview?.status==='available'?taxPreview.totalMinor:dynamicBookingEnabled?reviewed?.roomSubtotalMinor:quote.data?.data.roomSubtotalMinor;
+ const originalRoomTotal=taxCharge?.writesEnabled&&taxPreview?.status==='available'?taxPreview.totalMinor:dynamicBookingEnabled?reviewed?.roomSubtotalMinor:quote.data?.data.roomSubtotalMinor;
+ const roomTotal=complimentary&&originalRoomTotal!==undefined?0:originalRoomTotal;
  const currency=dynamicBookingEnabled?reviewed?.currency:quote.data?.data.currency;
- const planValid=advanceMinor!==null&&securityMinor!==null&&roomTotal!==undefined&&advanceMinor<=roomTotal&&((advanceMinor===0&&securityMinor===0)||currency==='PHP');
+ const planValid=compValid&&advanceMinor!==null&&securityMinor!==null&&roomTotal!==undefined&&advanceMinor<=roomTotal&&((advanceMinor===0&&securityMinor===0)||currency==='PHP');
  const paymentPlan:BookingPaymentPlan|undefined=planValid&&advanceMinor!==null&&securityMinor!==null&&(advanceMinor>0||securityMinor>0)?{advanceMinor,advanceTiming,securityMinor}:undefined;
  const quoteReady=availability.isSuccess&&availability.data.data.canBook&&!availability.isFetching&&(dynamicBookingEnabled?dynamicQuote.isSuccess&&!dynamicQuote.isFetching:quote.isSuccess&&!quote.isFetching);
  const guestReady=!!guest&&validLiveStay({...selection,roomTypeId:'1'})&&selection.checkIn>=today;
@@ -224,7 +230,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  }
  const submit=()=>{
   if(!ready||!hotelId)return;
-  const submission=makeBookingSubmission(hotelId,selection,crypto.randomUUID(),dynamicBookingEnabled&&reviewed?{dynamicQuoteToken:reviewed.quoteToken,...codes}:undefined,taxCharge?.writesEnabled?taxCharge.reviewToken:undefined,paymentPlan);
+  const submission=makeBookingSubmission(hotelId,{...selection,...(complimentary?{complimentary:{reason:compReason.trim(),remarks:compRemarks.trim()}}:{})},crypto.randomUUID(),dynamicBookingEnabled&&reviewed?{dynamicQuoteToken:reviewed.quoteToken,...codes}:undefined,taxCharge?.writesEnabled?taxCharge.reviewToken:undefined,paymentPlan);
   try{buildBookingPayload(submission);}catch(cause){
    setError(cause instanceof Error?cause:new Error('Invalid booking inputs.'));return;
   }
@@ -236,7 +242,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
  const reset=()=>{
   if(busy)return;
   if(hotelId)pendingByHotel.current.delete(hotelId);
-  setPending(null);setResult(null);setError(null);setStep(1);setAdvance('');setSecurity('');setAdvanceTiming('after_booking');setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
+  setPending(null);setResult(null);setError(null);setStep(1);setComplimentary(false);setCompReason('');setCompRemarks('');setAdvance('');setSecurity('');setAdvanceTiming('after_booking');setChecked(null);setCodeKind('none');setCode('');setAcceptedToken('');setAcceptedTaxToken('');
   setSelection(initialSelection(today,requestedGuest,requestedDay,requestedOut));
  };
  return <section className="reservation-booking-panel rb-flow" aria-label="Create booking">
@@ -382,12 +388,14 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
     <div className="rb-review-layout">
      <div className="rb-review-content">
       {stage==='payment'&&<section className="rb-review-card rb-payment-plan">
-       <h4>Advance payment <small>Optional</small></h4>
+       {(canComp||complimentary)&&<><h4>Booking type</h4><label className="rb-label">Accommodation pricing<select className="wizard-input" disabled={locked} value={complimentary?'comp':'regular'} onChange={e=>{setComplimentary(e.target.value==='comp');setAdvance('');}}><option value="regular">Regular booking</option><option value="comp" disabled={!canComp}>Complimentary booking (free stay)</option></select></label>{complimentary&&<><label className="rb-label">Reason<input className="wizard-input" required maxLength={120} value={compReason} disabled={locked} onChange={e=>setCompReason(e.target.value)} placeholder="Owner’s guest"/></label><label className="rb-label">Remarks (optional)<textarea className="wizard-input" maxLength={1000} value={compRemarks} disabled={locked} onChange={e=>setCompRemarks(e.target.value)}/></label><p className="rb-hint">Accommodation is waived. Security deposit remains optional.</p>{!compValid&&<p role="status" className="rb-hint">Enter a reason and ensure complimentary pricing is permitted.</p>}</>}<hr/></>}
+       {!complimentary&&<><h4>Advance payment <small>Optional</small></h4>
        <p className="rb-hint">Applied to the room bill only after a valid payment is recorded.</p>
        <div className="rb-grid">
         <label className="rb-label">Amount (₱)<input className="wizard-input" inputMode="decimal" placeholder="0.00" disabled={locked||currency!=='PHP'} value={advance} onChange={e=>setAdvance(e.target.value)}/></label>
         <label className="rb-label" htmlFor="booking-advance-timing">When to collect<select id="booking-advance-timing" className="wizard-input" disabled={locked} value={advanceTiming} onChange={e=>setAdvanceTiming(e.target.value as BookingPaymentPlan['advanceTiming'])}><option value="after_booking">After confirming booking</option><option value="check_in">At check-in</option></select><small className="rb-hint">Applies only when an advance payment amount is entered.</small></label>
        </div>
+       </>}
        <hr/>
        <h4>Security deposit <small>Refundable · at check-in</small></h4>
        <p className="rb-hint">A separate refundable requirement, not a room payment. Collection and refund accounting are not available in this wizard.</p>
@@ -396,7 +404,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
        {!planValid&&quoteReady&&<p className="rb-unavailable" role="alert">Enter valid amounts. Advance payment cannot exceed booked room charges.</p>}
        <p className="rb-hint">No money is recorded at this step. Both amounts may be left blank.</p>
       </section>}
-      {stage==='review'&&<><section className="rb-review-card">
+      {stage==='review'&&<>{complimentary&&<section className="rb-review-card"><h4>Complimentary booking</h4><p>{compReason}</p>{compRemarks&&<p>{compRemarks}</p>}</section>}<section className="rb-review-card">
        <div className="rb-review-card-head"><h4>Guest & stay</h4><button type="button" className="btn-inline" disabled={locked} onClick={()=>{setChecked(null);setStep(1);}}>Edit details</button></div>
        <div className="rb-guest-line"><span className="rb-review-symbol"><UserPlus size={19} aria-hidden="true"/></span><div><small>Guest</small><strong>{guest?.firstName} {guest?.lastName}</strong></div></div>
        <div className="rb-stay-dates"><div><small>Check-in</small><strong>{readableDate(selection.checkIn)}</strong></div><div className="rb-stay-duration"><CalendarDays size={16} aria-hidden="true"/><span>{nights} {nights===1?'night':'nights'}</span></div><div><small>Check-out</small><strong>{readableDate(selection.checkOut)}</strong></div></div>
@@ -416,7 +424,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
      </>:<p className="rb-hint">No rate-specific policy has been configured.</p>}
      <p className="rb-hint">Policy terms are saved with the booking. No deposit or penalty is automatically collected.</p>
     </section>}
-    {(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<section className="rb-review-card rb-review-tax" aria-label="Estimated tax breakdown">
+    {!complimentary&&(dynamicBookingEnabled?dynamicQuote.isSuccess:quote.isSuccess)&&<section className="rb-review-card rb-review-tax" aria-label="Estimated tax breakdown">
      <div className="rb-review-card-head"><h4>{taxCharge?.writesEnabled?'Reviewed tax charges':'Tax estimate'}</h4><small>{taxCharge?.writesEnabled?'Included in saved booking':'Preview only'}</small></div>
      {taxPreview?.status==='available'?<>
       <div className="rb-summary-row"><span>Room revenue before tax</span><strong>{displayMoney(taxPreview.baseMinor,taxPreview.currency)}</strong></div>
@@ -434,8 +442,9 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
       <h4>Booking summary</h4>
       <div className="rb-summary-row"><span>Stay duration</span><strong>{nights} {nights===1?'night':'nights'}</strong></div>
       <div className="rb-summary-row"><span>Room subtotal</span><strong>{subtotal}</strong></div>
-      {taxPreview?.status==='available'&&<div className="rb-summary-row"><span>{grossReviewed?'Reviewed tax':'Tax estimate (preview)'}</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>}
-      <div className="rb-review-grand"><small>{grossReviewed?'Reviewed gross room charges':'Room subtotal'}</small><strong>{grossReviewed&&taxPreview?.status==='available'?displayMoney(taxPreview.totalMinor,taxPreview.currency):subtotal}</strong><span>{grossReviewed?'Reviewed charges will be recorded in the folio.':'Tax previews are not added to booked charges.'}</span></div>
+      {!complimentary&&taxPreview?.status==='available'&&<div className="rb-summary-row"><span>{grossReviewed?'Reviewed tax':'Tax estimate (preview)'}</span><strong>{displayMoney(taxPreview.taxMinor,taxPreview.currency)}</strong></div>}
+      {complimentary&&<div className="rb-summary-row"><span>Complimentary waiver</span><strong>−{subtotal}</strong></div>}
+      <div className="rb-review-grand"><small>{complimentary?'Accommodation due':grossReviewed?'Reviewed gross room charges':'Room subtotal'}</small><strong>{complimentary?displayMoney(0,currency??'PHP'):grossReviewed&&taxPreview?.status==='available'?displayMoney(taxPreview.totalMinor,taxPreview.currency):subtotal}</strong><span>{complimentary?'No accommodation payment required.':grossReviewed?'Reviewed charges will be recorded in the folio.':'Tax previews are not added to booked charges.'}</span></div>
       {planValid&&paymentPlan&&<><div className="rb-summary-row"><span>Planned advance (not yet paid)</span><strong>{displayMoney(paymentPlan.advanceMinor,'PHP')}</strong></div><div className="rb-summary-row"><span>Projected room balance after advance</span><strong>{displayMoney((roomTotal??0)-paymentPlan.advanceMinor,'PHP')}</strong></div><div className="rb-summary-row"><span>Security deposit requirement (separate)</span><strong>{displayMoney(paymentPlan.securityMinor,'PHP')}</strong></div><div className="rb-summary-total"><small>Projected remaining room balance + security deposit</small><strong>{displayMoney((roomTotal??0)-(paymentPlan.advanceTiming==='after_booking'?paymentPlan.advanceMinor:0)+paymentPlan.securityMinor,'PHP')}</strong></div></>}
       {stage==='review'&&dynamicBookingEnabled&&reviewed&&<label className="stay-confirm-check rb-review-check"><input type="checkbox" disabled={locked||dynamicQuote.isFetching} checked={acceptedToken===reviewed.quoteToken} onChange={event=>setAcceptedToken(event.target.checked?reviewed.quoteToken:'')}/> <span>I reviewed the nightly prices and booking terms.</span></label>}
       <div className="rb-review-actions">{stage==='payment'?<button type="button" className="btn-primary rb-main-action" disabled={locked||!quoteReady||!planValid} onClick={()=>setStep(4)}>Next: Review & confirm <ArrowRight size={16}/></button>:<button type="button" className="btn-primary rb-main-action" disabled={!ready} onClick={submit}>{busy?'Creating booking…':'Confirm booking'} <ArrowRight size={16}/></button>}<button type="button" className="btn-inline" disabled={locked} onClick={()=>{if(stage==='payment'){setChecked(null);setStep(2);}else setStep(3);}}><ArrowLeft size={15}/> Back</button></div>
@@ -463,6 +472,7 @@ export function LiveBookingForm({onBack}:{onBack?:()=>void}={}){
    {result&&<section className="rb-complete" role="status">
     <CheckCircle2 size={36}/><span className="rb-eyebrow">BOOKING CREATED</span>
     <h4 ref={completeHeadingRef} tabIndex={-1}>Reservation confirmed</h4><p><strong>{result.reference}</strong> · {readableDate(result.checkIn)} to {readableDate(result.checkOut)}</p>
+    {result.isComplimentary&&<p className="rb-hint">Complimentary stay · {result.complimentaryReason} · No accommodation payment required.</p>}
     <p>Next, assign a physical room and complete the arrival process.</p>
     <p className="rb-hint">{result.assignedRoomId?'Room assigned: '+(chosenRoom?.id===result.assignedRoomId?chosenRoom.number:roomChoices.data?.find(room=>room.id===result.assignedRoomId)?.number??result.assignedRoomId):'No physical room assigned yet. You can assign one from the booking details.'}</p>
     {result.paymentPlan&&result.paymentPlan.securityMinor>0&&<p className="rb-hint">Security deposit requirement: {displayMoney(result.paymentPlan.securityMinor,'PHP')} at check-in. Not collected; separate deposit accounting is required.</p>}

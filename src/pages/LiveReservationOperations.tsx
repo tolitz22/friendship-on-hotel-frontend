@@ -2,6 +2,7 @@ import './LiveBookingDetails.css';
 import {BookingRoomList,BookingRoomsDialog} from '../components/BookingRoomsDialog';
 import {useBookingRoomGroup} from '../api/groupReservations';
 import {RecordGuestPayment} from '../components/RecordGuestPayment';
+import {BillingActions} from '../components/BillingActions';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
@@ -149,6 +150,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   :!allowedOperation(record,'check-out',hotelDate)?'Normal checkout opens '+dateLabel(record.checkOut)+'. Use early checkout if the guest is leaving sooner.'
   :comp&&canDo('finance.read')&&(!checkoutStatement.isSuccess||checkoutStatement.isFetching)?'Refresh the guest bill before complimentary checkout.'
   :comp&&compFinancialBlock?compFinancialBlock
+  :checkoutStatement.data?.payments.some(p=>p.status==='pending_review'||p.status==='rejected'||(p.status==='staff_confirmed'&&p.verificationStatus==='rejected'))?'Resolve unconfirmed or rejected payments before checkout.'
   :!acknowledged?'Confirm the departure checklist to continue.':busy?'Saving checkout…':null;
  const canCheckOut=checkoutBlockReason===null;
  const bill=canDo('finance.read')?checkoutStatement.data:undefined;
@@ -845,9 +847,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       </div>
       {bill?<>{comp&&<><div className="stay-facts-item"><small>Complimentary accommodation (current room)</small><strong>{billMoney(accommodationMinor)}</strong></div><div className="stay-facts-item"><small>Other charges and adjustments</small><strong>{billMoney(otherChargesMinor+adjustmentMinor)}</strong></div>{record.paymentPlan&&record.paymentPlan.securityMinor>0&&<div className="stay-facts-item"><small>Planned refundable security deposit (not proof of receipt)</small><strong>{billMoney(record.paymentPlan.securityMinor)}</strong></div>}<div className="stay-facts-item"><small>Verified funds received</small><strong>{billMoney(bill.verifiedPaymentsMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds applied to charges</small><strong>{billMoney(bill.verifiedAllocatedMinor)}</strong></div><div className="stay-facts-item"><small>Verified funds awaiting disposition</small><strong>{billMoney(bill.unallocatedVerifiedDepositsMinor)}</strong></div>{compFinancialBlock?<p role="status" className="stay-blocked-hint">{compFinancialBlock}</p>:<p className="stay-security-note">No additional payment is required for this reviewed room account. All linked rooms are checked by the server before departure.</p>}</>}<div className="stay-facts-item"><small>Total bill</small><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
        <div className="stay-facts-item"><small>Payments recorded</small><strong>{billMoney(recordedPayments)}</strong></div>
+       {pendingRecordedMinor>0&&<div className="stay-facts-item"><small>Awaiting confirmation (do not collect again)</small><strong>{billMoney(pendingRecordedMinor)}</strong></div>}
        {bill.verifiedRefundsMinor>0&&<div className="stay-facts-item"><small>Refunds</small><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
        <div className="stay-facts-item"><small>{recordedBalance<0?'Credit':'Balance'}</small><strong>{billMoney(Math.abs(recordedBalance))}</strong></div>
        {financialBlock&&recordedBalance<=0&&<p className="stay-security-note">Do not collect the recorded payment again.</p>}
+       {bill.payments.some(p=>p.status==='pending_review'||p.status==='rejected'||(p.status==='staff_confirmed'&&p.verificationStatus==='rejected'))&&!bill.signed&&<BillingActions bookingId={record.id} signed={bill.signed} mode="review"/>}
        {earlyDepartureWindow&&financialBlock&&<p className="stay-blocked-hint" role="status">{financialBlock}</p>}
        {checkoutStatement.isFetching&&<small role="status">Refreshing bill…</small>}
       </>:<p role="status">{!canDo('finance.read')?'Billing is checked at checkout.':checkoutStatement.isFetching?'Loading bill…':'Bill unavailable. Billing is checked at checkout.'}</p>}

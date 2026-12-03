@@ -1,10 +1,11 @@
+import './LiveBookingDetails.css';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import type {FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
-import {AlertTriangle,CheckCircle2,ArrowRight,ArrowLeft,CalendarDays,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw} from 'lucide-react';
+import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard} from 'lucide-react';
 import type {LiveRecord} from '../api/liveReservations';
 import {
  allowedOperation,assignLiveRoom,transferLiveRoom,transitionLiveStay,
@@ -47,6 +48,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const canDo=(permission:string)=>!!user?.hotels.some(h=>h.id===hotelId
   &&(h.role==='admin'||h.permissions?.includes(permission)===true||h.role==='front_desk'&&!h.permissions));
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:manager});
+ const [tab,setTab]=useState<'rooms'|'actions'|'guests'|'billing'|'notes'|'history'>(deskAction==='check-in'||deskAction==='check-out'||deskAction==='extend'?'actions':'rooms');
  const [roomPage,setRoomPage]=useState(1);
  const [showRoomPicker,setShowRoomPicker]=useState(false);
  const [housekeepingOpen,setHousekeepingOpen]=useState(false);
@@ -108,7 +110,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  );
  const canCheckIn=canDo('booking.check_in')&&allowedOperation(record,'check-in',hotelDate)
   &&readyForEnforcedCheckin&&!roomRestricted&&acknowledged&&!busy;
- const checkoutStatement=useSettlementStatement(hotelId,record.id,canDo('finance.read')&&record.lifecycleState==='checked_in');
+ const checkoutStatement=useSettlementStatement(hotelId,record.id,canDo('finance.read'));
  const financialBlock=checkoutStatement.isSuccess?financialCheckoutBlock(checkoutStatement.data):null;
  const paymentCovered=checkoutStatement.isSuccess&&isGuestBillSettled(checkoutStatement.data);
  const paymentReady=paymentCovered&&!financialBlock;
@@ -147,6 +149,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   // A front desk shortcut highlights the relevant guarded operation;
   // never execute an assignment or lifecycle transition on navigation.
   if(!deskAction||deskAction==='extend')return;
+  setTab(deskAction==='assign'?'rooms':'actions');
   if(deskAction==='assign'){
    if(canOperate&&record.lifecycleState==='confirmed'&&!record.assignedRoomId)setShowRoomPicker(true);
    return;
@@ -277,33 +280,69 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    roomNumber={record.assignedRoomNumber??null} roomType={record.roomTypeName??null}
    manager={manager} onClose={()=>setHousekeepingOpen(false)}/>}
 
-  <header className="stay-detail-header">
+  <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
-    <div className="stay-header-eyebrow">RESERVATION <span aria-hidden="true">/</span> {record.reference}</div>
+    <div className="stay-header-eyebrow">{record.reference}</div>
     <div className="stay-heading-line">
      <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
      <Status value={statusLabel(record.lifecycleState??'unknown')}/>
      {record.earlyCheckIn&&<span className="stay-early-chip">Early check-in recorded</span>}
     </div>
-    <div className="stay-heading-meta">
-     <span><CalendarDays size={16}/> {dateLabel(record.checkIn)} – {dateLabel(record.checkOut)}</span>
-     <span><BedDouble size={16}/> {record.assignedRoomNumber
-      ?'Room '+record.assignedRoomNumber:roomAssigned?'Room #'+record.assignedRoomId:'Room not assigned'}</span>
-    </div>
+
    </div>
    <div className="desk-tools">
+    {allowStayAction&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
     {isInHouse&&canOperate&&hotelId&&record.assignedRoomId&&
      <StayExtensionModal key={hotelId+'-'+record.id} hotelId={hotelId} record={record} today={hotelDate}
       openOnEntry={deskAction==='extend'} disabled={busy} onSaved={()=>refresh(hotelId)}/>}
-   <button type="button" className="stay-close-btn" onClick={onClose} disabled={busy}>
-    <ArrowLeft size={16}/> All reservations
+   <button type="button" className="stay-close-btn bd-close" data-booking-close aria-label="Close booking details" title="Close booking details" onClick={onClose} disabled={busy}>
+    <X size={20}/>
    </button>
    </div>
   </header>
 
+  <div className="bd-overview">
+   <section className="bd-card" aria-label="Stay details">
+    <div className="bd-card-heading"><h3>Stay details</h3>{allowStayAction&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setTab('actions')}>Manage stay</button>}</div>
+    <div className="bd-facts">
+     <div><small>Check-in</small><strong>{readableDate(record.checkIn)}</strong></div>
+     <div><small>Check-out</small><strong>{readableDate(record.checkOut)}</strong></div>
+     <div><small>Nights</small><strong>{Math.max(0,(Date.parse(record.checkOut+'T00:00:00Z')-Date.parse(record.checkIn+'T00:00:00Z'))/86400000)}</strong></div>
+     <div><small>Guest</small><strong>{record.guestName?.trim()||'Unavailable'}</strong></div>
+     <div><small>Booking source</small><strong>{bookingSourceLabel(record.bookingSource)}</strong></div>
+     <div><small>Room</small><strong>{record.assignedRoomNumber?'Room '+record.assignedRoomNumber:roomAssigned?'Room #'+record.assignedRoomId:'Not assigned'}</strong><small>{record.roomTypeName??'Booked category'}</small></div>
+    </div>
+   </section>
+   {canDo('finance.read')&&<section className="bd-card bd-payments" aria-label="Payment overview">
+    <div className="bd-card-heading"><h3>Payments</h3>{bill&&<small>{billStatus}</small>}</div>
+    {checkoutStatement.isSuccess&&bill?<><div className="bd-payment-row"><span>Booking total</span><strong>{billMoney(bill.netRecordedChargesMinor)}</strong></div>
+     <div className="bd-payment-row"><span>Recorded payments</span><strong>{billMoney(recordedPayments)}</strong></div>
+     {bill.verifiedRefundsMinor>0&&<div className="bd-payment-row"><span>Verified refunds</span><strong>{billMoney(bill.verifiedRefundsMinor)}</strong></div>}
+     <div className="bd-payment-row bd-payment-total"><span>{recordedBalance<0?'Credit':'Balance due'}</span><strong className={recordedBalance>0?'bd-due':''}>{billMoney(Math.abs(recordedBalance))}</strong></div>
+     {pendingPayment&&<small>Payment review pending. Check existing receipts before collecting again.</small>}
+     <Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined,...(isInHouse?{action:'checkout' as const}:{})}} className="btn-inline bd-payment-link"><CreditCard size={16}/>{recordedBalance>0&&!isFinished?'Take payment':'View billing'}</Link>
+    </>:<><QueryFeedback loading={checkoutStatement.isPending} error={checkoutStatement.error} onRetry={()=>void checkoutStatement.refetch()}/><Link to="/billing" search={{booking:record.id}} className="btn-inline bd-payment-link">Open billing</Link></>}
+   </section>}
+  </div>
+  <nav className="bd-tabs" aria-label="Booking detail sections">
+   {(['rooms','actions','guests','billing','notes','history'] as const).filter(item=>item!=='billing'||canDo('finance.read')).map(item=><button type="button" key={item} aria-pressed={tab===item} className={tab===item?'selected':''} onClick={()=>setTab(item)}>{({rooms:'Rooms',actions:'Stay actions',guests:'Guests',billing:'Billing',notes:'Notes & requests',history:'History'})[item]}</button>)}
+  </nav>
+  <div className="bd-panel" hidden={tab!=='rooms'}>
+   <div className="bd-card">
+    <div className="bd-card-heading"><h3>Room details</h3>{canDo('booking.assign_room')&&(isConfirmed||isInHouse)&&<button type="button" className="btn-inline" disabled={busy} onClick={openRoomPicker}>{movingRoom?'Transfer room':roomAssigned?'Edit room':'Assign room'}</button>}</div>
+    <div className="bd-room-line"><BedDouble size={22}/><div><strong>{record.assignedRoomNumber?'Room '+record.assignedRoomNumber:roomAssigned?'Room #'+record.assignedRoomId:'Not assigned'}</strong><small>{record.roomTypeName??'Booked room category'} · {record.guestName??'Guest unavailable'}</small></div></div>
+   </div>
+   {canDo('finance.read')&&<section className="bd-card" aria-label="Recorded room price breakdown">
+    <div className="bd-card-heading"><h3>Price breakdown</h3><small>Recorded room-night charges</small></div>
+    {bill?<><div className="table-scroll"><table className="bd-price-table"><thead><tr><th>Room type</th><th>Room</th><th>Stay date</th><th>Amount</th></tr></thead><tbody>{bill.charges.filter(charge=>charge.type==='room_night').map(charge=><tr key={charge.id}><td>{record.roomTypeName??'—'}</td><td>{record.assignedRoomNumber??'Not assigned'}</td><td>{charge.stayDate?readableDate(charge.stayDate):'—'}</td><td>{billMoney(charge.amountMinor)}</td></tr>)}</tbody><tfoot><tr><td colSpan={3}>Recorded room charges subtotal</td><td>{billMoney(bill.charges.filter(charge=>charge.type==='room_night').reduce((sum,charge)=>sum+charge.amountMinor,0))}</td></tr></tfoot></table></div>{!bill.charges.some(charge=>charge.type==='room_night')&&<p>No recorded room-night charges.</p>}<small>Other charges, adjustments and refunds are shown in Billing.</small></>:<p>Room charge details are unavailable until the folio is loaded.</p>}
+   </section>}
+  </div>
+  <div className="bd-panel" hidden={tab!=='actions'}>
   {deskAction&&<p className="stay-entry-note" role="status">
    Opened from the front desk queue. Review the details before confirming a change.
   </p>}
+   </div>
+   <div className="bd-panel" hidden={tab!=='billing'||!canDo('finance.read')}>
    {record.paymentPlan&&(record.paymentPlan.advanceMinor>0||record.paymentPlan.securityMinor>0)&&<section className="stay-operation-impact" aria-label="Original booking collection plan">
     <h3>Booking collection plan</h3>
     {record.paymentPlan.advanceMinor>0&&<p>Planned advance: {(record.paymentPlan.advanceMinor/100).toLocaleString('en-PH',{style:'currency',currency:'PHP'})} · {record.paymentPlan.advanceTiming==='check_in'?'at check-in':'after booking'}. Check actual receipts in Billing.</p>}
@@ -311,6 +350,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
     <Link to="/billing" search={{booking:record.id}}>View actual guest payments</Link>
    </section>}
 
+   {canDo('finance.read')&&<><div className="bd-card"><h3>Guest billing</h3><p>Review the complete folio, record payment, or reconcile receipts in the existing billing workspace.</p><Link to="/billing" search={{booking:record.id}} className="btn-primary">Open billing <ArrowRight size={16}/></Link></div><BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/></>}
+   </div>
+  <div className="bd-panel" hidden={tab!=='actions'}>
   {allowStayAction&&isConfirmed&&!expiredStay&&<section className="stay-next-strip" aria-label="Recommended next step">
    <span className={'stay-next-strip-icon '+(
     isInHouse&&financialBlock||isConfirmed&&!roomAssigned||
@@ -361,8 +403,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    </div>
   </section>}
 
-  <div className="stay-detail-grid">
-   <main className="stay-primary-column">
+  <div className="stay-detail-grid bd-action-grid">
+   <div className="stay-primary-column">
     {allowStayAction&&<section className="stay-action-card" ref={lifecycleRef} aria-labelledby="stay-action-heading">
      <div className="stay-action-top">
       <div className="stay-section-icon">{isConfirmed?<UserRound size={20}/>:<Clock3 size={20}/>}</div>
@@ -630,8 +672,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      {turnover.isSuccess&&!turnover.data.task&&<Link to="/housekeeping" className="stay-inline-link">
       Review cleaning tasks <ArrowRight size={15}/></Link>}
     </section>}
-   </main>
-
+   </div>
+  </div>
+  </div>
+   <div className="bd-panel" hidden={tab!=='guests'}>
    <aside className="stay-side-column" aria-label="Reservation details">
     <section className="stay-facts-card">
      <div className="stay-facts-title"><h3>Stay details</h3><span>#{record.id}</span></div>
@@ -666,17 +710,14 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      <div className="stay-facts-item"><small>Reservation reference</small><strong>{record.reference}</strong></div>
      <div className="stay-facts-item"><small>Booking source</small><strong>{bookingSourceLabel(record.bookingSource)}</strong></div>
     </section>
-    {canDo('finance.read')&&<BookingTaxSnapshotPanel key={hotelId+'-tax-'+record.id} hotelId={hotelId} bookingId={record.id} checkIn={record.checkIn} checkOut={record.checkOut}/>}
     <div className="stay-side-tip"><ShieldCheck size={17}/>
      <p>All reservation changes are checked against hotel rules and recorded in the activity history.</p>
     </div>
    </aside>
   </div>
 
-  <section className="stay-secondary-area" aria-label="Additional reservation actions">
-   <h3>More options &amp; history</h3>
-   <p>Use these when you need to change the booking or review previous activity.</p>
-   <details className="stay-secondary-disclosure">
+  <section className="stay-secondary-area bd-panel" hidden={tab!=='notes'} aria-label="Notes and requests">
+   <details className="stay-secondary-disclosure" open>
     <summary>Special requests <span>Guest instructions and needs</span></summary>
     <div className="stay-secondary-content">
      <ReservationSpecialRequests bookingId={record.id}
@@ -688,7 +729,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
     <div className="stay-secondary-content"><ReservationApprovalRequests
      key={hotelId+'-'+record.id} record={record} canRequest={canOperate} manager={manager}/></div>
    </details>}
-   <details className="stay-secondary-disclosure">
+  </section>
+  <section className="stay-secondary-area bd-panel" hidden={tab!=='history'} aria-label="Booking history">
+   <details className="stay-secondary-disclosure" open>
     <summary>Reservation activity log <span>View recorded changes</span></summary>
     <div className="stay-secondary-content">
      <p className="stay-security-note">Activity shows recorded actions, who performed them and any saved status changes. It does not prove physical occupancy or bank settlement.</p>

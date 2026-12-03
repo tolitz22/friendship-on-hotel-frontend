@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {AlertTriangle,ArrowRight,Banknote,CheckCircle2,CreditCard,Info,RefreshCw} from 'lucide-react';
 import {Link} from '@tanstack/react-router';
@@ -13,10 +13,10 @@ const makeReference=()=> 'CASH-'+crypto.randomUUID().replaceAll('-','').slice(0,
 /** One guest payment form: cash is always linked to THIS cashier's shift.
  * In simplified cashier mode, routine cash is staff-confirmed immediately.
  * Independent CASH SHIFT reconciliation is still required. */
-export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor}:{
+export function RecordGuestPayment({bookingId,currency,signed,recordedDifferenceMinor,onDone,checkoutContext=false,onCashSaved,initialAmountMinor,compact=false,onBusyChange}:{
  bookingId:string;currency:string;signed:boolean;recordedDifferenceMinor:number;
  onDone?:()=>void;
- checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;
+ checkoutContext?:boolean;onCashSaved?:()=>void;initialAmountMinor?:number;compact?:boolean;onBusyChange?:(busy:boolean)=>void;
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
@@ -24,6 +24,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const manager=role==='admin';
  const client=useQueryClient();
  const [method,setMethod]=useState<Method>('cash');
+ const [methodChosen,setMethodChosen]=useState(!compact);
  const [amount,setAmount]=useState(()=>currency==='PHP'&&(initialAmountMinor??(checkoutContext?recordedDifferenceMinor:0))>0?((initialAmountMinor??recordedDifferenceMinor)/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
  const [bankReference,setBankReference]=useState('');
@@ -31,6 +32,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const [confirmed,setConfirmed]=useState(false);
  const [openingConfirmed,setOpeningConfirmed]=useState(false);
  const [busy,setBusy]=useState(false);
+ useEffect(()=>{onBusyChange?.(busy);},[busy,onBusyChange]);
  const [notice,setNotice]=useState('');
  const [paymentSaved,setPaymentSaved]=useState(false);
  const [duplicateReason,setDuplicateReason]=useState('');
@@ -53,7 +55,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const floatMinor=openingFloat==='0'||openingFloat==='0.00'?0:parseBillingAmount(openingFloat);
  const changeMinor=calculateCashChange(amountMinor,tenderedMinor);
  const overDifference=amountMinor!==null&&recordedDifferenceMinor>0&&amountMinor>recordedDifferenceMinor;
- const canSubmit=!!hotelId&&!!allowed&&!signed&&!busy&&amountMinor!==null&&confirmed
+ const canSubmit=methodChosen&&!!hotelId&&!!allowed&&!signed&&!busy&&amountMinor!==null&&confirmed
   &&safety.isSuccess&&(!potentialDuplicate||allowSecond)&&(
   method==='cash'?shift.isSuccess&&!shift.isFetching&&!!shift.data&&shift.data.status==='open'
    &&shift.data.cashTenderTrackingSupported&&changeMinor!==null:
@@ -132,25 +134,26 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   if(cashConfirmed&&checkoutContext&&readSession().hotelId===hotelId)onCashSaved?.();
  }
  if(!allowed||signed)return null;
- return <section className="billing-payment-workflow" aria-label="Record guest payment">
-  <div className="billing-payment-heading"><div>
+ return <section className={'billing-payment-workflow'+(compact?' compact-guest-payment':'')} aria-label="Record guest payment">
+  {!compact&&<div className="billing-payment-heading"><div>
    <span className="rr-eyebrow">NEXT STEP</span><h3>Record a guest payment</h3>
    <p>Select how the guest paid. The payment is linked automatically to this booking.</p>
-  </div></div>
-  <div className="billing-payment-methods" role="group" aria-label="Payment method">
-   <button type="button" className={method==='cash'?'active':''} aria-pressed={method==='cash'}
-    disabled={busy} onClick={()=>{setMethod('cash');resetAttempt();}}><Banknote size={18}/> Cash</button>
-   <button type="button" className={method==='bank'?'active':''} aria-pressed={method==='bank'}
-    disabled={busy||!manager} onClick={()=>{setMethod('bank');resetAttempt();}}>
+  </div></div>}
+  {compact&&!paymentSaved&&<label className="compact-payment-amount">Amount (₱)<input className="wizard-input" inputMode="decimal" disabled={busy} value={amount} placeholder="0.00" onChange={e=>{setAmount(e.target.value);resetAttempt();}}/></label>}
+  {(!compact||!paymentSaved)&&<><div className="billing-payment-methods" role="group" aria-label="Payment method">
+   <button type="button" className={methodChosen&&method==='cash'?'active':''} aria-pressed={methodChosen&&method==='cash'}
+    disabled={busy} onClick={()=>{setMethod('cash');setMethodChosen(true);resetAttempt();}}><Banknote size={18}/> Cash</button>
+   <button type="button" className={methodChosen&&method==='bank'?'active':''} aria-pressed={methodChosen&&method==='bank'}
+    disabled={busy||!manager} onClick={()=>{setMethod('bank');setMethodChosen(true);resetAttempt();}}>
     <CreditCard size={18}/> Bank transfer {manager?'':'· manager only'}</button>
   </div>
-  {method==='cash'&&<div className="billing-shift-status">
+  {methodChosen&&method==='cash'&&<div className="billing-shift-status">
    {shift.isPending?<p>Checking your cash drawer…</p>:
     shift.isError?<div role="alert"><AlertTriangle size={17}/>
      <span>Unable to check your cashier shift. Cash collection is disabled until it loads.</span>
      <button type="button" className="btn-inline" onClick={()=>void shift.refetch()}><RefreshCw size={15}/> Retry</button></div>:
-    shift.data?<p className="billing-active-shift"><CheckCircle2 size={17}/>
-     Your cash drawer is open · Shift #{shift.data.id}. This receipt will be recorded under your account.</p>:
+    shift.data?(compact?null:<p className="billing-active-shift"><CheckCircle2 size={17}/>
+     Your cash drawer is open · Shift #{shift.data.id}. This receipt will be recorded under your account.</p>):
     <div className="billing-open-shift">
      <div><strong>Open your cash drawer first</strong>
       <p>Cash payments must be recorded in your own shift. Count the money already in your drawer before opening it.</p></div>
@@ -167,18 +170,18 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
       View cashier shifts <ArrowRight size={14}/></Link>
     </div>}
   </div>}
-  {method==='cash'&&shift.data&&!shift.data.cashTenderTrackingSupported&&
+  {methodChosen&&method==='cash'&&shift.data&&!shift.data.cashTenderTrackingSupported&&
    <p role="alert" className="billing-payment-caution"><AlertTriangle size={16}/>
     Cash payment entry is paused while the hotel backend deploys tender-and-change tracking.
     Refresh after the backend migration has completed; do not submit the receipt again until it confirms support.
    </p>}
-  {(method!=='cash'||!!shift.data)&&<div className="billing-payment-fields">
+  {methodChosen&&(method!=='cash'||!!shift.data)&&<div className="billing-payment-fields">
    {method==='bank'&&<label>Bank transfer reference
     <input className="wizard-input" disabled={busy} value={bankReference}
      placeholder="Reference shown on the transfer evidence" maxLength={120}
      onChange={e=>{setBankReference(e.target.value);resetAttempt();}}/>
    </label>}
-   <section className="billing-payment-existing" aria-label="Existing guest payments">
+   <section className={'billing-payment-existing'+(compact&&safety.isSuccess&&activePayments.length===0?' compact-empty-payments':'')} aria-label="Existing guest payments">
     <div className="billing-payment-existing-heading"><strong>Before collecting another payment</strong>
      <button type="button" className="btn-inline" disabled={safety.isFetching}
       onClick={()=>void safety.refetch()}><RefreshCw size={14}/> Refresh payments</button></div>
@@ -206,10 +209,10 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
      {safety.data.hasMore&&<p>There are older records not shown here. Review the full folio history before recording another payment.</p>}
     </>}
    </section>
-   <label>Payment amount (₱)
+   {!compact&&<label>Payment amount (₱)
     <input className="wizard-input" inputMode="decimal" disabled={busy} value={amount}
      placeholder="0.00" onChange={e=>{setAmount(e.target.value);resetAttempt();}}/>
-   </label>
+   </label>}
    {method==='cash'&&<label>Cash handed to you (₱)
     <input className="wizard-input" inputMode="decimal" disabled={busy} value={tendered}
      placeholder="0.00" onChange={e=>{setTendered(e.target.value);resetAttempt();}}/>
@@ -248,17 +251,18 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     I checked the guest, the payment amount and {method==='cash'?'the cash received':'the transfer reference'}.
    </label>
    <button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>
-    {busy?'Recording…':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>
+    {busy?'Recording…':compact?'Take payment':method==='cash'?'Record cash payment':'Record transfer evidence'} <ArrowRight size={16}/>
    </button>
    <p className="billing-payment-explanation"><Info size={15}/>
     {method==='cash'
      ?'Your receipt saves the cash given, change returned and net collected amount. The guest payment is recorded immediately; cash counting and independent drawer reconciliation happen separately at shift close.'
      :'Recording a transfer reference does not confirm that the money reached the hotel’s bank account.'}</p>
   </div>}
+  </>}
   {notice&&<div className="billing-payment-complete" role="status">
    <p className="billing-payment-success"><CheckCircle2 size={17}/>{notice}</p>
    {paymentSaved&&onDone&&<button type="button" className="btn-primary" onClick={onDone}>
-    Continue to payment review <ArrowRight size={15}/></button>}
+    {compact?'Done':'Continue to payment review'} <ArrowRight size={15}/></button>}
   </div>}
   {error&&<p role="alert" className="billing-payment-error"><AlertTriangle size={17}/>{error}</p>}
  </section>;

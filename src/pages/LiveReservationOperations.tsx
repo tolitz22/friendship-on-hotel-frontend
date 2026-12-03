@@ -258,10 +258,10 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    client.invalidateQueries({queryKey:['live','room-calendar',hotel]}),
    client.invalidateQueries({queryKey:['live','housekeeping',hotel]}),
    client.invalidateQueries({queryKey:['live','room-rack',hotel]}),
-   client.invalidateQueries({queryKey:['live','reservation-detail',hotel,record.id]}),
+   client.invalidateQueries({queryKey:['live','reservation-detail',hotel]}),
    client.invalidateQueries({queryKey:['live','booking-room-group',hotel]}),
    client.invalidateQueries({queryKey:['live','group-room-amounts',hotel]}),
-   client.invalidateQueries({queryKey:['live','booking-turnover',hotel,record.id]}),
+   client.invalidateQueries({queryKey:['live','booking-turnover',hotel]}),
    client.invalidateQueries({queryKey:['live','front-desk','manifest',hotel]}),
    client.invalidateQueries({queryKey:['live','availability',hotel]}),
    client.invalidateQueries({queryKey:['live','assignable-rooms',hotel]}),
@@ -270,13 +270,13 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    client.invalidateQueries({queryKey:['live','room-readiness',hotel]}),
    client.invalidateQueries({queryKey:['live','readiness-policy',hotel]}),
    client.invalidateQueries({queryKey:['live','readiness-dashboard',hotel]}),
-   client.invalidateQueries({queryKey:['live','reservation-history',hotel,record.id]}),
+   client.invalidateQueries({queryKey:['live','reservation-history',hotel]}),
    client.invalidateQueries({queryKey:['live','billing-folios',hotel]}),
    client.invalidateQueries({queryKey:['live','financial-business-day',hotel]}),
    client.invalidateQueries({queryKey:['live','night-audit-preview',hotel]}),
    client.invalidateQueries({queryKey:['live','night-audit-reconciliation',hotel]}),
-   client.invalidateQueries({queryKey:['live','folio-ledger',hotel,record.id]}),
-   client.invalidateQueries({queryKey:['live','settlement-statement',hotel,record.id]}),
+   client.invalidateQueries({queryKey:['live','folio-ledger',hotel]}),
+   client.invalidateQueries({queryKey:['live','settlement-statement',hotel]}),
    client.invalidateQueries({queryKey:['live','booking-forecast',hotel]}),
   ]);
  }
@@ -348,7 +348,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const canAddRoom=canDo('booking.create')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
  const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canDo('booking.assign_room'),canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
  const allowStayAction=canOperate&&(isConfirmed||isInHouse);
- const currentStatus=record.lifecycleState??'unknown';
+ const linkedStates=new Set(linkedRooms.map(room=>room.status??'unknown'));
+ const needsStatusReview=linkedStates.size>1;
+ const currentStatus=needsStatusReview?'unknown':linkedRooms.length?Array.from(linkedStates)[0]:record.lifecycleState??'unknown';
  const statusOptions=[
   {value:'pending',label:'Pending',hint:'Pending transitions are not supported.',allowed:false},
   {value:'confirmed',label:'Confirmed',hint:'Reopening or reverting a stay is not supported.',allowed:false},
@@ -357,7 +359,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   {value:'cancelled',label:'Cancelled',hint:'Only confirmed bookings can be cancelled by authorized booking staff.',allowed:canOperate&&isConfirmed&&canDo('booking.create')&&!cancelSaved},
   {value:'no_show',label:'No show',hint:'Available once the hotel no-show policy permits.',allowed:canOperate&&canMarkNoShow},
  ];
- const statusLabelText=statusOptions.find(option=>option.value===currentStatus)?.label??statusLabel(currentStatus);
+ const statusLabelText=needsStatusReview?'Needs review':statusOptions.find(option=>option.value===currentStatus)?.label??statusLabel(currentStatus);
  function chooseBookingStatus(value:string){
   if(busy||paymentBusy||!statusOptions.some(option=>option.value===value&&option.allowed))return;
   setStatusMenuOpen(false);
@@ -461,6 +463,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
     <h2>{record.guestName?.trim()||'Guest details unavailable'}</h2>
     <div className="bd-checkin-meta"><span><Moon size={15}/> {nights} {nights===1?'night':'nights'}</span><span><CalendarDays size={15}/> {arrivalDate(record.checkIn)} – {arrivalDate(record.checkOut)}</span></div>
    </div>
+   {linkedRooms.length>1&&<p className="bd-checkin-note">Check-in applies to all {linkedRooms.length} linked rooms. Every room must pass the server's arrival validations.</p>}
    <section className="bd-checkin-card" aria-label="Room and payment summary">
     <div className="bd-checkin-room"><div><strong>{roomAssigned?record.assignedRoomNumber??'Room #'+record.assignedRoomId:'Room not assigned'}</strong><span>{record.roomTypeName??'Booked category'}</span></div>
      {!roomAssigned&&canDo('booking.assign_room')?<button type="button" className="btn-inline" disabled={busy} onClick={openRoomPicker}>Assign room</button>:bill&&<strong>{billMoney(accommodationMinor)}</strong>}
@@ -501,7 +504,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  {isConfirmed&&<dialog ref={noShowDialog} className="billing-action-modal no-show-dialog" aria-label="Confirm no-show" onCancel={event=>{if(busy)event.preventDefault();}}>
        <header className="billing-action-modal-header"><div><h3>Mark as no-show?</h3><p>{record.reference} · {record.guestName}</p></div></header>
        <form className="billing-payment-fields" onSubmit={markNoShow}>
-        <p>Use this when the guest never checked in. The room becomes available and the change is saved in booking history. Billing handles any penalty or deposit separately.</p>
+        <p>Use this when the guest never checked in. All linked rooms are marked no-show together. Billing handles any penalty or deposit separately.</p>
         {noShowError&&<p role="alert" className="stay-feedback-error">{noShowError}</p>}
         <button type="submit" className="btn-primary" disabled={busy}>{busy?'Saving…':'Confirm no-show'}</button>
         <button type="button" className="btn-inline" disabled={busy} onClick={()=>noShowDialog.current?.close()}>Keep booking</button>
@@ -514,8 +517,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    <div className="bd-cancel-body">
     <strong>{record.guestName?.trim()||record.reference}</strong>
     <small>{record.reference} · {readableDate(record.checkIn)} – {readableDate(record.checkOut)}</small>
-    <p>This cancels the reservation and releases the room. No manager approval is required.</p>
-    {linkedRooms.length>1&&<p>Only the current room booking will be cancelled. Other linked rooms will remain unchanged.</p>}
+    <p>This cancels the booking and releases its rooms. No manager approval is required.</p>
+    {linkedRooms.length>1&&<p>All linked rooms will be cancelled together. If any room cannot be cancelled, the booking remains unchanged.</p>}
     <small>Eligible unpaid charges are reversed automatically. Payments and refunds are not changed by this action. Existing financial restrictions may prevent cancellation.</small>
     {cancelError&&<p role="alert" className="stay-feedback-error">{cancelError}</p>}
     {cancelError&&canDo('finance.read')&&<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}}>Review billing</Link>}
@@ -523,6 +526,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    <footer className="bd-checkin-footer"><button type="button" className="btn-inline" disabled={busy} onClick={()=>cancellationDialog.current?.close()}>Keep booking</button><button type="submit" className="bd-cancel-confirm" disabled={busy||cancelSaved}>{busy?'Cancelling…':'Cancel booking'}</button></footer>
   </form>
  </dialog>}
+ {needsStatusReview&&<p role="alert" className="stay-feedback-error">Linked room records need reconciliation. The booking status cannot be verified as uniform; existing room occupancy and financial records have not been changed.</p>}
  {cancelSaved&&<p role="status" className="stay-feedback-success"><CheckCircle2 size={16}/> Booking cancelled.</p>}
 
  <header className="stay-detail-header bd-header">
@@ -541,7 +545,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      <div className="bd-status-menu" ref={statusMenuRef} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setStatusMenuOpen(false);}} onKeyDown={event=>{if(event.key==='Escape'&&statusMenuOpen){event.preventDefault();event.stopPropagation();setStatusMenuOpen(false);statusButtonRef.current?.focus();}}}>
       <button type="button" ref={statusButtonRef} className="bd-status-trigger" data-status={currentStatus} aria-expanded={statusMenuOpen} aria-controls={statusMenuOpen?'bd-status-options':undefined} aria-label={'Booking status: '+statusLabelText} disabled={busy||paymentBusy} onClick={()=>setStatusMenuOpen(v=>!v)}>{statusLabelText}<ChevronDown size={15} className={statusMenuOpen?'bd-status-chevron-open':''}/></button>
       {statusMenuOpen&&<div className="bd-status-options" id="bd-status-options" role="group" aria-label="Change booking status">
-       {linkedRooms.length>1&&<small className="bd-status-scope">Current room booking only</small>}
+       {linkedRooms.length>1&&<small className="bd-status-scope">Applies to all linked rooms</small>}
        {statusOptions.map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Cancel booking':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
         <span className="bd-status-dot" aria-hidden="true"/><span>{option.label}</span>{option.value===currentStatus&&<Check size={16} className="bd-status-selected"/>}
        </button>)}
@@ -574,7 +578,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        {overviewRooms.length?overviewRooms.map(r=><button key={r.bookingId} type="button" className="bd-stay-room-tile" onClick={()=>setTab('rooms')} title={r.reference+' · '+readableDate(r.checkIn)+' – '+readableDate(r.checkOut)}>
         <strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Unassigned')}</strong><small>{r.roomTypeName}</small>
         {variedDates&&<small>{readableDate(r.checkIn)} – {readableDate(r.checkOut)}</small>}
-        {(r.status==='cancelled'||r.status==='no_show')&&<small>{statusLabel(r.status)}</small>}
+        
        </button>):<button type="button" className="bd-stay-room-tile" onClick={()=>setTab('rooms')}><strong>{record.assignedRoomNumber??(roomAssigned?'Room #'+record.assignedRoomId:'Unassigned')}</strong><small>{record.roomTypeName??'Booked category'}</small></button>}
       </div>
       {roomGroup.isError&&<small role="status">Linked rooms unavailable. <button type="button" className="stay-text-button" onClick={()=>void roomGroup.refetch()}>Retry</button></small>}
@@ -875,7 +879,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        <Link to="/billing" search={{booking:record.id}}>Review guest bill <ArrowRight size={14}/></Link>
       </div>
      </>}
-     {isInHouse&&<p className="stay-security-note">Checkout creates a housekeeping cleaning task. It does not change payments or issue refunds.</p>}
+     {isInHouse&&<p className="stay-security-note">Checkout applies to all linked rooms and creates a cleaning task for each departing room. It does not change payments or issue refunds.</p>}
     </section>}
     {!canOperate&&(isConfirmed||isInHouse)&&<p className="stay-blocked-hint" role="status">
      Your hotel role cannot check in or check out this guest. Ask authorized front-desk staff or an administrator.

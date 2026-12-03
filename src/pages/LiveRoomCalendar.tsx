@@ -15,6 +15,8 @@ import {projectRackBars} from '../features/reservations/roomRackLayout';
 import {Heading} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {useHotelAuth} from '../components/AuthProvider';
+import {BookingDetailsDialog} from './LiveReservations';
+import {LiveReservationOperations} from './LiveReservationOperations';
 import './LiveRoomCalendar.css';
 
 type Mode='day'|'week'|'month';
@@ -94,7 +96,7 @@ export function LiveRoomCalendar(){
   [hotelId,property.data?.data.timeZone,focus.date,contextMatches]);
  useEffect(()=>{setSelected(null);setDragPreview(null);dragOrigin.current=null;},[mode,anchor,page,floor,roomTypeId,search,focusGroupId,bookingStatus]);
  useEffect(()=>{
-  if(!selected)return;
+  if(!selected||selected.bookingId)return;
   const originalOverflow=document.body.style.overflow;
   document.body.style.overflow='hidden';
   closeRef.current?.focus();
@@ -147,7 +149,7 @@ export function LiveRoomCalendar(){
  const overlappingBookings=activeBooking&&data?data.bookings.filter(b=>
   b.roomId===activeBooking.roomId&&b.id!==activeBooking.id
   &&b.checkIn<activeBooking.checkOut&&b.checkOut>activeBooking.checkIn):[];
- const reservation=useLiveReservationDetail(selectedBookings.length===1?selectedBookings[0].id:null);
+ const reservation=useLiveReservationDetail(selected?.bookingId??(selectedBookings.length===1?selectedBookings[0].id:null));
  const folio=useLiveFolioLedger(selectedBookings.length===1?selectedBookings[0].id:'');
  const meta=calendar.data?.meta;
  const rangeValid=!!selected&&validRoomStay(selected.day,departure);
@@ -297,10 +299,11 @@ export function LiveRoomCalendar(){
        <small>{b.reference} · {b.status?.replaceAll('_',' ')??'Unknown status'}</small>
        {b.groupName&&<small>Group: {b.groupName} · {b.groupReference}</small>}
        <small>{dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small>
+       <button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id);}}>View booking <ArrowUpRight size={14}/></button>
       </div>)}
       {blocks.map(b=><div key={b.id} className="lrc-day-record lrc-day-block"><strong>{b.reason}</strong><small>Maintenance block · {dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small></div>)}
       <button type="button" className={bookings.length||blocks.length||anchor<today?'btn-inline':'btn-primary'}
-       onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor);}}>
+       onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,shownBookings.length===1&&!overlap?shownBookings[0].id:undefined);}}>
        {bookings.length||blocks.length||anchor<today?'View room schedule':'Choose stay dates'} <ArrowUpRight size={16}/>
       </button>
      </article>;
@@ -402,7 +405,7 @@ export function LiveRoomCalendar(){
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{
           lastTriggerRef.current=event.currentTarget;
-          openCell(room,visibleDay,undefined,booking&&!filtered?bar.item.id.slice(2):undefined);
+          openCell(room,visibleDay,undefined,booking?bar.item.id.slice(2):undefined);
          }}>
          <span className="rack-bar-label">{bar.clippedStart?'‹ ':''}{label}{bar.clippedEnd?' ›':''}</span>
          {bar.overlap&&<span className="rack-bar-warning" aria-label="Overlapping records">!</span>}
@@ -418,9 +421,13 @@ export function LiveRoomCalendar(){
     <button className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous rooms</button>
     <button className="btn-inline" disabled={page>=meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next rooms</button>
    </div>}
-   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Booking status filters show only matching room rows; other bookings in those rows remain marked to prevent mistaken availability. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Use Bookings for booking changes and Rooms & readiness for inspections.</p>
+   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Booking status filters show only matching room rows; other bookings in those rows remain marked to prevent mistaken availability. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Open a booking bar to manage the booking; use Rooms & readiness for inspections.</p>
   </section>
-   {selected&&createPortal(
+   {selected?.bookingId&&<BookingDetailsDialog key={hotelId+'-'+selected.bookingId} loading={!reservation.data} onClose={()=>{setSelected(null);void calendar.refetch();}}>
+    <QueryFeedback loading={reservation.isPending} error={reservation.error} onRetry={()=>void reservation.refetch()}/>
+    {reservation.data&&<LiveReservationOperations key={hotelId+'-'+reservation.data.id} record={reservation.data} preferredRoomId={selected.room.id} preferredRoomNumber={selected.room.number} onClose={()=>{setSelected(null);void calendar.refetch();}}/>}
+   </BookingDetailsDialog>}
+   {selected&&!selected.bookingId&&createPortal(
     <div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(8,12,22,.76)',display:'flex',alignItems:'stretch',justifyContent:'flex-end',padding:0,backdropFilter:'blur(3px)'}}
      role="presentation" onMouseDown={event=>{if(event.target===event.currentTarget)setSelected(null);}}>
      <section id="lrc-room-dialog" className="lrc-modal" role="dialog" aria-modal="true"
@@ -458,10 +465,9 @@ export function LiveRoomCalendar(){
          <p><strong>Departure:</strong> {dayText(booking.checkOut,{month:'short',day:'numeric',year:'numeric'})}</p>
          <p><strong>Stay:</strong> {(Date.parse(booking.checkOut+'T00:00:00Z')-Date.parse(booking.checkIn+'T00:00:00Z'))/86400000} night(s)</p>
          <div className="lrc-booking-actions">
-          <Link to="/reservations" search={{booking:booking.id,group:booking.groupId??undefined,
-           hotel:hotelId??undefined,checkIn:booking.checkIn,checkOut:booking.checkOut}} className="lrc-modal-action" onClick={()=>setSelected(null)}>
+          <button type="button" className="lrc-modal-action" onClick={()=>openCell(selected.room,selected.day,undefined,booking.id)}>
            Manage booking <ArrowUpRight size={15}/>
-          </Link>
+          </button>
           <Link to="/billing" search={{booking:booking.id,group:booking.groupId??undefined,
            hotel:hotelId??undefined,checkIn:booking.checkIn,checkOut:booking.checkOut}} className="lrc-modal-action" onClick={()=>setSelected(null)}>
            View folio <ArrowUpRight size={15}/>

@@ -101,3 +101,37 @@ it('preserves and verifies the selected staff booking source in the immutable re
  expect(parseBookingResult({data:{...booking.data,bookingSource:'phone'}},attempt).bookingSource).toBe('phone');
  expect(()=>parseBookingResult({data:{...booking.data,bookingSource:'walk_in'}},attempt)).toThrow(/source/);
 });
+
+
+describe('complimentary booking request contract',()=>{
+ const complimentary={reason:'Owner guest',remarks:'Approved courtesy stay'};
+ const plan={advanceMinor:0,advanceTiming:'check_in' as const,securityMinor:100000};
+ const attempt=()=>makeBookingSubmission('4',{...selection,complimentary:{...complimentary}},'comp-request-key',undefined,undefined,plan);
+ it('preserves authorization and optional deposit without advance accommodation payment',()=>{
+  const request=attempt();
+  expect(buildBookingPayload(request)).toMatchObject({complimentary,paymentPlan:plan});
+  expect(buildBookingPayload(submission)).not.toHaveProperty('complimentary');
+ });
+ it('snapshots the authorization reason and trims it on submission',()=>{
+  const source={reason:' Owner guest ',remarks:'Original'};
+  const request=makeBookingSubmission('4',{...selection,complimentary:source},'comp-retry-key');
+  source.reason='Changed';
+  expect(buildBookingPayload(request).complimentary).toEqual({reason:'Owner guest',remarks:'Original'});
+  expect(buildBookingPayload(request).idempotencyKey).toBe('comp-retry-key');
+ });
+ it('rejects blank reasons, oversized remarks, advance payments and combined discounts',()=>{
+  for(const details of [{reason:' '},{reason:'x'.repeat(121)},{reason:'Owner guest',remarks:'x'.repeat(1001)}]){
+   expect(()=>buildBookingPayload(makeBookingSubmission('4',{...selection,complimentary:details},'comp-invalid-key'))).toThrow(/Invalid complimentary/);
+  }
+  expect(()=>buildBookingPayload(makeBookingSubmission('4',{...selection,complimentary},'comp-invalid-key',undefined,undefined,{...plan,advanceMinor:1}))).toThrow(/Invalid complimentary/);
+  expect(()=>buildBookingPayload(makeBookingSubmission('4',{...selection,complimentary},'comp-invalid-key',{dynamicQuoteToken:'a'.repeat(64),promoCode:'SALE'}))).toThrow(/Invalid complimentary/);
+ });
+ it('requires matching complimentary classification, reason and deposit in the response',()=>{
+  const request=attempt();
+  const response={data:{...booking.data,isComplimentary:true,complimentaryReason:'Owner guest',complimentaryRoomValueMinor:500000,paymentPlan:plan}};
+  expect(parseBookingResult(response,request).complimentaryRoomValueMinor).toBe(500000);
+  expect(()=>parseBookingResult({data:{...response.data,isComplimentary:false}},request)).toThrow(/authorization/);
+  expect(()=>parseBookingResult({data:{...response.data,complimentaryReason:'Other'}},request)).toThrow(/authorization/);
+  expect(()=>parseBookingResult({data:{...response.data,paymentPlan:{...plan,securityMinor:0}}},request)).toThrow(/payment plan/);
+ });
+});

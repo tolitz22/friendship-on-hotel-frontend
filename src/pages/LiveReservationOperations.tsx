@@ -77,7 +77,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const inFlight=useRef(false);
  const roomDialog=useRef<HTMLDialogElement>(null);
  const lifecycleRef=useRef<HTMLElement>(null);
- const cancellationRef=useRef<HTMLDetailsElement>(null);
+ const cancellationDialog=useRef<HTMLDialogElement>(null);
+ const [cancelError,setCancelError]=useState('');
+ const [cancelSaved,setCancelSaved]=useState(false);
  const statusMenuRef=useRef<HTMLDivElement>(null);
  const statusButtonRef=useRef<HTMLButtonElement>(null);
  const [statusMenuOpen,setStatusMenuOpen]=useState(false);
@@ -175,6 +177,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   setShowRoomPicker(false);setHousekeepingOpen(false);setAmendPreview(null);
   setSuccess('');setError('');
  },[hotelId,record.id,record.lifecycleState]);
+ useEffect(()=>{setCancelSaved(false);setCancelError('');},[hotelId,record.id]);
  useEffect(()=>{setHousekeepingOpen(false);},[record.assignedRoomId]);
  useEffect(()=>{
   if(!preferredRoomId||!preferredRoomNumber||!roomChoices.data||roomId)return;
@@ -217,6 +220,23 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    amendDialog.current?.close();setAcknowledged(false);setAmendPreview(null);setSuccess('Stay dates updated.');void refresh(hotelId).catch(()=>{});
   }catch(cause){setAmendPreview(null);setAmendError((cause instanceof Error?cause.message:'Could not update stay dates.')+' Review the dates again before retrying.');void refresh(hotelId).catch(()=>{});}
   finally{inFlight.current=false;setBusy(false);}
+ }
+ async function cancelBooking(event:FormEvent){
+  event.preventDefault();
+  if(!hotelId||!canOperate||!canDo('booking.create')||record.lifecycleState!=='confirmed'||cancelSaved||inFlight.current||readSession().hotelId!==hotelId)return;
+  inFlight.current=true;setBusy(true);setCancelError('');
+  try{
+   const result=z.object({data:z.object({id:z.string(),status:z.literal('cancelled')})}).parse(await requestJson<unknown>(hotelPath('/bookings/'+record.id+'/cancel-direct'),{method:'POST'}));
+   if(readSession().hotelId!==hotelId)return;
+   if(result.data.id!==record.id)throw new Error('Unexpected cancellation response. Refresh the booking before retrying.');
+   setCancelSaved(true);
+   cancellationDialog.current?.close();
+   await refresh(hotelId);
+   setTab('rooms');
+  }catch(cause){
+   setCancelError(cause instanceof Error?cause.message:'Unable to cancel. Try again.');
+   if(readSession().hotelId===hotelId)void refresh(hotelId).catch(()=>{});
+  }finally{inFlight.current=false;setBusy(false);}
  }
  async function markNoShow(event:FormEvent){
   event.preventDefault();
@@ -334,7 +354,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   {value:'confirmed',label:'Confirmed',hint:'Reopening or reverting a stay is not supported.',allowed:false},
   {value:'checked_in',label:'Checked in',hint:'Only confirmed bookings can check in.',allowed:canOperate&&isConfirmed&&canDo('booking.check_in')},
   {value:'checked_out',label:'Checked out',hint:'Only checked-in bookings can check out.',allowed:canOperate&&isInHouse&&canDo('booking.check_out')},
-  {value:'cancelled',label:'Cancelled',hint:'Cancellation requires a confirmed booking and approval permission.',allowed:canOperate&&isConfirmed&&canDo('approval.request')},
+  {value:'cancelled',label:'Cancelled',hint:'Only confirmed bookings can be cancelled by authorized booking staff.',allowed:canOperate&&isConfirmed&&canDo('booking.create')&&!cancelSaved},
   {value:'no_show',label:'No show',hint:'Available once the hotel no-show policy permits.',allowed:canOperate&&canMarkNoShow},
  ];
  const statusLabelText=statusOptions.find(option=>option.value===currentStatus)?.label??statusLabel(currentStatus);
@@ -343,7 +363,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   setStatusMenuOpen(false);
   if(value==='checked_in'){openCheckIn();return;}
   if(value==='checked_out'){setAcknowledged(false);setTab('actions');requestAnimationFrame(()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));return;}
-  if(value==='cancelled'){setTab('notes');requestAnimationFrame(()=>{const section=cancellationRef.current;if(section){section.open=true;section.scrollIntoView({behavior:'smooth',block:'start'});section.querySelector('summary')?.focus({preventScroll:true});}});return;}
+  if(value==='cancelled'){setCancelError('');cancellationDialog.current?.showModal();return;}
   if(value==='no_show'){setTab('actions');setNoShowError('');noShowDialog.current?.showModal();}
  }
  const actionLabel=isConfirmed?'Check in guest':isInHouse?'Complete checkout':'View stay history';
@@ -488,6 +508,23 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        </form>
       </dialog>}
 
+ {isConfirmed&&canOperate&&canDo('booking.create')&&<dialog ref={cancellationDialog} className="bd-cancel-dialog" aria-labelledby="bd-cancel-title" onCancel={event=>{if(busy)event.preventDefault();}}>
+  <header className="bd-checkin-header"><h3 id="bd-cancel-title">Cancel booking?</h3><button type="button" className="btn-inline" aria-label="Close cancellation" disabled={busy} onClick={()=>cancellationDialog.current?.close()}><X size={20}/></button></header>
+  <form onSubmit={cancelBooking}>
+   <div className="bd-cancel-body">
+    <strong>{record.guestName?.trim()||record.reference}</strong>
+    <small>{record.reference} · {readableDate(record.checkIn)} – {readableDate(record.checkOut)}</small>
+    <p>This cancels the reservation and releases the room. No manager approval is required.</p>
+    {linkedRooms.length>1&&<p>Only the current room booking will be cancelled. Other linked rooms will remain unchanged.</p>}
+    <small>Eligible unpaid charges are reversed automatically. Payments and refunds are not changed by this action. Existing financial restrictions may prevent cancellation.</small>
+    {cancelError&&<p role="alert" className="stay-feedback-error">{cancelError}</p>}
+    {cancelError&&canDo('finance.read')&&<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}}>Review billing</Link>}
+   </div>
+   <footer className="bd-checkin-footer"><button type="button" className="btn-inline" disabled={busy} onClick={()=>cancellationDialog.current?.close()}>Keep booking</button><button type="submit" className="bd-cancel-confirm" disabled={busy||cancelSaved}>{busy?'Cancelling…':'Cancel booking'}</button></footer>
+  </form>
+ </dialog>}
+ {cancelSaved&&<p role="status" className="stay-feedback-success"><CheckCircle2 size={16}/> Booking cancelled.</p>}
+
  <header className="stay-detail-header bd-header">
    <div className="stay-header-identity">
     <div className="stay-header-eyebrow">{record.reference}</div>
@@ -505,7 +542,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       <button type="button" ref={statusButtonRef} className="bd-status-trigger" data-status={currentStatus} aria-expanded={statusMenuOpen} aria-controls={statusMenuOpen?'bd-status-options':undefined} aria-label={'Booking status: '+statusLabelText} disabled={busy||paymentBusy} onClick={()=>setStatusMenuOpen(v=>!v)}>{statusLabelText}<ChevronDown size={15} className={statusMenuOpen?'bd-status-chevron-open':''}/></button>
       {statusMenuOpen&&<div className="bd-status-options" id="bd-status-options" role="group" aria-label="Change booking status">
        {linkedRooms.length>1&&<small className="bd-status-scope">Current room booking only</small>}
-       {statusOptions.map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Open cancellation approval':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
+       {statusOptions.map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Cancel booking':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
         <span className="bd-status-dot" aria-hidden="true"/><span>{option.label}</span>{option.value===currentStatus&&<Check size={16} className="bd-status-selected"/>}
        </button>)}
        <small className="bd-status-scope">Unavailable changes are disabled.</small>
@@ -937,8 +974,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
       canEdit={canOperate&&!isFinished}/>
     </div>
    </details>
-   {(canOperate||manager)&&<details ref={cancellationRef} className="stay-secondary-disclosure">
-    <summary>Cancellation or date change request <span>Manager approval required</span></summary>
+   {(canOperate||manager)&&<details className="stay-secondary-disclosure">
+    <summary>Date change or early arrival request <span>Manager approval required</span></summary>
     <div className="stay-secondary-content"><ReservationApprovalRequests
      key={hotelId+'-'+record.id} record={record} canRequest={canOperate} manager={manager}/></div>
    </details>}

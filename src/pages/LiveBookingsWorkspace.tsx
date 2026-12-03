@@ -63,7 +63,7 @@ export function LiveBookingsWorkspace({rows,pagination,isPending,isError,error,i
     const extra=Math.max(0,(o?.registeredGuests??0)-1);
     const state=o?.mixedStatus?'mixed':r.lifecycleState==='confirmed'&&r.checkIn===today?'arriving':r.lifecycleState??'unknown';
     return <tr key={r.id} onClick={()=>onOpen(r.id)}>
-     <td><button type="button" className="cb-guest" onClick={e=>{e.stopPropagation();onOpen(r.id);}}>{r.guestName?.trim()||'Guest unavailable'}{extra>0?' +'+extra:''}</button>{!!o?.registeredGuests&&<small>{o.registeredGuests} registered {o.registeredGuests===1?'guest':'guests'}</small>}</td>
+     <td><button type="button" className="cb-guest" onClick={e=>{e.stopPropagation();onOpen(r.id);}}>{r.guestName?.trim()||'Guest unavailable'}{extra>0?' +'+extra:''}</button>{r.isComplimentary&&<small>Complimentary</small>}{!!o?.registeredGuests&&<small>{o.registeredGuests} registered {o.registeredGuests===1?'guest':'guests'}</small>}</td>
      <td><div className="cb-rooms">{rooms.map(room=><span key={room.bookingId}>{room.number??'Unassigned'}</span>)}</div></td>
      <td>{readableDate(a)}</td><td>—</td><td>{readableDate(b)}</td><td>{nights(a,b)}</td>
      <td><span className="cb-state" data-state={state}>{state==='mixed'?'Needs review':state==='arriving'?'Arriving':stateName(r.lifecycleState)}</span></td>

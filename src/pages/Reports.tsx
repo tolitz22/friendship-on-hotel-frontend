@@ -50,7 +50,7 @@ const reportViews=[
  {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:true},
  {id:'finance',title:'Payments & balances',description:'Money in and out of your accounts, and what each reservation still owes.',icon:Wallet,ready:true},
  {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:true},
- {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:false},
+ {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:true},
  {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
  {id:'guest-list',title:'Guest list',description:'Guest registration details and stay information.',icon:ContactRound,ready:false},
  {id:'booking-analytics',title:'Booking channel analytics',description:'Channel performance and booking value.',icon:GitFork,ready:true},
@@ -116,6 +116,7 @@ function LiveReports(){
   {hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId} canExport={canExport} canAnalytics={may('reports.channels')}/>}
   {hotelId&&selected.id==='room-types'&&<RoomTypePerformance key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {admin&&hotelId&&selected.id==='cancellations'&&<CancellationsReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {admin&&hotelId&&selected.id==='extra-sales'&&<ExtraSalesReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {hotelId&&selected.id==='booking-analytics'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
   {hotelId&&(selected.id==='complimentary'||selected.id==='website-conversion')&&<DatedReport key={hotelId+selected.id} hotelId={hotelId} kind={selected.id}/>}
  </>;
@@ -990,6 +991,126 @@ function CancellationsReport({hotelId,canExport}:{hotelId:string;canExport:boole
     </table></div>
    </section>
    <p className="text-xs leading-relaxed text-[var(--muted)]">Estimated lost revenue is the booked accommodation charge less the documented effective cancellation or no-show fee, on the same gross charge basis. Kept means funds allocated to a validated fee, not simply an advance receipt. Unresolved policies, missing pricing or unconfirmed financial outcomes are shown as unavailable. This does not estimate rooms resold to other guests, actual net accounting revenue or profit. Counts consolidate linked rooms within the selected date cohort; affected nights are room nights. Current booking statuses and recorded fee outcomes are used, not today's policy settings applied retroactively.</p>
+  </>}
+ </div>;
+}
+
+const extraSalesSchema=z.object({data:z.object({
+ hotelId:z.string(),from:z.iso.date(),to:z.iso.date(),basis:z.enum(['sale','delivery']),timezone:z.string(),
+ scope:z.literal('gross_recorded_incidental_charges'),available:z.boolean(),
+ reason:z.enum(['delivery_not_recorded','classification_unavailable']).nullable(),
+ totals:z.array(z.object({currency:z.string(),charges:z.number().int().nonnegative(),amountMinor:z.number().int()})),
+ rows:z.array(z.object({id:z.string(),bookingId:z.string(),reference:z.string(),guestName:z.string().nullable(),
+  roomNumber:z.string().nullable(),bookingStatus:z.string(),category:z.string(),description:z.string(),
+  soldAt:z.string(),deliveryDate:z.iso.date().nullable(),currency:z.string(),amountMinor:z.number().int().nonnegative()})),
+})});
+const extraColumns=[['soldAt','Sale date'],['category','Category'],['description','Extra'],['reference','Booking'],
+ ['guestName','Guest'],['roomNumber','Room'],['currency','Currency'],['amountMinor','Amount']] as const;
+type ExtraSort=(typeof extraColumns)[number][0];
+function ExtraSalesReport({hotelId,canExport}:{hotelId:string;canExport:boolean}){
+ const today=hotelToday();
+ const [basis,setBasis]=useState<'sale'|'delivery'>('sale');
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [sort,setSort]=useState<{key:ExtraSort;descending:boolean}>({key:'soldAt',descending:true});
+ const [page,setPage]=useState(1);
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({queryKey:['live','extra-sales-report',hotelId,basis,from,to],enabled:valid,retry:false,queryFn:async()=>{
+  const {data}=extraSalesSchema.parse(await getJson<unknown>(hotelPath('/reports/extra-sales'),{from,to,basis}));
+  if(data.hotelId!==hotelId||data.from!==from||data.to!==to||data.basis!==basis)throw new Error('Report does not match selected property or dates.');
+  return data;
+ }});
+ const data=valid&&!report.isError?report.data:undefined;
+ const presets=[{label:'Today',from:today,to:today},{label:'Tomorrow',from:addDays(today,1),to:addDays(today,1)},
+  ...occupancyPresets.map(label=>({label,...occupancyRange(label,today)}))];
+ const changeRange=(next:{from:string;to:string})=>{setRange(next);setPage(1);};
+ const ordered=[...(data?.rows??[])].sort((a,b)=>{
+  if(sort.key==='amountMinor'&&a.currency!==b.currency)return a.currency.localeCompare(b.currency);
+  const av=a[sort.key],bv=b[sort.key];
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const comparison=typeof av==='string'?av.localeCompare(String(bv)):Number(av)-Number(bv);
+  return sort.descending?-comparison:comparison;
+ });
+ const categories=new Map<string,{category:string;currency:string;charges:number;amount:number}>();
+ for(const row of ordered){
+  const key=JSON.stringify([row.category,row.currency]);
+  const entry=categories.get(key)??{category:row.category,currency:row.currency,charges:0,amount:0};
+  entry.charges++;entry.amount+=row.amountMinor;categories.set(key,entry);
+ }
+ const byCategory=[...categories.values()].sort((a,b)=>a.category.localeCompare(b.category)||a.currency.localeCompare(b.currency));
+ const pages=Math.max(1,Math.ceil(ordered.length/50)),currentPage=Math.min(page,pages);
+ const dateTime=(value:string)=>new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeStyle:'short',timeZone:data?.timezone??'Asia/Manila'}).format(new Date(value));
+ const download=()=>{
+  if(!data?.available||!canExport)return;
+  saveReportCsv('extra-sales-'+basis+'-'+from+'-'+to+'.csv',[
+   ['Extra sales - gross recorded charges'],['Hotel',hotelId],['From',from,'To',to],['Basis',basis],
+   ['Not cash receipts, delivered services, net revenue or item quantities.'],
+   [],['Category','Currency','Charge records','Gross charges'],
+   ...byCategory.map(row=>[csvSafe(row.category),row.currency,row.charges,(row.amount/100).toFixed(2)]),
+   [],['Sale date (UTC)','Delivery date','Category','Extra','Booking','Guest','Room','Booking status','Currency','Amount'],
+   ...ordered.map(row=>[row.soldAt,row.deliveryDate??'Unavailable',row.category,row.description,row.reference,row.guestName,row.roomNumber,row.bookingStatus,row.currency,(row.amountMinor/100).toFixed(2)].map(csvSafe)),
+  ]);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+    <span className="sr-only">Date basis</span><select aria-label="Date basis" value={basis} className="bg-[var(--surface)] text-[var(--text)]" onChange={event=>{setBasis(event.target.value==='delivery'?'delivery':'sale');setPage(1);}}>
+     <option value="delivery">Delivery date</option><option value="sale">Sale date</option>
+    </select>
+   </label>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {presets.map(({label,...dates})=><button type="button" key={label} aria-pressed={from===dates.from&&to===dates.to} onClick={()=>changeRange(dates)}
+     className={'rounded-md px-3 py-2 text-xs font-medium '+(from===dates.from&&to===dates.to?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{label}</button>)}
+   </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>changeRange({...range,from:event.target.value})}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>changeRange({...range,to:event.target.value})}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" aria-label="Refresh report" title="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    {canExport&&<><button type="button" className="icon-btn" aria-label="Export CSV" title="Export CSV" disabled={!data?.available} onClick={download}><Download size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Print report" title="Print report" disabled={!data?.available} onClick={()=>window.print()}><Printer size={16}/></button></>}
+   </div>
+  </div>
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&!data.available&&<section role="status" className="flex min-h-[190px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+   <ShoppingBag size={27} className="text-[var(--muted)]"/>
+   <p className="text-sm font-medium">{data.reason==='delivery_not_recorded'?'Delivery dates are not recorded yet':'Extra charge classification is unavailable'}</p>
+   <p className="text-sm text-[var(--muted)]">{data.reason==='delivery_not_recorded'?'Use Sale date to see recorded incidental charges. Delivery dates cannot be inferred from sale dates.':'The incidental charge classification must be available before reporting sales.'}</p>
+   {data.reason==='delivery_not_recorded'&&<button type="button" className="btn-inline" onClick={()=>{setBasis('sale');setPage(1);}}>View sale dates</button>}
+  </section>}
+  {data?.available&&data.rows.length===0&&<section role="status" className="flex min-h-[190px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+   <ShoppingBag size={27} className="text-[var(--muted)]"/>
+   <p className="text-sm font-medium">Nothing was sold in this range</p>
+   <p className="text-sm text-[var(--muted)]">Pick a wider range, or a period when extra charges were recorded.</p>
+  </section>}
+  {data?.available&&data.rows.length>0&&<>
+   <section aria-label="Extra sales summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-3">
+    <div className="bg-[var(--surface)] p-5"><p className="text-xs text-[var(--muted)]">Gross extra charges</p>{data.totals.map(total=><p key={total.currency} className="my-2 text-2xl font-semibold tabular-nums">{formatBillingMoney(total.amountMinor,total.currency)}</p>)}<p className="text-xs text-[var(--muted)]">Before unallocated adjustments</p></div>
+    <div className="bg-[var(--surface)] p-5"><p className="text-xs text-[var(--muted)]">Extra charge records</p><p className="my-2 text-2xl font-semibold tabular-nums">{data.rows.length}</p><p className="text-xs text-[var(--muted)]">Not physical item quantities</p></div>
+    <div className="bg-[var(--surface)] p-5"><p className="text-xs text-[var(--muted)]">Categories</p><p className="my-2 text-2xl font-semibold tabular-nums">{new Set(data.rows.map(row=>row.category)).size}</p><p className="text-xs text-[var(--muted)]">With recorded charges</p></div>
+   </section>
+   <section className="grid gap-2" aria-label="Extra sales by category"><h3 className="text-sm font-medium text-[var(--muted)]">By category</h3>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[420px]">
+     <thead><tr><th>Category</th><th>Currency</th><th className="text-right">Charge records</th><th className="text-right">Gross charges</th></tr></thead>
+     <tbody>{byCategory.map(row=><tr key={JSON.stringify([row.category,row.currency])}><td>{row.category}</td><td>{row.currency}</td><td className="text-right">{row.charges}</td><td className="text-right tabular-nums">{formatBillingMoney(row.amount,row.currency)}</td></tr>)}</tbody>
+    </table></div></div>
+   </section>
+   <section className="grid gap-2" aria-label="Extra charge details"><h3 className="text-sm font-medium text-[var(--muted)]">Extra sales</h3>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[900px]">
+     <thead><tr>{extraColumns.map(([key,label])=><th key={key} scope="col" aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}><button type="button" className={'flex w-full items-center gap-1 '+(key==='amountMinor'?'justify-end':'justify-start')} onClick={()=>{setSort(previous=>({key,descending:previous.key===key?!previous.descending:key==='amountMinor'}));setPage(1);}}>{label}<ArrowUpDown size={12}/></button></th>)}</tr></thead>
+     <tbody>{ordered.slice((currentPage-1)*50,currentPage*50).map(row=><tr key={row.id}>
+      <td>{dateTime(row.soldAt)}</td><td>{row.category}</td><td>{row.description}</td>
+      <td><Link className="text-[var(--accent)]" to="/reservations" search={{booking:row.bookingId}}>{row.reference}</Link><span className="cell-note">{statusLabel(row.bookingStatus)}</span></td>
+      <td>{row.guestName??'—'}</td><td>{row.roomNumber??'Unassigned'}</td><td>{row.currency}</td><td className="text-right tabular-nums">{formatBillingMoney(row.amountMinor,row.currency)}</td>
+     </tr>)}</tbody>
+    </table></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"><span>{ordered.length} records · Page {currentPage} of {pages}</span>
+     <div className="flex gap-2"><button type="button" className="btn-inline" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><button type="button" className="btn-inline" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
+    </div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Gross recorded incidental debit charges, including charges on bookings that subsequently changed status. Generic credits and refunds cannot be allocated to individual extras by the current system. Not verified cash receipts, delivered quantities, or net accounting revenue. Room numbers and booking statuses are current records. Currencies are kept separate.</p>
   </>}
  </div>;
 }

@@ -1,7 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Plus,ShieldCheck,History,Mail,RefreshCcw,ShieldAlert,X,ChevronRight,UserPlus,UserRoundCog} from 'lucide-react';
-import {attachHotelStaff,getHotelStaffHistory,listHotelStaff,updateHotelStaff,inviteNewStaff,listStaffInvitations,revokeStaffInvitation,type StaffRole,getHotelRolePermissions,createHotelStaffAccount} from '../api/liveStaff';
+import {attachHotelStaff,getHotelStaffHistory,listHotelStaff,updateHotelStaff,inviteNewStaff,listStaffInvitations,revokeStaffInvitation,type StaffRole,getHotelRolePermissions,createHotelStaffAccount,listHotelCustomRoles,createHotelCustomRole,updateHotelCustomRole,assignHotelCustomRole,type HotelCustomRole,type CustomRoleBase} from '../api/liveStaff';
 import {ApiError} from '../api/http';
 import {fetchSubscriptionCapacity,capacityBlocked} from '../api/subscriptionCapacity';
 import {SubscriptionCapacityMeter} from '../components/SubscriptionCapacityMeter';
@@ -14,7 +14,7 @@ const permissionGroups=['Dashboard','Bookings','Calendar and Availability','Fina
 const roles:StaffRole[]=['front_desk','housekeeping','maintenance','admin'];
 const roleName:Record<StaffRole,string>={front_desk:'Front Desk',housekeeping:'Housekeeping',maintenance:'Maintenance',admin:'Manager'};
 type StaffChange={userId:string;name:string;previousRole:StaffRole;previousActive:boolean;role:StaffRole;isActive:boolean};
-type PermissionEdit={userId:string;name:string;role:StaffRole;original:string[];selected:string[]};
+type PermissionEdit={userId:string;name:string;role:StaffRole;original:string[];selected:string[];custom?:{id:string;revision:number}};
 const permissionNeeds:Record<string,string[]>={
  'guest.create':['guest.read'],
  'reimbursement.submit':['reimbursement.read_own'],
@@ -53,6 +53,7 @@ export function LiveStaff(){
  const staffFull=capacityBlocked(usage,'staff');
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:admin});
  const roleProfiles=useQuery({queryKey:['hotel-staff-role-profiles',hotelId],queryFn:getHotelRolePermissions,enabled:admin,retry:false});
+ const customRoles=useQuery({queryKey:['hotel-custom-roles',hotelId],queryFn:listHotelCustomRoles,enabled:admin,retry:false});
  const invitations=useQuery({queryKey:['staff-invitations',hotelId],queryFn:listStaffInvitations,enabled:admin});
  const [manualName,setManualName]=useState('');
  const [manualEmail,setManualEmail]=useState('');
@@ -82,6 +83,7 @@ export function LiveStaff(){
  const [proposed,setProposed]=useState<StaffChange|null>(null);
  const [permissionEdit,setPermissionEdit]=useState<PermissionEdit|null>(null);
  const [permissionSearch,setPermissionSearch]=useState('');
+ const [customRoleChoice,setCustomRoleChoice]=useState('');
  const history=useQuery({queryKey:['hotel-staff-history',hotelId],queryFn:getHotelStaffHistory,enabled:admin&&historyOpen});
  const profile=roleProfiles.data?.data.roles.find(item=>item.key===viewRole);
  const profileGroups=permissionGroups;
@@ -100,6 +102,7 @@ export function LiveStaff(){
  });
  const activeStaff=(staff.data?.data??[]).filter(member=>member.isActive&&member.accountActive).length;
  const selectedStaff=(staff.data?.data??[]).find(member=>member.userId===selectedStaffId)??null;
+ useEffect(()=>{setCustomRoleChoice(selectedStaff?.customRoleId??'');},[selectedStaff?.userId,selectedStaff?.customRoleId,hotelId]);
  const closeAdd=()=>{if(saving)return;setAddOpen(false);setManualPassword('');setManualPasswordConfirm('');setManualManagerAcknowledged(false);setShowManualPassword(false);};
  const openAdd=()=>{setError('');setNotice('');setAddMethod('manual');setAddOpen(true);};
  const switchAddMethod=(method:'manual'|'email'|'existing')=>{
@@ -124,6 +127,24 @@ export function LiveStaff(){
   setPermissionEdit({userId:member.userId,name:member.name,role:member.role,
    original:[...member.permissions],selected:[...member.permissions]});
  };
+ const beginCustomRole=(existing?:HotelCustomRole)=>{
+  setError('');setNotice('');setPermissionSearch('');
+  setPermissionEdit({userId:'',name:existing?.name??'',role:existing?.baseRole??'front_desk',
+   original:existing?.permissions??[],selected:existing?.permissions??[],
+   custom:{id:existing?.id??'',revision:existing?.revision??0}});
+ };
+ async function saveCustomAssignment(){
+  if(!selectedStaff||selectedStaff.role==='admin'||saving||!hotelId)return;
+  const member=selectedStaff;const role=member.role as CustomRoleBase;
+  setSaving('custom-role-assignment');setError('');setNotice('');
+  try{
+   await assignHotelCustomRole(member.userId,{customRoleId:customRoleChoice||null,expectedCustomRoleId:member.customRoleId??null,expectedRole:role});
+   await Promise.all([client.invalidateQueries({queryKey:['hotel-custom-roles',hotelId]}),
+    client.invalidateQueries({queryKey:['hotel-staff',hotelId]}),client.invalidateQueries({queryKey:['hotel-staff-history',hotelId]})]);
+   setNotice('Role assignment updated. Backend access changes apply immediately.');
+  }catch(cause){setError(cause instanceof Error?cause.message:'Unable to assign role.');}
+  finally{setSaving(null);}
+ }
  const changePermissions=(keys:string[],checked:boolean)=>
   setPermissionEdit(current=>current?{...current,
    selected:keys.reduce((selected,key)=>updatePermissionSet(selected,key,checked),current.selected)}:null);
@@ -134,7 +155,11 @@ export function LiveStaff(){
   const selected=template.filter(key=>current.selected.includes(key));
   setSaving('permissions-'+current.userId);setError('');
   try{
-   await updateHotelStaff(current.userId,{
+   if(current.custom){
+    if(current.custom.id)await updateHotelCustomRole(current.custom.id,{name:current.name.trim(),permissions:selected,expectedRevision:current.custom.revision});
+    else await createHotelCustomRole({name:current.name.trim(),baseRole:current.role as CustomRoleBase,permissions:selected});
+    await client.invalidateQueries({queryKey:['hotel-custom-roles',hotelId]});
+   }else await updateHotelStaff(current.userId,{
     permissions:selected,expectedRole:current.role,expectedPermissions:current.original,
    });
    setPermissionEdit(null);
@@ -142,7 +167,7 @@ export function LiveStaff(){
     client.invalidateQueries({queryKey:['hotel-staff',hotelId]}),
     client.invalidateQueries({queryKey:['hotel-staff-history',hotelId]}),
    ]);
-   setNotice('Permissions saved for '+current.name+'. Backend access changes apply immediately.');
+   setNotice((current.custom?'Role saved: ':'Permissions saved for ')+current.name+'. Backend access changes apply immediately.');
   }catch(cause){
    if(cause instanceof ApiError&&cause.status===409){
     setPermissionEdit(null);
@@ -256,16 +281,24 @@ export function LiveStaff(){
    </button>
   </div>
   <nav className="staff-page-tabs" aria-label="Staff management sections">
-   {([['team','Employees'],['roles','Role guide'],['invite','Invitations'],['audit','Activity']] as const)
+   {([['team','Employees'],['roles','Roles'],['invite','Invitations'],['audit','Activity']] as const)
     .map(([id,label])=><button key={id} type="button" aria-current={section===id?'page':undefined}
      aria-pressed={section===id} className={section===id?'active':''}
      onClick={()=>{setSection(id);setError('');setNotice('');if(id==='audit')setHistoryOpen(true);}}>{label}</button>)}
   </nav>
   {error&&!addOpen&&<p className="auth-error" role="alert">{error}</p>}
   {notice&&<p className="guest-info" role="status">{notice}</p>}
-  {section==='roles'&&<Panel title="Roles & permissions" action={<button type="button" className="btn-inline"
-   disabled={roleProfiles.isFetching} onClick={()=>void roleProfiles.refetch()}><RefreshCcw size={15}/> Refresh permissions</button>}>
-   <p className="guest-info">Explore default access by role. Change employee roles on the Team tab. Individual staff permissions can be customized from the Team tab; sensitive Manager actions remain protected by Laravel.</p>
+  {section==='roles'&&<Panel title="Roles & permissions" action={<button type="button" className="btn-primary"
+   disabled={!roleProfiles.isSuccess||!customRoles.isSuccess||saving!==null} onClick={()=>beginCustomRole()}><Plus size={15}/> Create role</button>}>
+   <p className="guest-info">Create a reusable role for multiple employees. Manager access is built in and cannot be delegated.</p>
+   <QueryFeedback loading={customRoles.isPending} error={customRoles.error} onRetry={()=>void customRoles.refetch()}/>
+   <div className="table-scroll"><table>
+    <thead><tr><th>Role</th><th>Base role</th><th>Permissions</th><th>Staff</th><th>Action</th></tr></thead>
+    <tbody>
+     {(roleProfiles.data?.data.roles??[]).map(item=><tr key={item.key}><td>{item.label} <small>Built-in</small></td><td>—</td><td>{item.permissions.length}</td><td>{item.activeStaff}</td><td><button type="button" className="btn-inline" onClick={()=>setViewRole(item.key)}>View</button></td></tr>)}
+     {(customRoles.data?.data??[]).map(item=><tr key={item.id}><td>{item.name}</td><td>{roleName[item.baseRole]}</td><td>{item.permissions.length}</td><td>{item.staffCount}</td><td><button type="button" className="btn-inline" disabled={saving!==null} onClick={()=>beginCustomRole(item)}>Edit</button></td></tr>)}
+    </tbody>
+   </table></div>
    <QueryFeedback loading={roleProfiles.isPending} error={roleProfiles.error}
     onRetry={()=>void roleProfiles.refetch()}/>
    {roleProfiles.data&&<>
@@ -452,19 +485,27 @@ export function LiveStaff(){
      <h4>Role</h4><p>Choose the type of work this employee performs.</p>
      <label>Assigned role
       <select value={selectedStaff.role} aria-label={'Role for '+selectedStaff.name}
-       disabled={saving!==null||selectedStaff.userId===user?.id}
+       disabled={saving!==null||selectedStaff.userId===user?.id||!!selectedStaff.customRoleId}
        onChange={event=>proposeChange(selectedStaff,{role:event.target.value as StaffRole})}>
        {roles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
       </select>
      </label>
      <small>{roleProfiles.data?.data.roles.find(r=>r.key===selectedStaff.role)?.description}</small>
+     {selectedStaff.role!=='admin'&&<div className="staff-manage-section">
+      <label>Custom role<select aria-label="Custom role" value={customRoleChoice} disabled={saving!==null||!customRoles.isSuccess} onChange={event=>setCustomRoleChoice(event.target.value)}>
+       <option value="">No custom role</option>
+       {(customRoles.data?.data??[]).filter(item=>item.baseRole===selectedStaff.role).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+      </select></label>
+      <p className="guest-info">Assigning a custom role replaces individual permission overrides. Removing it preserves current permissions.</p>
+      <button type="button" className="btn-inline" disabled={saving!==null||!customRoles.isSuccess||customRoleChoice===(selectedStaff.customRoleId??'')} onClick={()=>void saveCustomAssignment()}>Save role assignment</button>
+     </div>}
     </div>
     <div className="staff-manage-section">
      <h4>Individual permissions</h4>
      <p>{selectedStaff.role==='admin'
        ?'Manager access is controlled by the role and cannot be customized here.'
        :'Customize which actions this employee can perform within their assigned role.'}</p>
-     <button type="button" className="btn-inline" disabled={saving!==null||selectedStaff.role==='admin'||selectedStaff.userId===user?.id}
+     <button type="button" className="btn-inline" disabled={saving!==null||selectedStaff.role==='admin'||selectedStaff.userId===user?.id||!!selectedStaff.customRoleId}
       onClick={()=>beginPermissionEdit(selectedStaff)}>
       <ShieldCheck size={16}/> {selectedStaff.customPermissions?'Review custom permissions':'Edit permissions'}
      </button>
@@ -485,12 +526,19 @@ export function LiveStaff(){
   {permissionEdit&&<div className="guest-modal-backdrop" role="presentation">
    <section className="guest-modal" style={{width:'min(760px, 94vw)',maxWidth:'94vw'}} role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title">
     <div className="catalog-modal-heading">
-     <h3 id="staff-permissions-title">Edit employee permissions</h3>
+     <h3 id="staff-permissions-title">{permissionEdit.custom?(permissionEdit.custom.id?'Edit role':'Create role'):'Edit employee permissions'}</h3>
      <button type="button" className="icon-btn" aria-label="Close permission editor"
       disabled={saving!==null} onClick={()=>setPermissionEdit(null)}><X size={18}/></button>
     </div>
-    <p><strong>{permissionEdit.name}</strong> · {roleName[permissionEdit.role]}</p>
-    <p className="guest-info">Choose which of this role's actions this employee can perform. Related access requirements are updated together. Manager privileges and independent financial reviews cannot be delegated.</p>
+    {permissionEdit.custom?<div className="staff-add-form">
+     <label>Role name<input value={permissionEdit.name} maxLength={80} disabled={saving!==null} onChange={event=>setPermissionEdit(current=>current?{...current,name:event.target.value}:null)}/></label>
+     <label>Base role<select value={permissionEdit.role} disabled={saving!==null||!!permissionEdit.custom.id} onChange={event=>setPermissionEdit(current=>current?{...current,role:event.target.value as StaffRole,selected:[]}:null)}>
+      {roles.filter(role=>role!=='admin').map(role=><option key={role} value={role}>{roleName[role]}</option>)}
+     </select></label>
+     <p className="guest-info">Changes apply to every employee assigned this role. Permissions are limited to the base role.</p>
+    </div>:<><p><strong>{permissionEdit.name}</strong> · {roleName[permissionEdit.role]}</p>
+    <p className="guest-info">Choose which of this role's actions this employee can perform. Related access requirements are updated together. Manager privileges and independent financial reviews cannot be delegated.</p></>}
+    {error&&<p className="auth-error" role="alert">{error}</p>}
     {roleProfiles.isPending&&<p role="status">Loading role permissions…</p>}
     {roleProfiles.isError&&<p role="alert">Role permissions unavailable. Close and refresh this page.</p>}
     {roleProfiles.data&&(()=>{
@@ -538,9 +586,9 @@ export function LiveStaff(){
      <button type="button" className="btn-inline" disabled={saving!==null}
       onClick={()=>setPermissionEdit(null)}>Cancel</button>
      <button type="button" className="btn-primary" disabled={saving!==null||!roleProfiles.isSuccess
-      ||permissionEdit.selected.length===permissionEdit.original.length
-       &&permissionEdit.original.every(key=>permissionEdit.selected.includes(key))}
-      onClick={()=>void savePermissions()}>{saving?'Saving…':'Save permissions'}</button>
+      ||(permissionEdit.custom?!permissionEdit.name.trim():permissionEdit.selected.length===permissionEdit.original.length
+       &&permissionEdit.original.every(key=>permissionEdit.selected.includes(key)))}
+      onClick={()=>void savePermissions()}>{saving?'Saving…':permissionEdit.custom?'Save role':'Save permissions'}</button>
     </div>
    </section>
   </div>}

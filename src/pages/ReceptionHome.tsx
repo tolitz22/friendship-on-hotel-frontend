@@ -47,10 +47,11 @@ export function ReceptionHome(){
    <Link to="/front-desk" search={{queue:'departures'}} className="fd-home-row"><span className="fd-home-icon fd-home-red"><LogOut size={18}/></span><strong>Departures</strong><span>{departureCount??'—'}</span><ChevronRight size={18}/></Link>
    {!!overdueCount&&<Link to="/front-desk" search={{queue:'overdue'}} className="fd-home-row fd-home-overdue"><span className="fd-home-icon fd-home-orange"><AlertTriangle size={18}/></span><strong>Overdue checkouts</strong><span>{overdueCount}</span><ChevronRight size={18}/></Link>}
   </section>}
-  {(canBookings&&may('booking.create')||canRead&&(may('booking.check_in')||may('booking.check_out')))&&<section aria-labelledby="fd-home-actions"><h3 id="fd-home-actions" className="fd-home-action-title">Quick actions</h3><div className="fd-home-actions">
+  {(canBookings&&may('booking.create')||canRead&&(may('booking.check_in')||may('booking.check_out')||may('booking.extend')))&&<section aria-labelledby="fd-home-actions"><h3 id="fd-home-actions" className="fd-home-action-title">Quick actions</h3><div className="fd-home-actions">
    {canBookings&&may('booking.create')&&<Link to="/reservations" search={{mode:'new',checkIn:today}}><CalendarPlus size={24}/><span>New booking</span></Link>}
    {canRead&&may('booking.check_in')&&<Link to="/front-desk" search={{queue:'arrivals'}}><LogIn size={24}/><span>Check in</span></Link>}
-   {canRead&&may('booking.check_out')&&<><Link to="/front-desk" search={{queue:'departures'}}><LogOut size={24}/><span>Check out</span></Link><Link to="/front-desk" search={{queue:'in_house'}}><CalendarClock size={24}/><span>Extend stay</span></Link></>}
+   {canRead&&may('booking.check_out')&&<Link to="/front-desk" search={{queue:'departures'}}><LogOut size={24}/><span>Check out</span></Link>}
+   {canRead&&may('booking.extend')&&<Link to="/front-desk" search={{queue:'in_house'}}><CalendarClock size={24}/><span>Extend stay</span></Link>}
   </div></section>}
  </div>;
 }

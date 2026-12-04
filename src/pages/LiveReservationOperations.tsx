@@ -77,6 +77,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const [transferReason,setTransferReason]=useState('');
  const [transferConfirmed,setTransferConfirmed]=useState(false);
  const movingRoom=record.lifecycleState==='checked_in';
+ const canChooseRoom=canDo('booking.assign_room')&&(!movingRoom||canDo('booking.transfer_room'));
  const [confirmedDepartureAt,setConfirmedDepartureAt]=useState('');
  const [acknowledged,setAcknowledged]=useState(false);
  const [busy,setBusy]=useState(false);
@@ -100,14 +101,14 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  },[statusMenuOpen]);
  useEffect(()=>{setStatusMenuOpen(false);},[record.id,record.lifecycleState,hotelId]);
  const client=useQueryClient();
- const roomChoices=useLiveRoomChoices(record,roomPage,canDo('booking.assign_room')&&showRoomPicker);
+ const roomChoices=useLiveRoomChoices(record,roomPage,canChooseRoom&&showRoomPicker);
  const history=useLiveReservationHistory(record,historyPage);
  const readinessPolicy=useReadinessPolicy();
  const readiness=useLiveReadiness(record.assignedRoomId);
  const turnover=useBookingTurnover(record.id,record.lifecycleState==='checked_out');
  const earlyCheckoutEvent=history.data?.data.find(event=>event.eventType==='early_check_out');
  const selectedRoom=roomChoices.data?.data.find(r=>r.id===roomId);
- const canAssign=canDo('booking.assign_room')&&(record.lifecycleState==='confirmed'||movingRoom&&!!record.assignedRoomId&&transferReason.trim().length>=10&&transferConfirmed)
+ const canAssign=canChooseRoom&&(record.lifecycleState==='confirmed'||movingRoom&&!!record.assignedRoomId&&transferReason.trim().length>=10&&transferConfirmed)
   &&!!selectedRoom&&selectedRoom.status==='available'
   &&roomId!==record.assignedRoomId&&!busy;
  const choiceStatus=selectedRoom?.reason==='maintenance_block'
@@ -120,7 +121,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const hotelDate=hotelToday();
  const expiredStay=record.lifecycleState==='confirmed'&&hotelDate>=record.checkOut;
  const noShowDate=record.noShowEligibleAt?new Date(record.noShowEligibleAt):null;
- const canMarkNoShow=record.lifecycleState==='confirmed'&&canDo('booking.check_in')
+ const canMarkNoShow=record.lifecycleState==='confirmed'&&canDo('booking.no_show')
   &&(noShowDate?Date.now()>=noShowDate.getTime():expiredStay&&manager);
  const lateArrival=record.lifecycleState==='confirmed'&&record.checkIn<hotelDate&&hotelDate<record.checkOut;
  const [newArrival,setNewArrival]=useState(hotelDate);
@@ -214,13 +215,13 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   if(!deskAction||deskAction==='extend')return;
   setTab(deskAction==='assign'?'rooms':'actions');
   if(deskAction==='assign'){
-   if(canOperate&&record.lifecycleState==='confirmed'&&!record.assignedRoomId)setShowRoomPicker(true);
+   if(canChooseRoom&&record.lifecycleState==='confirmed'&&!record.assignedRoomId)setShowRoomPicker(true);
    return;
   }
   const eligible=deskAction==='check-in'?record.lifecycleState==='confirmed'
    :record.lifecycleState==='checked_in';
   if(!eligible)return;
-  if(deskAction==='check-in'&&canOperate){
+  if(deskAction==='check-in'&&canDo('booking.check_in')){
    const key=hotelId+'-'+record.id;
    if(openedArrivalShortcut.current!==key){openedArrivalShortcut.current=key;setAcknowledged(false);setCheckInOpen(true);}
    return;
@@ -245,7 +246,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  }
  async function cancelBooking(event:FormEvent){
   event.preventDefault();
-  if(!hotelId||!canOperate||!canDo('booking.create')||record.lifecycleState!=='confirmed'||cancelSaved||inFlight.current||readSession().hotelId!==hotelId)return;
+  if(!hotelId||!canOperate||!canDo('booking.cancel')||record.lifecycleState!=='confirmed'||cancelSaved||inFlight.current||readSession().hotelId!==hotelId)return;
   inFlight.current=true;setBusy(true);setCancelError('');
   try{
    const result=z.object({data:z.object({id:z.string(),status:z.literal('cancelled')})}).parse(await requestJson<unknown>(hotelPath('/bookings/'+record.id+'/cancel-direct'),{method:'POST'}));
@@ -272,6 +273,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   finally{inFlight.current=false;setBusy(false);}
  }
  function openRoomPicker(){
+  if(!canChooseRoom)return;
   setRoomPage(1);setRoomId('');setTransferReason('');setTransferConfirmed(false);setError('');setShowRoomPicker(true);
  }
  async function refresh(hotel:string){
@@ -374,8 +376,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const groupSources=new Set(overviewRooms.flatMap(r=>r.bookingSource?[r.bookingSource]:[]));
  const overviewSource=groupSources.size>1?'Multiple sources':bookingSourceLabel(record.bookingSource);
  const overviewGuestCount=overviewRooms.length&&overviewRooms.every(r=>r.guestId)?knownGuestIds.size:null;
- const canAddRoom=canDo('booking.create')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
- const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canDo('booking.assign_room'),canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
+ const canAddRoom=canDo('booking.create')&&canDo('booking.add_room')&&(isConfirmed||isInHouse)&&hotelDate<record.checkOut&&roomGroup.isSuccess&&(roomGroup.data?.roomCount??1)<10;
+ const roomListProps={record,group:roomGroup.data,hotelId,finance:canDo('finance.read'),canAssign:canChooseRoom,canAdd:canAddRoom,onEdit:()=>{setEditRoomsOpen(false);openRoomPicker();},amount:bill?.netRecordedChargesMinor,currency:bill?.currency};
  const allowStayAction=canOperate&&(isConfirmed||isInHouse);
  const linkedStates=new Set(linkedRooms.map(room=>room.status??'unknown'));
  const needsStatusReview=linkedStates.size>1;
@@ -385,7 +387,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   {value:'confirmed',label:'Confirmed',hint:'Reopening or reverting a stay is not supported.',allowed:false},
   {value:'checked_in',label:'Checked in',hint:'Only confirmed bookings can check in.',allowed:canOperate&&isConfirmed&&canDo('booking.check_in')},
   {value:'checked_out',label:'Checked out',hint:'Only checked-in bookings can check out.',allowed:canOperate&&isInHouse&&canDo('booking.check_out')},
-  {value:'cancelled',label:'Cancelled',hint:'Only confirmed bookings can be cancelled by authorized booking staff.',allowed:canOperate&&isConfirmed&&canDo('booking.create')&&!cancelSaved},
+  {value:'cancelled',label:'Cancelled',hint:'Only confirmed bookings can be cancelled by authorized booking staff.',allowed:canOperate&&isConfirmed&&canDo('booking.cancel')&&!cancelSaved},
   {value:'no_show',label:'No show',hint:'Available once the hotel no-show policy permits.',allowed:canOperate&&canMarkNoShow},
  ];
  const statusLabelText=needsStatusReview?'Needs review':statusOptions.find(option=>option.value===currentStatus)?.label??statusLabel(currentStatus);
@@ -401,9 +403,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const readinessNeeded=isConfirmed&&readinessPolicy.data?.enforceAtCheckIn===true;
  const canProceed=isConfirmed?canCheckIn:canCheckOut;
  const nights=Math.max(0,(Date.parse(record.checkOut+'T00:00:00Z')-Date.parse(record.checkIn+'T00:00:00Z'))/86400000);
- const canTakeArrivalPayment=!!bill&&checkoutStatement.isSuccess&&recordedBalance>0&&canOperate&&!bill.signed&&!pendingPayment&&bill.currency==='PHP';
+ const canTakeArrivalPayment=canDo('cashier.write')&&!!bill&&checkoutStatement.isSuccess&&recordedBalance>0&&canOperate&&!bill.signed&&!pendingPayment&&bill.currency==='PHP';
  const arrivalDate=(date:string)=>new Intl.DateTimeFormat('en-PH',{month:'short',day:'numeric',year:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
- function openCheckIn(){setError('');setLastOperation(null);setAcknowledged(false);setCheckInOpen(true);}
+ function openCheckIn(){if(!canDo('booking.check_in'))return;setError('');setLastOperation(null);setAcknowledged(false);setCheckInOpen(true);}
  function closeCheckIn(){if(!inFlight.current&&!paymentBusy)checkInDialog.current?.close();}
  function reviewArrivalRequirements(){closeCheckIn();setTab('actions');requestAnimationFrame(()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));}
  const blockedReason=isConfirmed&&!canDo('booking.check_in')?'Your role does not have permission to check in.'
@@ -543,7 +545,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        </form>
       </dialog>}
 
- {isConfirmed&&canOperate&&canDo('booking.create')&&<dialog ref={cancellationDialog} className="bd-cancel-dialog" aria-labelledby="bd-cancel-title" onCancel={event=>{if(busy)event.preventDefault();}}>
+ {isConfirmed&&canOperate&&canDo('booking.cancel')&&<dialog ref={cancellationDialog} className="bd-cancel-dialog" aria-labelledby="bd-cancel-title" onCancel={event=>{if(busy)event.preventDefault();}}>
   <header className="bd-checkin-header"><h3 id="bd-cancel-title">Cancel booking?</h3><button type="button" className="btn-inline" aria-label="Close cancellation" disabled={busy} onClick={()=>cancellationDialog.current?.close()}><X size={20}/></button></header>
   <form onSubmit={cancelBooking}>
    <div className="bd-cancel-body">
@@ -574,18 +576,18 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
 
    </div>
    <div className="desk-tools">
-    {allowStayAction&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>isConfirmed?openCheckIn():setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
+    {allowStayAction&&canDo(isConfirmed?'booking.check_in':'booking.check_out')&&<button type="button" className="btn-primary" disabled={busy} onClick={()=>isConfirmed?openCheckIn():setTab('actions')}>{isConfirmed?'Check-in':'Checkout'}</button>}
      <div className="bd-status-menu" ref={statusMenuRef} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setStatusMenuOpen(false);}} onKeyDown={event=>{if(event.key==='Escape'&&statusMenuOpen){event.preventDefault();event.stopPropagation();setStatusMenuOpen(false);statusButtonRef.current?.focus();}}}>
       <button type="button" ref={statusButtonRef} className="bd-status-trigger" data-status={currentStatus} aria-expanded={statusMenuOpen} aria-controls={statusMenuOpen?'bd-status-options':undefined} aria-label={'Booking status: '+statusLabelText} disabled={busy||paymentBusy} onClick={()=>setStatusMenuOpen(v=>!v)}>{statusLabelText}<ChevronDown size={15} className={statusMenuOpen?'bd-status-chevron-open':''}/></button>
       {statusMenuOpen&&<div className="bd-status-options" id="bd-status-options" role="group" aria-label="Change booking status">
        {linkedRooms.length>1&&<small className="bd-status-scope">Applies to all linked rooms</small>}
-       {statusOptions.map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Cancel booking':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
+       {statusOptions.filter(option=>option.value===currentStatus||option.value==='checked_in'&&canDo('booking.check_in')||option.value==='checked_out'&&canDo('booking.check_out')||option.value==='cancelled'&&canDo('booking.cancel')||option.value==='no_show'&&canDo('booking.no_show')).map(option=><button type="button" key={option.value} className="bd-status-option" data-status={option.value} disabled={option.value===currentStatus||!option.allowed||busy} aria-current={option.value===currentStatus?'true':undefined} title={option.value===currentStatus?'Current status':option.allowed?option.value==='cancelled'?'Cancel booking':option.label:option.hint} onClick={()=>chooseBookingStatus(option.value)}>
         <span className="bd-status-dot" aria-hidden="true"/><span>{option.label}</span>{option.value===currentStatus&&<Check size={16} className="bd-status-selected"/>}
        </button>)}
        <small className="bd-status-scope">Unavailable changes are disabled.</small>
       </div>}
      </div>
-    {isInHouse&&canOperate&&hotelId&&record.assignedRoomId&&
+    {isInHouse&&canOperate&&canDo('booking.extend')&&hotelId&&record.assignedRoomId&&
      <StayExtensionModal key={hotelId+'-'+record.id} hotelId={hotelId} record={record} today={hotelDate}
       openOnEntry={deskAction==='extend'} disabled={busy} onSaved={()=>refresh(hotelId)}/>}
    <button type="button" className="stay-close-btn bd-close" data-booking-close aria-label="Close booking details" title="Close booking details" onClick={onClose} disabled={busy}>
@@ -606,7 +608,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      <div><small>Nationality{overviewRooms.length>1?' · current guest':''}</small><strong>{nationality||'Not recorded'}</strong></div>
     </div>
     <div className="bd-stay-room-section">
-     <div className="bd-stay-room-group"><div className="bd-stay-room-heading"><small>Rooms{overviewRooms.length>1?' ('+overviewRooms.length+')':''}</small>{(canAddRoom||canDo('booking.assign_room')&&allowStayAction)&&<button type="button" className="stay-text-button" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
+     <div className="bd-stay-room-group"><div className="bd-stay-room-heading"><small>Rooms{overviewRooms.length>1?' ('+overviewRooms.length+')':''}</small>{(canAddRoom||canChooseRoom&&allowStayAction)&&<button type="button" className="stay-text-button" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
       <div className="bd-stay-room-tiles">
        {overviewRooms.length?overviewRooms.map(r=><button key={r.bookingId} type="button" className="bd-stay-room-tile" onClick={()=>setTab('rooms')} title={r.reference+' · '+readableDate(r.checkIn)+' – '+readableDate(r.checkOut)}>
         <strong>{r.roomNumber??(r.roomId?'Room #'+r.roomId:'Unassigned')}</strong><small>{r.roomTypeName}</small>
@@ -643,7 +645,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </nav>
   <div className="bd-panel" hidden={tab!=='rooms'}>
    <div className="bd-card">
-    <div className="bd-card-heading"><h3>Rooms {roomGroup.data?'('+roomGroup.data.roomCount+')':''}</h3>{(canAddRoom||canDo('booking.assign_room')&&(isConfirmed||isInHouse))&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
+    <div className="bd-card-heading"><h3>Rooms {roomGroup.data?'('+roomGroup.data.roomCount+')':''}</h3>{(canAddRoom||canChooseRoom&&(isConfirmed||isInHouse))&&<button type="button" className="btn-inline" disabled={busy} onClick={()=>setEditRoomsOpen(true)}>Edit rooms</button>}</div>
     {roomGroup.isError&&<p className="bd-rooms-hint">Linked rooms unavailable. <button className="btn-inline" type="button" onClick={()=>void roomGroup.refetch()}>Retry</button></p>}
     <BookingRoomList {...roomListProps}/>
    </div>
@@ -830,7 +832,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        <small>{roomAssigned
         ?'Room '+(record.assignedRoomNumber??'#'+record.assignedRoomId)+' · '+(record.roomTypeName??'Booked category')
         :'Choose a compatible available room before the guest can check in.'}</small></div>
-      {!roomAssigned&&<button type="button" className="stay-text-button"
+      {!roomAssigned&&canChooseRoom&&<button type="button" className="stay-text-button"
        aria-haspopup="dialog" onClick={openRoomPicker}>
        Select room <ArrowRight size={15}/></button>}
      </div>}
@@ -941,7 +943,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
        <h3>{roomAssigned?'Assigned room':'Choose a room'}</h3>
        <p>{movingRoom?'Transfer to a ready room in the same category without changing the bill.':roomAssigned?'You can change rooms before check-in.':'Select an available room of the booked category.'}</p>
       </div>
-      <button type="button" className="btn-inline" disabled={busy||!canDo('booking.assign_room')} aria-haspopup="dialog"
+      <button type="button" className="btn-inline" disabled={busy||!canChooseRoom} aria-haspopup="dialog"
        onClick={openRoomPicker}>{movingRoom?'Transfer room':roomAssigned?'Change room':'Select room'}</button>
      </div>
      {roomAssigned&&<div className="stay-current-room">

@@ -60,7 +60,8 @@ export function LiveFrontDesk(){
  const canOperate=role==='admin'||reception;
  const may=(permission:string)=>role==='admin'||reception&&permissions?.includes(permission)===true;
  const canCreate=may('booking.create');
- const canExtend=may('booking.check_out');
+ const canExtend=may('booking.extend');
+ const canFollowUp=may('booking.departure_followup');
  const term=search.trim();
  const arrivals=useLiveManifest(date,'arrivals',pageByKind.arrivals,20,combined||kind==='arrivals'?term:undefined);
  const departures=useLiveManifest(date,'departures',pageByKind.departures,20,combined||kind==='departures'?term:undefined);
@@ -135,7 +136,7 @@ export function LiveFrontDesk(){
        {kind==='overdue'&&<span className="rd-due">Due {dateLabel(row.checkOut)}</span>}
        {hotelId&&canExtend&&row.assignedRoomId&&row.status==='checked_in'&&<button className="rd-text-action" type="button" onClick={()=>setExtension({hotelId,record:row})}>Extend stay <ChevronRight size={14}/></button>}
        {kind==='overdue'&&row.departureFollowUp&&<p className="rd-handoff">{row.departureFollowUp}</p>}
-       {kind==='overdue'&&canExtend&&<DepartureFollowUp key={hotelId+'-'+row.id} bookingId={row.id} savedNote={row.departureFollowUp} onSaved={refresh}/>}
+       {kind==='overdue'&&canFollowUp&&<DepartureFollowUp key={hotelId+'-'+row.id} bookingId={row.id} savedNote={row.departureFollowUp} onSaved={refresh}/>}
       </div>}
      </article>;
      return <article className={'fdc-guest-row fdc-guest-row-v2'+(kind==='overdue'?' is-overdue':'')} key={row.id}>
@@ -190,7 +191,7 @@ export function LiveFrontDesk(){
          Room details <ArrowRight size={14}/>
         </Link>
        </div>}
-      {kind==='overdue'&&canExtend&&
+      {kind==='overdue'&&canFollowUp&&
        <div className="fdc-v2-overdue-followup">
         <span><AlertTriangle size={14}/> Confirm departure or extend the stay before closing the booking.</span>
         <DepartureFollowUp key={hotelId+'-'+row.id} bookingId={row.id}
@@ -219,7 +220,9 @@ export function LiveFrontDesk(){
     <QueryFeedback loading={query.isPending} error={query.error} onRetry={()=>void query.refetch()} empty={query.isSuccess&&!visible.length} emptyMessage={term?'No matching bookings.':queue==='overdue'?'No overdue checkouts.':'No '+title.toLowerCase()+' for this date.'}/>
     {!!visible.length&&<div className="mdesk-table-wrap"><table className="mdesk-table"><thead><tr><th scope="col">Guest</th><th scope="col">Room</th>{queue==='in_house'?<><th scope="col">Arrival</th><th scope="col">Departure</th></>:queue==='overdue'?<th scope="col">Departure</th>:<th scope="col">Booking ref.</th>}<th scope="col">Status</th><th scope="col">Action</th></tr></thead>
      <tbody>{visible.map(row=>{
-      const action=recommendedDeskAction(queue,row);
+      const suggested=recommendedDeskAction(queue,row);
+       const permitted=suggested.kind==='view'||suggested.kind==='assign'&&may('booking.assign_room')||suggested.kind==='check-in'&&may('booking.check_in')||suggested.kind==='check-out'&&may('booking.check_out');
+       const action=permitted?suggested:{kind:'view' as const,label:'View stay',hint:'Open reservation details'};
       const status=row.assignedRoomId?statusByRoom.get(row.assignedRoomId):undefined;
       const signal=status?roomOperationalSignal(status):null;
       const notes=maintenanceNotes.isSuccess?informationalMaintenanceCount(maintenanceNotes.data.data.filter(note=>note.roomId===row.assignedRoomId)):0;
@@ -232,8 +235,8 @@ export function LiveFrontDesk(){
        {queue==='in_house'?<><td>{dateLabel(row.checkIn)}</td><td>{dateLabel(row.checkOut)}</td></>:queue==='overdue'?<td>{dateLabel(row.checkOut)}<small className="mdesk-due-label">12:00 hotel time</small></td>:<td className="mdesk-reference">{row.reference}</td>}
        <td><span className={'mdesk-status '+(queue==='overdue'?'mdesk-red':!row.assignedRoomId?'mdesk-neutral':row.status==='checked_in'?'mdesk-blue':'mdesk-green')}>{queue==='overdue'?'Overdue':!row.assignedRoomId?'Unassigned':row.status==='checked_in'?'In-house':'Confirmed'}</span></td>
        <td><div className="mdesk-row-actions"><Link to="/reservations" search={{booking:row.id,...(action.kind==='view'?{}:{deskAction:action.kind})}} className={'mdesk-action'+(action.kind==='check-in'||action.kind==='check-out'?' primary':'')} aria-label={action.label+' · '+displayGuest(row)}>{action.kind==='check-in'?'Check in':action.kind==='check-out'?'Check out':action.kind==='assign'?'Assign room':'View stay'}</Link>
-        {!preview&&row.status==='checked_in'&&row.assignedRoomId&&<button className="mdesk-text-button" type="button" onClick={()=>setExtension({hotelId,record:row})}>Extend stay</button>}
-        {!preview&&queue==='overdue'&&<div className="mdesk-followup">{row.departureFollowUp&&<p>{row.departureFollowUp}</p>}<DepartureFollowUp key={hotelId+'-'+row.id} bookingId={row.id} savedNote={row.departureFollowUp} onSaved={refresh}/></div>}
+        {!preview&&canExtend&&row.status==='checked_in'&&row.assignedRoomId&&<button className="mdesk-text-button" type="button" onClick={()=>setExtension({hotelId,record:row})}>Extend stay</button>}
+        {!preview&&canFollowUp&&queue==='overdue'&&<div className="mdesk-followup">{row.departureFollowUp&&<p>{row.departureFollowUp}</p>}<DepartureFollowUp key={hotelId+'-'+row.id} bookingId={row.id} savedNote={row.departureFollowUp} onSaved={refresh}/></div>}
        </div></td>
       </tr>;
      })}</tbody></table></div>}
@@ -257,7 +260,7 @@ export function LiveFrontDesk(){
    <aside className="mdesk-rail">
     <section className="mdesk-panel mdesk-quick" aria-label="Quick actions"><header className="mdesk-panel-head"><h3><Zap size={20}/>Quick actions</h3></header><div className="mdesk-quick-body">
      {canCreate&&<Link className="mdesk-action primary mdesk-new-booking" to="/reservations" search={{mode:'new',checkIn:date>=hotelDate?date:hotelDate}}><Plus size={17}/> New booking</Link>}
-     <button type="button" className="mdesk-action" onClick={()=>selectQueue('in_house')}><Clock3 size={17}/> Extend stay</button>
+     {canExtend&&<button type="button" className="mdesk-action" onClick={()=>selectQueue('in_house')}><Clock3 size={17}/> Extend stay</button>}
      {canCreate&&<Link className="mdesk-action" to="/reservations" search={{mode:'new',checkIn:hotelDate}}><UserPlus size={17}/> Walk-in booking</Link>}
      <Link className="mdesk-action" to="/rooms"><BedDouble size={17}/> Open room rack</Link>
      <Link className="mdesk-action" to="/reservations"><List size={17}/> Open bookings list</Link>
@@ -269,7 +272,7 @@ export function LiveFrontDesk(){
      {overdue.isSuccess&&overdue.data.data.filter(row=>row.departureFollowUp).slice(0,3).map(row=><button type="button" className="mdesk-reminder" key={row.id} onClick={()=>selectQueue('overdue')}><ClipboardCheck size={16}/><span>{displayGuest(row)}<small>{row.departureFollowUp}</small></span><ChevronRight size={15}/></button>)}
     </div></section>
    </aside></div>
-   {extension?.hotelId===hotelId&&<StayExtensionModal key={hotelId+'-'+extension.record.id} hotelId={hotelId} record={extension.record} today={hotelDate} openOnEntry hideTrigger onDismiss={()=>setExtension(null)} onSaved={()=>client.invalidateQueries({queryKey:['live'],refetchType:'active'})}/>}
+   {canExtend&&extension?.hotelId===hotelId&&<StayExtensionModal key={hotelId+'-'+extension.record.id} hotelId={hotelId} record={extension.record} today={hotelDate} openOnEntry hideTrigger onDismiss={()=>setExtension(null)} onSaved={()=>client.invalidateQueries({queryKey:['live'],refetchType:'active'})}/>}
   </div>;
  }
  return <div className={reception?'fdc-reception':'fdc-manager'}>
@@ -366,7 +369,7 @@ export function LiveFrontDesk(){
     </div>
    </div>}
   </section>}
-  {extension?.hotelId===hotelId&&<StayExtensionModal key={hotelId+'-'+extension.record.id}
+  {canExtend&&extension?.hotelId===hotelId&&<StayExtensionModal key={hotelId+'-'+extension.record.id}
    hotelId={hotelId} record={extension.record} today={hotelDate} openOnEntry hideTrigger
    onDismiss={()=>setExtension(null)}
    onSaved={()=>client.invalidateQueries({queryKey:['live'],refetchType:'active'})}/>}

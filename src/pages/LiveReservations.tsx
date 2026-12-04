@@ -49,7 +49,7 @@ export function BookingDetailsDialog({children,onClose,loading}:{children:ReactN
 
 export function LiveReservations(){
  const {hotelId,user}=useHotelAuth();
- const canOperate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'));
+ const canOperate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.role==='front_desk'&&h.permissions?.includes('booking.create')===true));
  const navigation=useNavigate();
  const routeSearch=useSearch({from:'/reservations'});
  const selectedRecordId=routeSearch.booking??null;

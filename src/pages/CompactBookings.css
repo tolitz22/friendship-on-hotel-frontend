@@ -1,18 +1,22 @@
 /* Compact booking register: one toolbar and a single full-width table. */
-.cb-workspace{width:100%;min-width:0;display:grid;gap:12px}
-.cb-toolbar,.cb-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
-.cb-toolbar{justify-content:space-between}
-.cb-tools{flex:1 1 450px}
-.cb-search{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);padding:0 11px;min-height:40px;flex:1 1 180px;max-width:280px;color:var(--muted)}
+.cb-workspace{width:100%;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+/* Keep the list heading compact without changing headings on other pages. */
+.heading:has(~ .cb-workspace){margin-bottom:0}
+.heading:has(~ .cb-workspace) p:empty{display:none}
+.cb-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.cb-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+.cb-search{display:flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:7px;background:var(--surface);padding:0 11px;min-height:40px;flex:1 1 220px;min-width:0;max-width:320px;box-sizing:border-box;color:var(--muted)}
+.cb-search>svg{flex:none}
 .cb-search input{border:0;background:transparent;color:var(--text);font:inherit;font-size:13px;outline:none;width:100%;min-width:0}
 .cb-search:focus-within{border-color:var(--accent)}
 .cb-search button{display:grid;place-items:center;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:4px}
 .cb-tools>.btn-inline{min-height:40px;min-width:40px;justify-content:center;padding:8px}
-.cb-tools>.btn-primary{min-height:40px}
-.cb-tabs{display:flex;align-items:center;gap:3px;border:1px solid var(--border);border-radius:8px;background:var(--surface);padding:4px;max-width:100%;overflow:auto}
-.cb-tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;border-radius:5px;padding:7px 10px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.cb-tools>.btn-primary{min-height:40px;margin-inline-start:auto;flex-shrink:0;white-space:nowrap}
+.cb-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;width:100%;box-sizing:border-box;border-bottom:1px solid var(--border);padding:0 0 8px}
+.cb-tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;border-radius:7px;padding:8px 12px;min-height:36px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:6px;flex:0 1 auto}
 .cb-tabs button.selected{background:color-mix(in srgb,var(--accent) 18%,var(--surface));color:var(--accent);font-weight:650}
-.cb-tabs button small{font-size:11px}
+.cb-tabs button:hover:not(.selected){background:var(--surface);color:var(--text)}
+.cb-tabs button small{font-size:11px;font-variant-numeric:tabular-nums;line-height:1.4;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,currentColor 12%,transparent)}
 .cb-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));align-items:end;gap:10px;border:1px solid var(--border);border-radius:8px;padding:12px}
 .cb-filters label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
 .cb-filters .wizard-input{min-width:0;width:100%}
@@ -43,4 +47,5 @@
 .cb-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .cb-footer small{color:var(--muted);font-size:12px}
 .cb-footer>div{display:flex;align-items:center;gap:8px;font-size:12px}
-@media(max-width:700px){.cb-search{max-width:none;flex-basis:calc(100% - 150px)}.cb-tools{flex-basis:100%}.cb-tabs{width:100%;box-sizing:border-box}.cb-tabs button{min-height:38px;flex:1}.cb-table th,.cb-table td{padding:10px}.cb-footer{align-items:flex-start}}
+@media(max-width:700px){.cb-search{max-width:none;flex:1 1 100%}.cb-tabs button{min-height:40px;flex:1 1 auto;padding-inline:10px}.cb-table th,.cb-table td{padding:10px}.cb-footer{align-items:flex-start}}
+@media(max-width:360px){.cb-tools>.btn-primary{flex:1 1 auto;justify-content:center;margin-inline-start:0}.cb-tabs button{padding-inline:8px}}

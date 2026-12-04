@@ -421,7 +421,6 @@ export function LiveRoomCalendar(){
     <button className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous rooms</button>
     <button className="btn-inline" disabled={page>=meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next rooms</button>
    </div>}
-   <p className="lrc-note"><CalendarDays size={14}/> Select a reservation or room to open its details. Choose a check-out date for a multi-night stay, or drag across empty dates with a mouse. Booking status filters show only matching room rows; other bookings in those rows remain marked to prevent mistaken availability. Counts for assigned stays and maintenance are limited to the current room page; unassigned counts cover the hotel or selected group for these dates. Scroll horizontally if needed to see more dates. Read-only schedule of assigned reservations and maintenance blocks. Checkout dates are exclusive. Empty cells do not prove room readiness, physical occupancy, or sellable availability. Open a booking bar to manage the booking; use Rooms & readiness for inspections.</p>
   </section>
    {selected?.bookingId&&<BookingDetailsDialog key={hotelId+'-'+selected.bookingId} loading={!reservation.data} onClose={()=>{setSelected(null);void calendar.refetch();}}>
     <QueryFeedback loading={reservation.isPending} error={reservation.error} onRetry={()=>void reservation.refetch()}/>

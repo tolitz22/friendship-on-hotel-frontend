@@ -16,10 +16,10 @@ const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[]
  admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},
  front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts','/occupancy-coverage'],
   management:['/rate-calendar','/reports','/tax-reports','/settings','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
- housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification'],
-  management:['/my-expense-claims','/change-password'],advanced:[],label:'Housekeeping'},
- maintenance:{daily:['/','/messages','/maintenance','/rooms','/housekeeping'],
-  management:['/my-expense-claims','/change-password'],advanced:[],label:'Maintenance'},
+ housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification','/occupancy-coverage'],
+  management:['/reports','/tax-reports','/rate-calendar','/my-expense-claims','/change-password'],advanced:[],label:'Housekeeping'},
+ maintenance:{daily:['/','/messages','/maintenance','/rooms','/housekeeping','/occupancy-coverage'],
+  management:['/reports','/tax-reports','/rate-calendar','/my-expense-claims','/change-password'],advanced:[],label:'Maintenance'},
 };
 export function selectedRole(hotels:StaffHotel[]|undefined,hotelId:string|null):HotelRole|null{
  const role=hotels?.find(hotel=>hotel.id===hotelId)?.role;
@@ -45,7 +45,7 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  if(normalized==='/reports')return hasAnyReportAccess(role,permissions);
  if(normalized==='/tax-reports'&&role!=='admin')return permissions?.includes('reports.tax')===true;
  if(normalized==='/occupancy-coverage'&&role!=='admin')return permissions?.includes('reports.physical_occupancy')===true;
- if(normalized==='/rate-calendar'&&role!=='admin')return role==='front_desk'&&permissions?.includes('rates.calendar')===true&&permissions.includes('rates.read')&&permissions.includes('availability.read');
+ if(normalized==='/rate-calendar'&&role!=='admin')return !!role&&permissions?.includes('rates.calendar')===true&&permissions.includes('rates.read')&&permissions.includes('availability.read');
  if(normalized==='/my-expense-claims')return permissions?.includes('reimbursement.read_own')===true;
  if(role==='admin'||!permissions)return true;
  const requirement:Partial<Record<WorkspacePath,string>>={

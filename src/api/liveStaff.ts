@@ -58,3 +58,11 @@ export const updateHotelCustomRole=(id:string,body:{name:string;permissions:stri
  requestJson<{data:HotelCustomRole}>(hotelPath('/staff/roles/'+encodeURIComponent(id)),{method:'PATCH',body});
 export const assignHotelCustomRole=(userId:string,body:{customRoleId:string|null;expectedCustomRoleId:string|null;expectedRole:CustomRoleBase})=>
  requestJson<{data:unknown}>(hotelPath('/staff/'+encodeURIComponent(userId)+'/custom-role'),{method:'PATCH',body});
+
+export const deleteHotelCustomRole=(id:string,expectedRevision:number)=>
+ requestJson<{message:string}>(hotelPath('/staff/roles/'+encodeURIComponent(id)),{method:'DELETE',body:{expectedRevision}});
+export interface RoleAuditEvent{
+ id:string;roleId:string;roleName:string;actorId:string;actorName:string|null;action:string;
+ before:HotelCustomRole|null;after:HotelCustomRole|null;createdAt:string;
+}
+export const getHotelRoleHistory=(page=1)=>getJson<{data:RoleAuditEvent[];meta:{page:number;totalPages:number;total:number}}>(hotelPath('/staff/roles/history'),{page});

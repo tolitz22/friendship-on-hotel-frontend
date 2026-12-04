@@ -4,6 +4,7 @@ import type {LucideIcon} from 'lucide-react';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Heading} from '../components/ui';
 import {selectedRole,canViewWorkspacePath} from '../features/workspaces/roleNavigation';
+import {StaffDashboardSummary} from '../components/StaffDashboardSummary';
 import {ReceptionHome} from './ReceptionHome';
 import {HousekeepingDashboard} from './HousekeepingDashboard';
 
@@ -31,8 +32,8 @@ export function RoleHome(){
  const {user,hotelId}=useHotelAuth();
  const role=selectedRole(user?.hotels,hotelId);
  const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
- if(role==='front_desk')return <ReceptionHome key={hotelId+':'+user?.id}/>;
- if(role==='housekeeping')return canViewWorkspacePath(role,'/housekeeping',permissions)?<HousekeepingDashboard key={hotelId+':'+user?.id}/>:<div className="role-note">Your housekeeping dashboard is not available with your current permissions.</div>;
- if(role==='maintenance')return <MaintenanceHome permissions={permissions}/>;
+ if(role==='front_desk')return <><ReceptionHome key={hotelId+':'+user?.id}/><StaffDashboardSummary additionalOnly/></>;
+ if(role==='housekeeping')return <>{permissions?.includes('dashboard.housekeeping')&&canViewWorkspacePath(role,'/housekeeping',permissions)&&<HousekeepingDashboard key={hotelId+':'+user?.id}/>}<StaffDashboardSummary/></>;
+ if(role==='maintenance')return <>{permissions?.includes('dashboard.quick_actions')&&<MaintenanceHome permissions={permissions}/>}<StaffDashboardSummary/></>;
  return <div className="role-note">Choose an authorized hotel to view your workspace.</div>;
 }

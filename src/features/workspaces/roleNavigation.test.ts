@@ -159,3 +159,12 @@ it('permits only explicit delegated settings access',()=>{
  expect(canViewWorkspacePath('front_desk','/staff',['settings.branding'])).toBe(false);
  expect(canViewWorkspacePath('front_desk','/tax-policies',['settings.branding'])).toBe(false);
 });
+
+it('allows selected reporting workspaces across non-admin bases without granting staff administration',()=>{
+ for(const role of ['housekeeping','maintenance'] as const){
+  expect(canViewWorkspacePath(role,'/reports',[])).toBe(false);
+  expect(canViewWorkspacePath(role,'/reports',['reports.occupancy_rates'])).toBe(true);
+  expect(canViewWorkspacePath(role,'/staff',['reports.occupancy_rates'])).toBe(false);
+  expect(canViewWorkspacePath(role,'/tax-reports',['reports.tax'])).toBe(true);
+ }
+});

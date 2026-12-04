@@ -71,8 +71,10 @@ export function AuthProvider({children}:{children:ReactNode}){
  // signed in. Backend authorization is immediate; this keeps navigation in sync.
  useEffect(()=>{
   if(dataMode!=='api'||!user)return;
-  let disposed=false;
+  let disposed=false,inFlight=false;
   const refresh=async()=>{
+   if(disposed||inFlight)return;
+   inFlight=true;
    try{
     const profile=(await fetchStaffProfile()).data;
     if(disposed)return;
@@ -84,11 +86,13 @@ export function AuthProvider({children}:{children:ReactNode}){
      setSessionHotel(null);setHotelId(null);queryClient.clear();
     }
    }catch{/* A transient refresh failure must not silently log out staff. */}
+   finally{inFlight=false;}
   };
   const onFocus=()=>{void refresh();};
   window.addEventListener('focus',onFocus);
-  const interval=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},60000);
-  return ()=>{disposed=true;window.removeEventListener('focus',onFocus);window.clearInterval(interval);};
+  document.addEventListener('visibilitychange',onFocus);
+  const interval=window.setInterval(()=>{if(document.visibilityState==='visible')void refresh();},15000);
+  return ()=>{disposed=true;window.removeEventListener('focus',onFocus);document.removeEventListener('visibilitychange',onFocus);window.clearInterval(interval);};
  },[user?.id,user?.impersonation?.id,hotelId,queryClient]);
  useEffect(()=>{
   if(!cookieMode)return;

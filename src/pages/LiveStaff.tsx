@@ -1,6 +1,6 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
-import {Plus,ShieldCheck,History,Mail,RefreshCcw,ShieldAlert,X,ChevronRight,UserPlus,UserRoundCog,MoreHorizontal} from 'lucide-react';
+import {Plus,ShieldCheck,History,Mail,RefreshCcw,ShieldAlert,X,ChevronRight,UserPlus,UserRoundCog,MoreHorizontal,Search} from 'lucide-react';
 import {attachHotelStaff,getHotelStaffHistory,listHotelStaff,updateHotelStaff,inviteNewStaff,listStaffInvitations,revokeStaffInvitation,type StaffRole,getHotelRolePermissions,createHotelStaffAccount,listHotelCustomRoles,createHotelCustomRole,updateHotelCustomRole,assignHotelCustomRole,deleteHotelCustomRole,getHotelRoleHistory,updateHotelRoleDefault,retireHotelRoleDefault,restoreHotelRoleDefault,getHotelDefaultRoleHistory,type HotelCustomRole,type CustomRoleBase,type RolePermissionProfile} from '../api/liveStaff';
 import {ApiError} from '../api/http';
 import {fetchSubscriptionCapacity,capacityBlocked} from '../api/subscriptionCapacity';
@@ -9,6 +9,7 @@ import {useHotelAuth} from '../components/AuthProvider';
 import {Heading,Panel} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {ReadableAuditEvent} from '../components/ReadableAuditEvent';
+import './StaffPermissions.css';
 
 const permissionGroups=['Dashboard','Bookings','Calendar and Availability','Finances','Reports','Settings'];
 const roles:StaffRole[]=['front_desk','housekeeping','maintenance','admin'];
@@ -637,20 +638,21 @@ export function LiveStaff(){
    </section>
   </div>}
   {permissionEdit&&<div className="guest-modal-backdrop" role="presentation">
-   <section className="guest-modal" style={{width:'min(760px, 94vw)',maxWidth:'94vw'}} role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title">
-    <div className="catalog-modal-heading">
+   <section className="guest-modal staff-permissions-dialog" role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title">
+    <div className="staff-permissions-header">
      <h3 id="staff-permissions-title">{permissionEdit.defaultRole?'Edit '+permissionEdit.name+' role':permissionEdit.custom?(permissionEdit.custom.id?'Edit role':'Create role'):'Edit employee permissions'}</h3>
      <button type="button" className="icon-btn" aria-label="Close permission editor"
       disabled={saving!==null} onClick={()=>setPermissionEdit(null)}><X size={18}/></button>
     </div>
-    {permissionEdit.custom?<div className="staff-add-form">
+    <div className="staff-permissions-body">
+    {permissionEdit.custom?<div className="staff-permissions-fields">
      <label>Role name<input value={permissionEdit.name} maxLength={80} disabled={saving!==null} onChange={event=>setPermissionEdit(current=>current?{...current,name:event.target.value}:null)}/></label>
      <label>Base role<select value={permissionEdit.role} disabled={saving!==null||!!permissionEdit.custom.id} onChange={event=>setPermissionEdit(current=>current?{...current,role:event.target.value as StaffRole,selected:[]}:null)}>
       {roles.filter(role=>role!=='admin'&&(!!permissionEdit.custom?.id||operationalRoles.includes(role))).map(role=><option key={role} value={role}>{roleName[role]}</option>)}
      </select></label>
-     <p className="guest-info">Changes apply to every employee assigned this role. Read-only reports and dashboard access can be combined across base roles. Operational writes remain restricted to their supported base role.</p>
-    </div>:permissionEdit.defaultRole?<p className="guest-info">Changes apply to staff using this default role. Individual restrictions remain in effect; staff assigned a separate custom role are unaffected.</p>:<><p><strong>{permissionEdit.name}</strong> · {roleName[permissionEdit.role]}</p>
-    <p className="guest-info">Choose which of this role's actions this employee can perform. Related access requirements are updated together. Administrator privileges and independent financial reviews cannot be delegated.</p></>}
+     <p className="guest-info">Changes apply to all staff assigned this role. Available permissions depend on its base role.</p>
+    </div>:permissionEdit.defaultRole?<p className="guest-info">Changes apply to staff using this default role. Individual restrictions and custom roles remain unchanged.</p>:<><p><strong>{permissionEdit.name}</strong> · {roleName[permissionEdit.role]}</p>
+    <p className="guest-info">Choose this employee’s permissions. Required related permissions are updated automatically.</p></>}
     {error&&<p className="auth-error" role="alert">{error}</p>}
     {roleProfiles.isPending&&<p role="status">Loading role permissions…</p>}
     {roleProfiles.isError&&<p role="alert">Role permissions unavailable. Close and refresh this page.</p>}
@@ -662,48 +664,60 @@ export function LiveStaff(){
      const selectedCount=allowed.filter(key=>permissionEdit.selected.includes(key)).length;
      const allSelected=allowed.length>0&&selectedCount===allowed.length;
      return <>
-      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',justifyContent:'space-between'}}>
-       <div aria-live="polite"><strong>Permissions</strong><div className="guest-info">{selectedCount} of {allowed.length} selected</div></div>
-       <input aria-label="Search permissions" placeholder="Search permissions" value={permissionSearch} onChange={event=>setPermissionSearch(event.target.value)}/>
-       <button type="button" className="btn-inline" disabled={saving!==null||!allowed.length} onClick={()=>changePermissions(allowed,!allSelected)}>{allSelected?'Clear all':'Select all'}</button>
+      <div className="staff-permissions-toolbar">
+       <div className="staff-permissions-selection" aria-live="polite"><strong>Permissions</strong><span>{selectedCount} of {allowed.length} selected</span></div>
+       <div className="staff-permissions-search">
+        <Search size={16} aria-hidden="true"/>
+        <input type="search" aria-label="Search permissions" placeholder="Search permissions" value={permissionSearch} onChange={event=>setPermissionSearch(event.target.value)}/>
+       </div>
+       <button type="button" className="staff-permissions-link" disabled={saving!==null||!allowed.length} onClick={()=>changePermissions(allowed,!allSelected)}>{allSelected?'Clear all':'Select all'}</button>
       </div>
-      <div style={{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:12}}>
+      <div className="staff-permissions-groups">
        {permissionGroups.map(group=>{
         const keys=allowed.filter(key=>labels.get(key)?.group===group);
         const visible=keys.filter(key=>!term||group.toLowerCase().includes(term)||key.toLowerCase().includes(term)||(labels.get(key)?.label??'').toLowerCase().includes(term));
-        if(term&&!visible.length)return null;
+        if(!visible.length)return null;
         const count=keys.filter(key=>permissionEdit.selected.includes(key)).length;
         const full=keys.length>0&&count===keys.length;
-        return <fieldset key={group} disabled={saving!==null} style={{minWidth:0,margin:0,padding:10,borderRadius:8}}>
-         <legend><strong>{group}</strong> <small>{count}/{keys.length}</small></legend>
-         {keys.length>0?<><div style={{display:'flex',justifyContent:'flex-end'}}>
-          <button type="button" className="btn-inline" onClick={()=>changePermissions(keys,!full)}>{full?'Clear group':'Select all'}</button>
+        return <section key={group} className="staff-permissions-group" aria-label={group}>
+         <div className="staff-permissions-group-header">
+          <label className="staff-permissions-group-toggle">
+           <input type="checkbox" aria-label={'Select all '+group+' permissions'} checked={full} disabled={saving!==null}
+            ref={node=>{if(node)node.indeterminate=count>0&&!full;}}
+            onChange={()=>changePermissions(keys,!full)}/>
+           <strong>{group}</strong>
+          </label>
+          <span className="staff-permissions-count">{count}/{keys.length}</span>
          </div>
-         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:6}}>
-          {visible.map(key=><label key={key} className="guest-info" style={{display:'flex',gap:8,alignItems:'center',padding:'8px 4px',margin:0,cursor:'pointer'}}>
-           <input type="checkbox" checked={permissionEdit.selected.includes(key)} onChange={event=>changePermissions([key],event.target.checked)}/>
+         <div className="staff-permissions-options">
+          {visible.map(key=><label key={key} className="staff-permissions-option">
+           <input type="checkbox" checked={permissionEdit.selected.includes(key)} disabled={saving!==null} onChange={event=>changePermissions([key],event.target.checked)}/>
            <span>{labels.get(key)?.label??key}</span>
           </label>)}
-         </div></>:<p className="guest-info">No individually configurable permissions for this role.</p>}
-        </fieldset>;
+         </div>
+        </section>;
        })}
-       {term&&!allowed.some(key=>key.toLowerCase().includes(term)||(labels.get(key)?.label??'').toLowerCase().includes(term)||(labels.get(key)?.group??'').toLowerCase().includes(term))&&<p className="guest-info">No matching permissions.</p>}
+       {!allowed.length&&<p className="staff-permissions-empty">No configurable permissions for this role.</p>}
+       {term&&allowed.length>0&&!allowed.some(key=>key.toLowerCase().includes(term)||(labels.get(key)?.label??'').toLowerCase().includes(term)||(labels.get(key)?.group??'').toLowerCase().includes(term))&&<p className="staff-permissions-empty">No permissions match your search.</p>}
       </div>
      </>;
     })()}
-    <div className="guest-modal-actions">
-     <button type="button" className="btn-inline" disabled={saving!==null}
+    </div>
+    <div className="staff-permissions-footer">
+     <button type="button" className="staff-permissions-link staff-permissions-reset" disabled={saving!==null}
       onClick={()=>setPermissionEdit(current=>{
        const profile=roleProfiles.data?.data.roles.find(item=>item.key===current?.role);
        const template=current?.defaultRole?profile?.defaultEditablePermissions:profile?.editablePermissions;
        return current&&template?{...current,selected:[...template]}:current;
       })}>{permissionEdit.defaultRole?'Restore factory defaults':'Restore role defaults'}</button>
+     <div className="staff-permissions-footer-actions">
      <button type="button" className="btn-inline" disabled={saving!==null}
       onClick={()=>setPermissionEdit(null)}>Cancel</button>
      <button type="button" className="btn-primary" disabled={saving!==null||!roleProfiles.isSuccess
       ||(permissionEdit.custom?!permissionEdit.name.trim():permissionEdit.selected.length===permissionEdit.original.length
        &&permissionEdit.original.every(key=>permissionEdit.selected.includes(key)))}
       onClick={()=>void savePermissions()}>{saving?'Saving…':permissionEdit.custom||permissionEdit.defaultRole?'Save role':'Save permissions'}</button>
+     </div>
     </div>
    </section>
   </div>}

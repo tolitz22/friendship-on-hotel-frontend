@@ -29,9 +29,9 @@ describe('Phase 49 hotel role workspaces',()=>{
   expect(canViewWorkspacePath('admin','/cashier-shifts')).toBe(false);
   expect(navigationForRole('admin').daily).toContain('/occupancy-verification');
   expect(navigationForRole('admin').daily).toContain('/occupancy-coverage');
-  expect(navigationForRole('front_desk').daily).not.toContain('/occupancy-coverage');
-  expect(navigationForRole('housekeeping').daily).not.toContain('/occupancy-coverage');
-  expect(navigationForRole('maintenance').daily).not.toContain('/occupancy-coverage');
+  expect(canViewWorkspacePath('front_desk','/occupancy-coverage',[])).toBe(false);
+  expect(canViewWorkspacePath('housekeeping','/occupancy-coverage',[])).toBe(false);
+  expect(canViewWorkspacePath('maintenance','/occupancy-coverage',[])).toBe(false);
   expect(navigationForRole('housekeeping').daily).toContain('/occupancy-verification');
   expect(navigationForRole('front_desk').daily).not.toContain('/occupancy-verification');
   expect(navigationForRole('maintenance').daily).not.toContain('/occupancy-verification');

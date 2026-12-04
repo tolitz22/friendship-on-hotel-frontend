@@ -11,7 +11,7 @@ export function OperationalExceptions(){
   <Heading title="Audit Logs" description="Review recorded hotel activity."/>
   <div className="exception-access" role="status"><ShieldCheck size={21}/> You do not have permission to view audit logs for this property.</div>
  </>;
- return <div className="ops-workspace">
+ return <div className="audit-page">
   <Heading title="Audit Logs" description="Track staff actions and system-recorded activity across your hotel."/>
   <BusinessAuditTimeline key={hotelId} hotelId={hotelId}/>
  </div>;

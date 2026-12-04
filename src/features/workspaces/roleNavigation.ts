@@ -57,3 +57,18 @@ export function canDisplayAction(role:HotelRole|null,action:'new_reservation'|'a
  if(action==='new_reservation'||action==='assign_room')return role==='front_desk'||role==='admin';
  return role==='admin';
 }
+
+/** Decide redirects only after session restoration and password-change checks.
+ * The backend remains the authority for every protected request.
+ */
+export function restrictedRouteRedirect({pathname,apiMode,platformAdmin,hotelId,role,permissions}:{
+ pathname:string;apiMode:boolean;platformAdmin:boolean;hotelId:string|null;role:HotelRole|null;permissions?:readonly string[];
+}):'/'|'/super-admin'|null{
+ const path=pathname.replace(/\/+$/,'')||'/';
+ if(path==='/super-admin')return apiMode&&platformAdmin?null:'/';
+ if(!apiMode)return null;
+ if(path==='/change-password')return null;
+ if(platformAdmin&&!hotelId)return '/super-admin';
+ if(!hotelId)return path==='/'?null:'/';
+ return canViewWorkspacePath(role,path,permissions)?null:'/';
+}

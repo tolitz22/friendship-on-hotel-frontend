@@ -1,3 +1,4 @@
+import {Navigate} from '@tanstack/react-router';
 import {useEffect,useRef,useState,type FormEvent,type KeyboardEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {Activity,AlertTriangle,Clock3,Globe2,LogOut,Moon,RefreshCw,Search,ShieldCheck,Sun,Terminal,Server,LayoutDashboard,HeartPulse,Cpu,ScrollText,ArrowRight,Building2,CreditCard} from 'lucide-react';
@@ -112,7 +113,7 @@ export function SuperAdminDashboard(){
  const pageCount=Math.max(1,Math.ceil(filtered.length/20));
  const currentPage=Math.min(page,pageCount-1);
  const submit=(e:FormEvent)=>{e.preventDefault();const v=input.trim().toLowerCase();if(v&&!uuid.test(v)){setSearchError('Enter a valid request UUID.');return;}setSearchError('');setRequestId(v);setPage(0);};
- if(!authorized)return <div className="auth-shell"><div className="auth-card"><h1>Access restricted</h1><p>This dashboard requires a dedicated platform administrator account.</p><a className="btn-inline" href="/">Return to sign-in or hotel workspace</a></div></div>;
+ if(!authorized)return <Navigate to="/" replace/>;
  return <div className="platform-shell">
   <header className="platform-header"><div className="platform-brand"><span className="platform-mark"><ShieldCheck size={23}/></span><div><strong>Friendship On Hotel</strong><small>SUPER ADMIN · PRIVATE WORKSPACE</small></div></div>
    <div className="platform-account"><span className="platform-user">{user?.name}</span><button className="icon-btn" aria-label="Toggle theme" onClick={toggle}>{theme==='light'?<Moon size={17}/>:<Sun size={17}/>}</button><button className="btn-inline platform-signout" disabled={pending} onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button></div>

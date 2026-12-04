@@ -22,7 +22,7 @@ import './PlatformHotelAccessPanel.css';
 import {StaffSignIn} from './StaffSignIn';
 import {HotelChooser} from './HotelChooser';
 import {ChangePassword} from '../pages/StaffPassword';
-import {selectedRole,navigationForRole,canViewWorkspacePath} from '../features/workspaces/roleNavigation';
+import {selectedRole,navigationForRole,canViewWorkspacePath,restrictedRouteRedirect} from '../features/workspaces/roleNavigation';
 
 const daily=[
  {to:'/messages' as const,label:'Messages',icon:MessageCircle},
@@ -197,9 +197,10 @@ export function AppShell(){
  }
  // Platform monitoring is a separate workspace; hotel role navigation
  // never grants access. The API independently enforces the same boundary.
- if(pathname==='/super-admin')return <Outlet/>;
+ const redirect=restrictedRouteRedirect({pathname,apiMode:dataMode==='api',platformAdmin:user?.platformAdmin===true,hotelId,role,permissions:effectivePermissions});
+ if(redirect)return <Navigate to={redirect} replace/>;
+ if(pathname.replace(/\/+$/,'')==='/super-admin')return <Outlet/>;
  if(dataMode==='api'&&user&&!hotelId&&pathname==='/change-password')return <Outlet/>;
- if(dataMode==='api'&&user?.platformAdmin&&!hotelId)return <Navigate to="/super-admin" replace/>;
  if(dataMode==='api'&&!hotelId)return <HotelChooser/>;
 
  const renderNav=(items:readonly NavItem[],section:'daily'|'management'|'advanced')=>items
@@ -320,13 +321,7 @@ export function AppShell(){
    </div>}
    <div className="page-content">
     {dataMode==='api'&&(admin||role==='housekeeping'||role==='front_desk')&&!((staffMobile||adminLive)&&pathname==='/')&&<div ref={setNotificationPromptHost}/>}
-    {dataMode==='api'&&!canViewWorkspacePath(role,pathname,effectivePermissions)
-     ?<section className="panel" role="alert" aria-label="Page access denied">
-       <h2>Page not available for your role</h2>
-       <p>Your {workspace.label.toLowerCase()} account cannot open this page. Ask a hotel manager if your duties require access.</p>
-       <Link className="btn-primary" to="/">Return to your workspace <ArrowRight size={15}/></Link>
-      </section>
-     :<Suspense fallback={<div role="status" className="workspace-loading">Loading hotel workspace…</div>}><Outlet/></Suspense>}
+    <Suspense fallback={<div role="status" className="workspace-loading">Loading hotel workspace…</div>}><Outlet/></Suspense>
     {(staffMobile||adminLive)&&pathname==='/'&&<div className="hk-phone-secondary"><div ref={setNotificationPromptHost}/>{housekeepingMobile&&<HousekeepingInstallHelp/>}</div>}
    </div>
    {staffMobile&&<nav className="hk-bottom-nav" aria-label={housekeepingMobile?'Housekeeping mobile navigation':'Front desk mobile navigation'}>

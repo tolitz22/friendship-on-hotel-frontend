@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {canDisplayAction,canViewWorkspacePath,navigationForRole,selectedRole} from './roleNavigation';
+import {canDisplayAction,canViewWorkspacePath,navigationForRole,selectedRole,restrictedRouteRedirect} from './roleNavigation';
 
 const hotels=[
  {id:'1',name:'Manager Property',role:'admin'},
@@ -113,4 +113,30 @@ it('only exposes personal claims to staff with the selected hotel permission',()
 it('restricts lost and found to housekeeping and administrators',()=>{
  for(const role of ['admin','housekeeping'] as const)expect(canViewWorkspacePath(role,'/lost-found')).toBe(true);
  for(const role of ['front_desk','maintenance'] as const)expect(canViewWorkspacePath(role,'/lost-found')).toBe(false);
+});
+
+describe('restricted route redirects',()=>{
+ const defaults={apiMode:true,platformAdmin:false,hotelId:'1',role:'front_desk' as const};
+ it('returns hotel staff to home instead of mounting platform routes',()=>{
+  expect(restrictedRouteRedirect({...defaults,pathname:'/super-admin'})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,pathname:'/super-admin/'})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,role:'admin',pathname:'/super-admin'})).toBe('/');
+ });
+ it('allows a dedicated platform operator with no hotel to enter their dashboard',()=>{
+  const operator={...defaults,platformAdmin:true,hotelId:null,role:null};
+  expect(restrictedRouteRedirect({...operator,pathname:'/super-admin'})).toBeNull();
+  expect(restrictedRouteRedirect({...operator,pathname:'/'})).toBe('/super-admin');
+  expect(restrictedRouteRedirect({...operator,pathname:'/billing'})).toBe('/super-admin');
+  expect(restrictedRouteRedirect({...operator,pathname:'/change-password'})).toBeNull();
+ });
+ it('redirects restricted role pages and preserves authorized routes and property selection',()=>{
+  expect(restrictedRouteRedirect({...defaults,pathname:'/staff'})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,pathname:'/billing',permissions:[]})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,pathname:'/reservations',permissions:['reservation.read']})).toBeNull();
+  expect(restrictedRouteRedirect({...defaults,pathname:'/'})).toBeNull();
+  expect(restrictedRouteRedirect({...defaults,hotelId:null,role:null,pathname:'/billing'})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,hotelId:null,role:null,pathname:'/'})).toBeNull();
+  expect(restrictedRouteRedirect({...defaults,apiMode:false,pathname:'/super-admin'})).toBe('/');
+  expect(restrictedRouteRedirect({...defaults,apiMode:false,pathname:'/billing'})).toBeNull();
+ });
 });

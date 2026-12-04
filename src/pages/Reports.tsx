@@ -11,7 +11,7 @@ import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliat
 import {useMemo,useState} from 'react';
 import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUpDown,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,Printer,RefreshCw,Search,ShoppingBag,Wallet,Wrench} from 'lucide-react';
 import {useReports} from '../api/queries';
-import {formatBillingMoney,useConsolidatedBillingAccounts} from '../api/billing';
+import {formatBillingMoney} from '../api/billing';
 import {getJson} from '../api/http';
 import {hotelPath} from '../api/session';
 import {useHotelAuth} from '../components/AuthProvider';
@@ -621,7 +621,7 @@ function PaymentsBalancesReport({hotelId}:{hotelId:string}){
    {([['cash','Cash & transactions'],['balances','Reservation balances']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}
     className={'border-b-2 px-1 pb-3 text-sm font-medium '+(tab===key?'border-[var(--accent)] text-[var(--accent)]':'border-transparent text-[var(--muted)]')}>{label}</button>)}
   </div>
-  {tab==='cash'?<CashTransactionsReport hotelId={hotelId}/>:<ReservationBalancesReport/>}
+  {tab==='cash'?<CashTransactionsReport hotelId={hotelId}/>:<ReservationBalancesReport hotelId={hotelId}/>}
   <div><button type="button" className="btn-inline" aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}>{advanced?'Hide':'Show'} financial reconciliation</button></div>
   {advanced&&<NightAuditReconciliationPanel key={hotelId}/>}
  </div>;
@@ -740,28 +740,143 @@ function CashTransactionsReport({hotelId}:{hotelId:string}){
   </>}
  </div>;
 }
-function ReservationBalancesReport(){
+const balanceAmount=z.number().int().nullable();
+const reservationBalancesSchema=z.object({data:z.object({
+ hotelId:z.string(),currency:z.string().regex(/^[A-Z]{3}$/),from:z.iso.date(),to:z.iso.date(),
+ basis:z.enum(['stay','booking']),openOnly:z.boolean(),scope:z.literal('current_provisional_consolidated_booking_balances'),
+ summary:z.object({inHouseMinor:z.number().int(),afterCheckoutMinor:z.number().int(),advanceMinor:z.number().int(),
+  outstandingMinor:z.number().int(),unpaid:z.number().int().nonnegative(),partPaid:z.number().int().nonnegative(),incomplete:z.number().int().nonnegative()}),
+ rows:z.array(z.object({
+  bookingId:z.string(),reference:z.string(),guestName:z.string().nullable(),rooms:z.array(z.string()),roomCount:z.number().int().positive(),
+  status:z.string(),checkIn:z.iso.date(),checkOut:z.iso.date(),roomMinor:balanceAmount,extrasMinor:balanceAmount,
+  channelMinor:balanceAmount,taxMinor:balanceAmount,adjustmentsMinor:balanceAmount,totalMinor:balanceAmount,
+  paidMinor:balanceAmount,balanceMinor:balanceAmount,creditMinor:balanceAmount,pendingMinor:balanceAmount,
+  state:z.enum(['unknown','unpaid','part_paid','credit','paid']),
+ })),
+})});
+type BalanceRow=z.infer<typeof reservationBalancesSchema>['data']['rows'][number];
+const balanceColumns=[['reference','Reservation'],['guestName','Guest'],['checkIn','Stay'],['roomMinor','Rooms'],
+ ['extrasMinor','Extras'],['channelMinor','Channel charges'],['taxMinor','Taxes'],['adjustmentsMinor','Adjustments'],
+ ['totalMinor','Total'],['paidMinor','Paid'],['balanceMinor','Balance'],['state','State']] as const;
+type BalanceSort=(typeof balanceColumns)[number][0];
+const balanceStates:Record<BalanceRow['state'],string>={unknown:'Unavailable',unpaid:'Unpaid',part_paid:'Part paid',credit:'Credit',paid:'Paid'};
+function ReservationBalancesReport({hotelId}:{hotelId:string}){
+ const today=hotelToday();
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [basis,setBasis]=useState<'stay'|'booking'>('stay');
+ const [openOnly,setOpenOnly]=useState(false);
+ const [sort,setSort]=useState<{key:BalanceSort;descending:boolean}>({key:'checkIn',descending:false});
  const [page,setPage]=useState(1);
  const [search,setSearch]=useState('');
- const report=useConsolidatedBillingAccounts(page,search.trim());
- const data=!report.isError?report.data:undefined;
- return <div className="grid gap-3">
-  <label className="search-box"><Search size={16}/><input aria-label="Search reservation balances" placeholder="Search guest or booking" maxLength={120} value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}}/></label>
-  <QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>
-  {data&&<>
-   <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[780px]">
-    <thead><tr><th>Reservation</th><th>Guest</th><th>Stay</th><th>Status</th><th className="text-right">Charges</th><th className="text-right">Recorded payments</th><th className="text-right">Outstanding</th></tr></thead>
-    <tbody>{data.data.length===0?<tr><td colSpan={7} className="py-8 text-center text-[var(--muted)]">No matching reservation accounts.</td></tr>:data.data.map(row=><tr key={row.bookingId}>
-     <td><Link className="text-[var(--accent)]" to="/billing" search={{booking:row.bookingId}}>{row.reference}</Link><span className="cell-note">{row.roomCount} room(s)</span></td>
-     <td>{row.guestName??'—'}</td><td>{row.checkIn} – {row.checkOut}</td><td>{statusLabel(row.status)}</td>
-     {(['netRecordedChargesMinor','staffConfirmedPaymentsMinor','outstandingMinor'] as const).map(key=><td key={key} className="text-right tabular-nums">{!row.complete||!row.currencies.length?'—':row.currencies.map(c=><div key={c.currency}>{formatBillingMoney(c[key],c.currency)}</div>)}</td>)}
-    </tr>)}</tbody>
-   </table></div></div>
-   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"><span>{data.meta.total} reservation accounts · Page {page} of {Math.max(1,data.meta.totalPages)}</span>
-    <div className="flex gap-2"><button type="button" className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><button type="button" className="btn-inline" disabled={page>=data.meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({
+  queryKey:['live','reservation-balances-report',hotelId,basis,from,to,openOnly],enabled:valid,retry:false,
+  queryFn:async()=>{
+   const {data}=reservationBalancesSchema.parse(await getJson<unknown>(hotelPath('/reports/reservation-balances'),{from,to,basis,open_only:openOnly?1:0}));
+   if(data.hotelId!==hotelId||data.from!==from||data.to!==to||data.basis!==basis||data.openOnly!==openOnly)
+    throw new Error('Report does not match selected property or filters.');
+   return data;
+  },
+ });
+ const data=valid&&!report.isError?report.data:undefined;
+ const summary=data?.summary;
+ const money=(value:number|null)=>value===null?'—':formatBillingMoney(value,data?.currency??'PHP');
+ const term=search.trim().toLocaleLowerCase();
+ const ordered=(data?.rows??[]).filter(row=>!term||[row.reference,row.guestName,...row.rooms].some(value=>value?.toLocaleLowerCase().includes(term))).sort((a,b)=>{
+  const av=a[sort.key],bv=b[sort.key];
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const comparison=typeof av==='string'?av.localeCompare(String(bv)):Number(av)-Number(bv);
+  return sort.descending?-comparison:comparison;
+ });
+ const pages=Math.max(1,Math.ceil(ordered.length/50));
+ const currentPage=Math.min(page,pages);
+ const rows=ordered.slice((currentPage-1)*50,currentPage*50);
+ const changeRange=(next:{from:string;to:string})=>{setRange(next);setPage(1);};
+ const exportCsv=()=>{
+  if(!data)return;
+  saveReportCsv('reservation-balances-'+(openOnly?'all-open':basis+'-'+from+'-'+to)+'.csv',[
+   ['Reservation balances - current provisional amounts'],['Hotel',hotelId],['Currency',data.currency],
+   ['Date basis',basis==='stay'?'Stay date':'Booking date'],['From',from,'To',to],['All open balances',openOnly?'Yes':'No'],
+   ['Search',csvSafe(search)],['Incomplete accounts',data.summary.incomplete],
+   ['Known account totals only; not historical balances or verified funds.'],
+   [],['Outstanding in house',data.summary.inHouseMinor/100],['Outstanding after checkout',data.summary.afterCheckoutMinor/100],
+   ['Advance payments',data.summary.advanceMinor/100],['Total outstanding',data.summary.outstandingMinor/100],
+   [],[...balanceColumns.map(([,label])=>label),'Room numbers','Check-out','Booking status','Pending payments','Credit'],
+   ...ordered.map(row=>[
+    ...balanceColumns.map(([key])=>{const value=row[key];return value===null?'Unavailable':typeof value==='number'?(value/100).toFixed(2):csvSafe(key==='state'?balanceStates[row.state]:value);}),
+    csvSafe(row.rooms.join(', ')),row.checkOut,row.status,
+    row.pendingMinor===null?'Unavailable':(row.pendingMinor/100).toFixed(2),
+    row.creditMinor===null?'Unavailable':(row.creditMinor/100).toFixed(2),
+   ]),
+  ]);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+    <span className="sr-only">Date basis</span><select aria-label="Date basis" value={basis} disabled={openOnly} className="bg-[var(--surface)] text-[var(--text)]" onChange={event=>{setBasis(event.target.value==='booking'?'booking':'stay');setPage(1);}}>
+     <option value="stay">Stay date</option><option value="booking">Booking date</option>
+    </select>
+   </label>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{const dates=occupancyRange(preset,today),selected=from===dates.from&&to===dates.to;
+     return <button type="button" key={preset} disabled={openOnly} aria-pressed={selected} onClick={()=>changeRange(dates)}
+      className={'rounded-md px-3 py-2 text-xs font-medium disabled:opacity-50 '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
    </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" disabled={openOnly} value={from} onChange={event=>changeRange({...range,from:event.target.value})}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" disabled={openOnly} value={to} onChange={event=>changeRange({...range,to:event.target.value})}/></label>
+   </div>
+   <div className="ml-auto flex flex-wrap items-center gap-3">
+    <label className="inline-flex cursor-pointer items-center gap-2 text-xs"><input type="checkbox" role="switch" checked={openOnly} className="peer sr-only" onChange={event=>{setOpenOnly(event.target.checked);setPage(1);if(!valid)changeRange(occupancyRange('Last 30 days',today));}}/>
+     <span className="relative h-5 w-9 rounded-full bg-[var(--muted)]/40 peer-checked:bg-[var(--accent)] peer-focus-visible:outline peer-focus-visible:outline-2 after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-4" aria-hidden="true"/>Show all open balances
+    </label>
+    <button type="button" className="icon-btn" aria-label="Refresh report" title="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Export report CSV" title="Export report CSV" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
+   </div>
+  </div>
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&summary&&<>
+   <section aria-label="Reservation balances summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'Outstanding in house',value:money(summary.inHouseMinor),detail:'Still owed by checked-in guests'},
+     {title:'Outstanding after check-out',value:money(summary.afterCheckoutMinor),detail:'Still owed after the guest left'},
+     {title:'Advance payments held',value:money(summary.advanceMinor),detail:'Recorded payments on confirmed reservations'},
+     {title:'Total outstanding',value:money(summary.outstandingMinor),detail:summary.unpaid+' unpaid, '+summary.partPaid+' part paid'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p><p className="my-2 break-words text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   {summary.incomplete>0&&<p role="alert" className="report-error">{summary.incomplete} account(s) have incomplete folios, refund coverage or different currencies. Summary cards show known accounts only, not a complete total.</p>}
+   <div className="flex flex-wrap items-center justify-between gap-2">
+    <label className="search-box max-w-sm"><Search size={16}/><input aria-label="Search reservation balances" placeholder="Search guest, reservation or room" value={search} maxLength={120} onChange={event=>{setSearch(event.target.value);setPage(1);}}/></label>
+    <span className="text-xs text-[var(--muted)]">{openOnly?'All dates · positive balances and incomplete accounts':'Selected dates · current balances'} · Summary covers all matching accounts</span>
+   </div>
+   <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label="Reservation balances">
+    <div className="table-scroll"><table className="min-w-[1150px]">
+     <thead><tr>{balanceColumns.map(([key,label])=><th key={key} scope="col" aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(key.endsWith('Minor')?'justify-end':'justify-start')} onClick={()=>{setSort(previous=>({key,descending:previous.key===key?!previous.descending:key.endsWith('Minor')}));setPage(1);}}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{rows.length===0?<tr><td colSpan={11} className="py-8 text-center text-[var(--muted)]">No matching reservation balances.</td></tr>:rows.map(row=><tr key={row.bookingId}>
+      <td><Link className="text-[var(--accent)]" to="/billing" search={{booking:row.bookingId}}>{row.reference}</Link></td>
+      <td>{row.guestName??'—'}<span className="cell-note">{row.rooms.length?row.rooms.join(', '):'Unassigned'} · {statusLabel(row.status)} · {row.roomCount} room(s)</span></td>
+      <td className="whitespace-nowrap">{dateLabel(row.checkIn)} – {dateLabel(row.checkOut)}</td>
+      {(['roomMinor','extrasMinor','channelMinor','taxMinor','adjustmentsMinor','totalMinor','paidMinor','balanceMinor'] as const).map(key=><td key={key} className={'text-right tabular-nums '+(key==='balanceMinor'&&(row.balanceMinor??0)>0?'text-red-500':'')}>
+       {money(row[key])}{key==='paidMinor'&&(row.pendingMinor??0)>0&&<span className="cell-note">Pending {money(row.pendingMinor)}</span>}{key==='balanceMinor'&&(row.creditMinor??0)>0&&<span className="cell-note">Credit {money(row.creditMinor)}</span>}
+      </td>)}
+      <td><span className={'inline-flex whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium '+(row.state==='part_paid'?'bg-amber-500/10 text-amber-600 dark:text-amber-400':row.state==='unpaid'?'bg-red-500/10 text-red-500':row.state==='paid'?'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400':'bg-[var(--canvas)] text-[var(--muted)]')}>{balanceStates[row.state]}</span></td>
+     </tr>)}</tbody>
+    </table></div>
+   </section>
+   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+    <span>{ordered.length} of {data.rows.length} reservation accounts · Page {currentPage} of {pages}</span>
+    <div className="flex gap-2"><button type="button" className="btn-inline" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><button type="button" className="btn-inline" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
+   </div>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Current provisional balances of whole reservations, not historical as-of balances. Room charges may include tax; separate tax and channel amounts are unavailable. Extras are classified incidental charges; other debits and credits appear as adjustments. Paid is recorded payments net of verified refunds; pending payments are excluded. Positive room balances are summed without automatically applying another room's credit. Advance payments are accommodation receipts on confirmed bookings, not verified security deposits. Search filters the table and export, not summary cards.</p>
   </>}
-  <p className="text-xs leading-relaxed text-[var(--muted)]">Current provisional booking balances, not a historical balance snapshot or final amount collectible. Pending payments are not deducted. Open the booking billing details for settlement and refund information.</p>
  </div>;
 }
 

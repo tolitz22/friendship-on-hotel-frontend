@@ -24,7 +24,9 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
 }){
  const {hotelId,user}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
- const allowed=role==='admin'||role==='front_desk';
+ const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
+ const allowed=role==='admin'||role==='front_desk'&&permissions?.includes('finance.collect')===true;
+ const canOpen=role==='admin'||permissions?.includes('cashier.open')===true;
  const manager=role==='admin';
  const client=useQueryClient();
  const [method,setMethod]=useState<Method>('cash');
@@ -95,7 +97,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   ]).catch(()=>{});
  };
  async function startShift(){
-  if(!hotelId||!allowed||signed||busy||!openingConfirmed||floatMinor===null)return;
+  if(!hotelId||!allowed||!canOpen||signed||busy||!openingConfirmed||floatMinor===null)return;
   setBusy(true);setError('');setNotice('');setPaymentSaved(false);
   try{
    await openCashierShift(hotelId,floatMinor);
@@ -195,7 +197,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     shift.data?(compact?null:<p className="billing-active-shift"><CheckCircle2 size={17}/>
      Your cash drawer is open · Shift #{shift.data.id}. This receipt will be recorded under your account.</p>):
     <div className="billing-open-shift">
-     {compact&&!showShiftSetup?<><p>Start your cash session before accepting cash.</p><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowShiftSetup(true)}>Start cash session <ArrowRight size={14}/></button></>:<>
+     {!canOpen?<p>You do not have permission to open a cashier shift.</p>:compact&&!showShiftSetup?<><p>Start your cash session before accepting cash.</p><button type="button" className="btn-inline" disabled={busy} onClick={()=>setShowShiftSetup(true)}>Start cash session <ArrowRight size={14}/></button></>:<>
      <div><strong>Open your cash drawer first</strong>
       <p>Cash payments must be recorded in your own shift. Count the money already in your drawer before opening it.</p></div>
      <label>Opening cash in drawer (₱)

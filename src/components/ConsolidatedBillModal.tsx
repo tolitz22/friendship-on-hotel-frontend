@@ -15,6 +15,7 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
  const [collect,setCollect]=useState(false);
  const [printError,setPrintError]=useState('');
  const {user}=useHotelAuth();
+ const canCollect=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('finance.collect')===true));
  const propertyName=user?.hotels.find(h=>h.id===hotelId)?.name??'Hotel';
  const [busy,setBusy]=useState(false);
  const q=useConsolidatedBill(hotelId,bookingId);
@@ -42,7 +43,7 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
      <small>Pending review: {formatBillingMoney(c.pendingReviewPaymentsMinor,c.currency)} · Verified refunds: {formatBillingMoney(c.verifiedRefundsMinor,c.currency)}</small>
     </section>)}</div>
     <p className="cb-note">{bill.allFoliosSigned?'All room folios have valid signed settlements.':bill.allFoliosFinanciallyClear?'Room folios financially clear; final sign-off is separate.':'Review individual room financial obligations before checkout.'} This is a recorded account summary, not a final tax invoice.</p>
-    {bill.complete&&bill.currencies.length===1&&(collect||bill.currencies[0].outstandingRecordedChargesMinor>0)&&
+    {canCollect&&bill.complete&&bill.currencies.length===1&&(collect||bill.currencies[0].outstandingRecordedChargesMinor>0)&&
      (collect?<ConsolidatedPaymentForm hotelId={hotelId} bookingId={bookingId} currency={bill.currencies[0].currency} outstanding={bill.currencies[0].outstandingRecordedChargesMinor} onBusy={setBusy} onRecorded={()=>{setTab('payments');void q.refetch();}}/>:<button type="button" className="btn-primary" onClick={()=>setCollect(true)}>Take payment</button>)}
     <nav className="cb-tabs" aria-label="Bill details">{(['charges','payments','deposits'] as const).map(t=><button type="button" key={t} aria-pressed={tab===t} onClick={()=>setTab(t)}>{t==='deposits'?'Deposits & refunds':statusLabel(t)}</button>)}</nav>
     {tab==='payments'&&bill.receipts.length>0&&<section className="cb-room" aria-label="Consolidated receipts">

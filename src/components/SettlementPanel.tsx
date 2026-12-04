@@ -146,6 +146,9 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{enteredCheckout.current=false;},[hotelId,bookingId,checkoutContext]);
  const manager=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
+ const mayCollect=manager||permissions?.includes('finance.collect')===true;
+ const mayAddCharge=manager||permissions?.includes('finance.incidental')===true;
  const canReviewNoShow=manager&&user?.hotels.some(h=>h.id===hotelId&&(h.permissions===undefined||h.permissions.includes('finance.read')));
  const [selected,setSelected]=useState('');
  const [reviewStage,setReviewStage]=useState<'confirmation'|'allocation'>('confirmation');
@@ -238,7 +241,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const cannotVerifyOwn=!!nextPayment&&requiresIndependent(nextPayment)&&(pendingOtherReviewer||recorderIsCurrent);
  const hasExistingMoney=recordedTotal>0;
  const extraBalanceMinor=Math.max(0,(data?.netRecordedChargesMinor??0)-recordedTotal);
- const canCollectExtra=extraBalanceMinor>0&&!data?.signed&&
+ const canCollectExtra=mayCollect&&extraBalanceMinor>0&&!data?.signed&&
   ['confirmed','checked_in'].includes(data?.status??'');
  const canReviewPendingTransfer=manager&&unconfirmed.some(payment=>payment.method==='bank_transfer'&&
   (!requiresIndependent(payment)||data?.cashShiftContexts.find(row=>row.paymentId===payment.id)?.recordedBy!==user?.id));
@@ -365,6 +368,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
    ?'Payment evidence is on file, but the hotel has not enabled financial sign-off. Ask the manager to verify the approved configuration.'
   :'Check the remaining conditions before settlement. Recorded cash is not an instruction to collect again.';
  function openDialog(which:'payment'|'charges'|'correction'|'review'|'refunds'|'signoff'){
+  if(which==='payment'&&!mayCollect||which==='charges'&&!mayAddCharge)return;
   dialogOpener.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
   setActiveDialog(which);
  }
@@ -487,7 +491,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
       <span>{hasExistingMoney?'Already on file — do not collect again without checking':'No recorded payment yet'}</span></div>
     </div>
    {!data.signed&&['confirmed','checked_in'].includes(data.status)&&
-    !!user?.hotels.some(h=>h.id===hotelId&&['admin','front_desk'].includes(h.role))&&
+    mayAddCharge&&
     <div className="billing-guest-actions">
      <button type="button" className="rr-secondary-action" disabled={busy}
       onClick={()=>openDialog('charges')}><Banknote size={15}/> Add charge to guest bill</button>
@@ -559,7 +563,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
          <ShieldCheck size={16}/>{operationalAction}</button>
        :hasExistingMoney
        ?<span className="frontdesk-payment-waiting">Payment is recorded; finance approval is unavailable.</span>
-       :<button type="button" className="btn-primary" disabled={busy}
+       :<button type="button" className="btn-primary" disabled={busy||!mayCollect}
         onClick={()=>openDialog('payment')}><Banknote size={16}/> Record payment</button>}
      </div>}
      {data.signed&&data.signedSnapshotIntegrity&&<Link to="/reservations"

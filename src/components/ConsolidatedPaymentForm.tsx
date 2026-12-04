@@ -1,5 +1,6 @@
 import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useState} from 'react';
+import {useHotelAuth} from './AuthProvider';
 import {useQueryClient} from '@tanstack/react-query';
 import {formatBillingMoney,parseBillingAmount} from '../api/billing';
 import {currentCollectionShift,previewPayment,recordCollection} from '../api/consolidatedPayment';
@@ -7,6 +8,8 @@ import type {CollectionInput,PaymentPreview} from '../api/consolidatedPayment';
 
 export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,onRecorded,onBusy}:{hotelId:string;bookingId:string;currency:string;outstanding:number;onRecorded:()=>void;onBusy:(busy:boolean)=>void}){
  const client=useQueryClient();
+ const {user}=useHotelAuth();
+ const allowed=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('finance.collect')===true));
  const [amount,setAmount]=useState((outstanding/100).toFixed(2));
  const [method,setMethod]=useState<'cash'|'bank_transfer'>('cash');
  const [reference,setReference]=useState('');
@@ -18,14 +21,14 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
  const minor=parseBillingAmount(amount);
  const lock=(value:boolean)=>{setBusy(value);onBusy(value);};
  async function review(){
-  if(!minor||minor>outstanding||busy||attempt)return;
+  if(!allowed||!minor||minor>outstanding||busy||attempt)return;
   lock(true);setError('');setPreview(null);
   try{setPreview(await previewPayment(hotelId,bookingId,minor,currency));}
   catch(e){setError(e instanceof Error?e.message:'Unable to preview payment.');}
   finally{lock(false);}
  }
  async function submit(){
-  if(busy||!preview?.data.canCollect||!preview.data.previewFingerprint||!preview.meta.collectionEnabled||done)return;
+  if(!allowed||busy||!preview?.data.canCollect||!preview.data.previewFingerprint||!preview.meta.collectionEnabled||done)return;
   lock(true);setError('');
   try{
    let input=attempt;
@@ -44,6 +47,7 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
   }catch(e){setError(e instanceof Error?e.message:'Payment response unavailable.');}
   finally{lock(false);}
  }
+ if(!allowed)return null;
  return <section className="cb-room" aria-label="Take payment">
   <h3>Take payment</h3>
   {done?<p role="status">Receipt recorded: {done}. Review the refreshed bill before collecting again.</p>:<>

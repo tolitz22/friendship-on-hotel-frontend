@@ -32,6 +32,9 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
  const [payoutDetailsOpen,setPayoutDetailsOpen]=useState(false);
  const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
  const canRecord=manager||!!permissions?.includes('expense.record')&&permissions.includes('cashier.write');
+ const canReturn=manager||!!permissions?.includes('expense.record')&&permissions.includes('expense.cash_return');
+ const canClose=manager||permissions?.includes('cashier.close')===true;
+ const canRecount=manager||permissions?.includes('cashier.recount')===true;
  const [count,setCount]=useState('');
  const [note,setNote]=useState('');
  const [recountEvidence,setRecountEvidence]=useState('');
@@ -60,7 +63,7 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
   setBusy(true);setError('');setResult('');
   try{
    if(action==='submit'){
-    if(!ownShift||!validMoney(count)||recountEvidence.trim().length<3||recountNote.trim().length<10)throw new Error('Enter the actual recount, evidence reference and explanation.');
+    if(!canRecount||!ownShift||!validMoney(count)||recountEvidence.trim().length<3||recountNote.trim().length<10)throw new Error('Enter the actual recount, evidence reference and explanation.');
     await submitFlaggedRecount(hotelId,shift.id,minor(count),recountEvidence.trim(),recountNote.trim());
    }else{
     if(!manager||ownShift||!recount||reviewRecountNote.trim().length<10)throw new Error('Independent verification and a review note are required.');
@@ -80,7 +83,7 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
    let message='Manager review recorded.';
    if(action==='close'){
     if(!validMoney(count))throw new Error('Enter a cash count with up to two decimal places.');
-    if(!ownShift||shift.status!=='open'||!countConfirmed)throw new Error('Count and confirm the cash before submitting your shift.');
+    if(!canClose||!ownShift||shift.status!=='open'||!countConfirmed)throw new Error('Count and confirm the cash before submitting your shift.');
     const closed=await submitCashCount(hotelId,shift.id,minor(count),note);
     message=closed.status==='reconciled'?'Shift closed and automatically reconciled.':'Cash count submitted. Another manager will review your shift.';
    }else{
@@ -136,17 +139,17 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
    {detail.data&&<div className="table-scroll"><table><thead><tr><th>Voucher / payee</th><th>Amount received</th><th>Evidence</th><th>Review</th><th>Date</th></tr></thead><tbody>{detail.data.expenseCashReturns?.map(r=><tr key={r.id}><td>#{r.expenseId} · {r.payee}</td><td>{money(r.amountMinor,shift.currency)}</td><td>{r.evidenceReference}</td><td>{r.reviewStatus==='pending'?'Needs review':r.reviewStatus==='approved'?'Approved':'Flagged'}</td><td>{readableDateTime(r.createdAt)}</td></tr>)}</tbody></table></div>}</>}
   </div>}
   {ownShift&&shift.status==='open'&&<>
-   {shift.expenseCorrectionsEnabled&&canRecord&&hotelId&&user?.id&&<button type="button" className="cash-shift-close-toggle" onClick={()=>setReturnOpen(true)}><span><strong>Record supplier cash return</strong><small>Record money physically received from a supplier</small></span><ArrowRight size={17}/></button>}
+   {shift.expenseCorrectionsEnabled&&canReturn&&hotelId&&user?.id&&<button type="button" className="cash-shift-close-toggle" onClick={()=>setReturnOpen(true)}><span><strong>Record supplier cash return</strong><small>Record money physically received from a supplier</small></span><ArrowRight size={17}/></button>}
    {returnOpen&&shift.expenseCorrectionsEnabled&&hotelId===shift.hotelId&&user?.id&&<ExpenseCashReturnModal key={hotelId+':'+shift.id+':'+user.id} hotel={shift.hotelId} shift={shift.id} userId={user.id} onClose={()=>setReturnOpen(false)} onSaved={id=>{setReturnOpen(false);setResult('Supplier cash return #'+id+' recorded.');onChange();}}/>}
    {shift.expensePostingEnabled&&canRecord&&hotelId&&user?.id&&<button type="button" className="cash-shift-close-toggle" onClick={()=>setPayoutOpen(true)}><span><strong>Record cash paid out</strong><small>Record a hotel purchase from your drawer</small></span><ArrowRight size={17}/></button>}
    {payoutOpen&&hotelId===shift.hotelId&&user?.id&&<ExpensePayoutModal key={hotelId+':'+shift.id+':'+user.id} hotel={shift.hotelId} shift={shift.id} userId={user.id} onClose={()=>setPayoutOpen(false)} onSuccess={id=>{setPayoutOpen(false);setResult('Expense voucher #'+id+' recorded.');onChange();}}/>}
    <button type="button" className="cash-shift-close-toggle cash-shift-end-action"
-    aria-expanded={closingOpen} onClick={()=>{setClosingOpen(true);setCountConfirmed(false);}}>
+    disabled={!canClose} aria-expanded={closingOpen} onClick={()=>{setClosingOpen(true);setCountConfirmed(false);}}>
     <span><strong>End cashier shift</strong>
      <small>{manager?'Count cash to close your shift. Balanced, fully reviewed shifts reconcile automatically.':'Count cash and submit for manager review when your shift is finished'}</small></span>
     <ArrowRight size={17}/>
    </button>
-   {closingOpen&&<div className="billing-modal-backdrop">
+   {canClose&&closingOpen&&<div className="billing-modal-backdrop">
     <section role="dialog" aria-modal="true" aria-label="End cashier shift"
      className="billing-action-modal cashier-close-dialog">
      <div className="billing-action-modal-header">
@@ -212,7 +215,7 @@ function ShiftRow({shift,manager,ownShift,onChange}:{shift:CashierShift;manager:
     <div><small>Evidence reference</small><strong>{recount.evidenceReference}</strong></div>
     <div><small>Explanation</small><strong>{recount.note}</strong></div>
    </div>}
-   {ownShift&&<>
+   {ownShift&&canRecount&&<>
     <label>Actual cash recounted<input className="wizard-input" inputMode="decimal" value={count} disabled={busy} onChange={e=>setCount(e.target.value)} placeholder="0.00"/></label>
     <label>Count sheet / evidence reference<input className="wizard-input" value={recountEvidence} maxLength={120} disabled={busy} onChange={e=>setRecountEvidence(e.target.value)}/></label>
     <label>Recount explanation<textarea className="wizard-input" rows={2} value={recountNote} maxLength={1000} disabled={busy} onChange={e=>setRecountNote(e.target.value)}/></label>
@@ -265,6 +268,7 @@ export function CashierShifts(){
  const billingReturn={booking:originBooking,hotel:hotelId??undefined,action:checkoutReturn?'checkout' as const:undefined};
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
  const manager=role==='admin';
+ const canOpen=manager||user?.hotels.find(h=>h.id===hotelId)?.permissions?.includes('cashier.open')===true;
  const allowed=manager||role==='front_desk';
  const client=useQueryClient();
  const [page,setPage]=useState(1);
@@ -297,7 +301,7 @@ export function CashierShifts(){
   client.invalidateQueries({queryKey:['live','expense-detail',hotelId]}),
  ]);
  async function start(){
-  if(!hotelId||openBusy||ownOpenShift.isFetching||!ownOpenShift.isSuccess||active||!validMoney(float))return;
+  if(!canOpen||!hotelId||openBusy||ownOpenShift.isFetching||!ownOpenShift.isSuccess||active||!validMoney(float))return;
   setOpenBusy(true);setError('');setMessage('');
   try{await openCashierShift(hotelId,minor(float));if(readSession().hotelId!==hotelId)return;setMessage('Your cashier shift is now open. You can record guest cash payments.');void refresh();if(checkoutReturn)void navigate({to:'/billing',search:billingReturn,replace:true});}
   catch(e){setError(e instanceof Error?e.message:'Unable to open shift.');}
@@ -346,7 +350,7 @@ export function CashierShifts(){
    <div><h2>My cash drawer</h2><p>One shift per cashier. Opening cash is the money already in your drawer for giving change.</p></div>
    <button type="button" className="rr-secondary-action" disabled={ownOpenShift.isFetching} onClick={()=>void refresh()}><RefreshCw size={15}/> Refresh</button></div>
    <QueryFeedback loading={ownOpenShift.isPending} error={ownOpenShift.error} onRetry={()=>void ownOpenShift.refetch()}/>
-   {ownOpenShift.isSuccess&&!active&&<div className="wizard-fields">
+   {canOpen&&ownOpenShift.isSuccess&&!active&&<div className="wizard-fields">
     {!manager&&ownPendingShifts.isSuccess&&ownPendingShifts.data.data.length>0&&
      <p className="desk-attention"><AlertTriangle size={15}/> Your previous cash shift is awaiting manager reconciliation. You cannot open another one yet.</p>}
     <label>Opening cash in drawer (₱)

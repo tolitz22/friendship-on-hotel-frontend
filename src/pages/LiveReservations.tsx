@@ -7,7 +7,7 @@ import {useHotelAuth} from '../components/AuthProvider';
 import {LiveReservationOperations} from './LiveReservationOperations';
 import {LiveBookingForm} from './LiveBookingForm';
 import {LiveBookingsWorkspace} from './LiveBookingsWorkspace';
-import {AlertTriangle,CalendarDays,X} from 'lucide-react';
+import {AlertTriangle,CalendarDays,Plus,X} from 'lucide-react';
 import {
  useLiveAvailability,useLiveRatePlans,useLiveReservationRecords,useLiveRoomQuote,
  useLiveRoomTypes,useLiveReservationDetail,validLiveStay,defaultBookingDates,
@@ -90,6 +90,7 @@ export function LiveReservations(){
  const filtered=records.isSuccess?rows:[];
  const pagination=records.isSuccess?records.data.meta:undefined;
  const searching=search.trim()!==appliedSearch;
+ const startBooking=()=>{setView('new');void navigation({to:'/reservations',search:{mode:'new'}});};
  const clearFilters=()=>{setSearch('');setAppliedSearch('');setFilter('all');setPage(1);setDates(defaultBookingDates);};
  const previewOutdated=requested!==null&&(requested.rateId!==rateId||
   requested.stay.roomTypeId!==inputs.roomTypeId||
@@ -104,7 +105,7 @@ export function LiveReservations(){
   <Panel title="Choose a property"><p role="status">Select your hotel from the authenticated workspace before creating or managing reservations.</p></Panel>
  </>;
  return <>
-  {(!!selectedRecordId||!(view==='new'&&canOperate))&&<Heading title="Bookings" description=""/>}
+  {(!!selectedRecordId||!(view==='new'&&canOperate))&&<div className="cb-bookings-heading"><h2>Bookings</h2>{canOperate&&<button type="button" className="btn-primary" onClick={startBooking}><Plus size={16}/> New booking</button>}</div>}
   {routeSearch.group&&<GroupContextBar groupId={routeSearch.group} originHotel={routeSearch.hotel} selectedTab="rooms"/>}
    {selectedRecordId&&<BookingDetailsDialog key={hotelId+'-'+selectedRecordId} onClose={closeBooking} loading={!selectedRecord}>
     <QueryFeedback loading={detail.isPending} error={detail.error} onRetry={()=>void detail.refetch()}/>
@@ -120,9 +121,9 @@ export function LiveReservations(){
      onSearch={setSearch} onFilter={value=>{setFilter(value);setPage(1);}}
      onPage={setPage} onClear={clearFilters} onRefresh={()=>void records.refetch()}
      onOpen={openBooking}
-     onNew={()=>{setView('new');void navigation({to:'/reservations',search:{mode:'new'}});}}/>}
-  {(selectedRecordId||view==='manage')&&<details className="workflow-disclosure">
-   <summary>Optional · Check nightly availability and compare a rate</summary>
+     onNew={startBooking}/>}
+  {(selectedRecordId||view==='manage')&&<details className="workflow-disclosure cb-availability">
+   <summary>Check availability &amp; rates</summary>
   <Panel title="Check room-type availability and nightly rate">
    <div className="desk-preview-note"><CalendarDays size={18}/>
     <p>Check a future stay against current physical-room inventory and a selected active rate. These requests do not hold rooms, make reservations, collect deposits, or calculate final taxes and fees.</p>

@@ -3,7 +3,8 @@ import {useHotelAuth} from './AuthProvider';
 import {useRef,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Building2,Plus,Search,RefreshCw,Users,DoorOpen,ShieldCheck,X} from 'lucide-react';
-import {ApiError,isCookieAuth} from '../api/http';
+import {isCookieAuth} from '../api/http';
+import {hotelOnboardingError,validateInitialPassword} from '../features/platform/hotelOnboardingValidation';
 import {createPlatformHotel,fetchPlatformHotels} from '../api/platformHotels';
 import './PlatformHotelsPanel.css';
 import {PlatformHotelAccessPanel} from './PlatformHotelAccessPanel';
@@ -30,7 +31,8 @@ export function PlatformHotelsPanel({userId}:{userId:string}){
   const fields=new FormData(form);
   const value=(name:string)=>String(fields.get(name)??'');
   const password=value('password'),confirmation=value('password_confirmation');
-  if(password!==confirmation){setError('Passwords do not match.');return;}
+  const passwordError=validateInitialPassword(password,confirmation);
+  if(passwordError){setError(passwordError);return;}
   submitting.current=true;setSaving(true);setError('');setSuccess('');
   try{
    const response=await createPlatformHotel({name:value('name').trim(),adminName:value('adminName').trim(),adminEmail:value('adminEmail').trim(),password,password_confirmation:confirmation});
@@ -38,7 +40,7 @@ export function PlatformHotelsPanel({userId}:{userId:string}){
    setSuccess(response.data.name+' was created with its first manager. Share the initial credentials securely; the manager must change the password at sign-in.');
    await client.invalidateQueries({queryKey:['platform-hotels',userId]});
   }catch(failure){
-   setError(failure instanceof ApiError&&failure.status===422?'Check the property name, new manager email and password requirements. Existing accounts cannot be reused.':failure instanceof ApiError&&failure.status===429?'Too many onboarding attempts. Wait before trying again.':'Creation could not be confirmed. Refresh the directory before retrying.');
+   setError(hotelOnboardingError(failure));
   }finally{submitting.current=false;setSaving(false);}
  }
  return <section className="platform-hotels" aria-label="Customer hotels">

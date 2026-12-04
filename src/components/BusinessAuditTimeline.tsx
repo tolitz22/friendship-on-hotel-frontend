@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {Link} from '@tanstack/react-router';
-import {Clock3,RefreshCw,ArrowRight,Search,ChevronDown} from 'lucide-react';
+import {Clock3,RefreshCw,ArrowRight,Search,ChevronDown,AlertTriangle} from 'lucide-react';
 import {auditCategories,useBusinessAudit,type AuditCategory} from '../api/businessAudit';
 import {readableDateTime,statusLabel} from '../lib/format';
 import {QueryFeedback} from './QueryFeedback';
@@ -14,6 +14,7 @@ export function BusinessAuditTimeline({hotelId}:{hotelId:string}){
  const [search,setSearch]=useState('');
  const query=useBusinessAudit(hotelId,category,days);
  const items=Array.from(new Map((query.data?.pages.flatMap(page=>page.data.items)??[]).map(item=>[item.id,item])).values());
+ const unavailable=Array.from(new Map((query.data?.pages.flatMap(page=>page.meta.unavailableSources)??[]).map(source=>[source.category+':'+source.source,source])).values());
  const keyword=search.trim().toLocaleLowerCase();
  const matching=items.filter(item=>!keyword||[labels[item.category],item.action,statusLabel(item.action),item.subjectId,'Record #'+item.subjectId,item.actorId??'',item.actorId?'User #'+item.actorId:'Actor not recorded',readableDateTime(item.createdAt),item.source,item.id].some(value=>String(value).toLocaleLowerCase().includes(keyword)));
  const filtered=category!=='all'||days!==30||!!search;
@@ -36,13 +37,17 @@ export function BusinessAuditTimeline({hotelId}:{hotelId:string}){
   {failedRequest&&<div className="px-1 text-xs opacity-75" role="status">
    Audit history could not be retrieved from the server (HTTP {failedRequest.status}).
    {failedRequest.requestId&&<> Support reference: <code className="select-all break-all">{failedRequest.requestId}</code>.</>}
-   {query.data&&<> Previously loaded logs are shown below and may be out of date.</>}
+   {unavailable.length>0&&<div role="alert" className="flex items-start gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+   <AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" aria-hidden="true"/>
+   <div><strong>Some audit history is unavailable</strong><p>Showing available records only. Missing sources: {Array.from(new Set(unavailable.map(source=>labels[source.category]))).join(', ')}. This is not a complete audit history.</p><details className="mt-1"><summary className="cursor-pointer text-xs">Source details</summary><p className="break-words text-xs">{unavailable.map(source=>source.source).join(', ')}</p></details></div>
+  </div>}
+  {query.data&&<> Previously loaded logs are shown below and may be out of date.</>}
   </div>}
   {query.data&&<>
    <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-75" aria-live="polite">
     <span>{matching.length} {keyword?'matching of '+items.length+' loaded':'loaded'} {items.length===1?'log':'logs'}</span><span>Newest activity first</span>
    </div>
-   {matching.length===0?<div className="ops-no-tasks"><Clock3 size={24}/><strong>{items.length===0?'No recorded activity':'No matching loaded logs'}</strong><p>{items.length===0?'Try another department or date range.':query.hasNextPage?'Load older activity or change your search.':'Try another search or clear your filters.'}</p></div>:<div className="min-w-0 overflow-hidden rounded-xl border border-slate-500/20">
+   {matching.length===0?<div className="ops-no-tasks"><Clock3 size={24}/><strong>{items.length===0?(unavailable.length||query.error?'No available activity':'No recorded activity'):'No matching loaded logs'}</strong><p>{items.length===0?(unavailable.length||query.error?'Audit history could not be fully verified. Refresh or try another department.':'Try another department or date range.'):query.hasNextPage?'Load older activity or change your search.':'Try another search or clear your filters.'}</p></div>:<div className="min-w-0 overflow-hidden rounded-xl border border-slate-500/20">
     <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_24px] gap-4 border-b border-slate-500/20 bg-slate-500/5 px-4 py-3 text-xs font-semibold opacity-75 lg:grid" aria-hidden="true">
      <span>Action / Department</span><span>Performed by</span><span>Record</span><span>Date &amp; time</span><span/>
     </div>

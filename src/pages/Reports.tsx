@@ -42,7 +42,7 @@ export function Reports(){
 
 const reportViews=[
  {id:'monthly',title:'Occupancy & rates',description:'Occupancy, ADR and RevPAR by business date.',icon:ChartLine,ready:true},
- {id:'channels',title:'Revenue by source',description:'Revenue and booking performance by direct and other booking channels.',icon:GitFork,ready:true},
+ {id:'channels',title:'Revenue by source',description:'What each booking source and direct channel brings in.',icon:GitFork,ready:true},
  {id:'operations',title:'Arrivals & departures',description:'Expected arrivals, due departures and in-house bookings.',icon:ArrowLeftRight,ready:true},
  {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:false},
  {id:'finance',title:'Payments & balances',description:'Daily financial reconciliation, ledger movements and payment checks.',icon:Wallet,ready:true},
@@ -93,7 +93,7 @@ function LiveReports(){
   {admin&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId}/>}
   {admin&&hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&selected.id==='channels'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
+  {admin&&hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId}/>}
  </>;
 }
 
@@ -263,6 +263,161 @@ function MonthlyPerformance({hotelId}:{hotelId:string}){
    </section>
    <p className="text-xs leading-relaxed text-[var(--muted)]">Past nights use checked-in and checked-out booking date ranges. Today and later use confirmed and checked-in bookings and are forecasts. Capacity is current registered rooms less currently active dated blocks; historical inventory changes are not reconstructed. Complimentary nights count toward occupancy. Room revenue here means active nightly folio accommodation charges, not cash receipts or recognized ledger revenue. Missing charges or zero denominators are shown as unavailable. Summary rates are weighted by total room nights, not averages of daily percentages.</p>
   </>}
+ </div>;
+}
+
+const sourceRevenueSchema=z.object({data:z.object({
+ hotelId:z.string(),currency:z.string().regex(/^[A-Z]{3}$/),from:z.iso.date(),to:z.iso.date(),
+ basis:z.enum(['stay','booking']),bookings:z.number().int().nonnegative(),extrasAvailable:z.boolean(),
+ scope:z.literal('operational_accommodation_and_recorded_incidental_charges'),
+ sources:z.array(z.object({
+  source:z.string(),bookings:z.number().int().nonnegative(),unitNights:z.number().int().nonnegative(),
+  forecastNights:z.number().int().nonnegative(),roomRevenueMinor:z.number().int().nullable(),
+  extrasRevenueMinor:z.number().int().nullable(),missingRateCount:z.number().int().nonnegative(),
+ })),
+})});
+type SourceRevenueRow=z.infer<typeof sourceRevenueSchema>['data']['sources'][number];
+const sourceRevenueColumns=[['source','Source'],['bookings','Bookings'],['unitNights','Unit nights'],
+ ['room','Room revenue'],['extras','Extras'],['total','Total'],['adr','ADR'],['share','Share']] as const;
+type SourceRevenueSort=(typeof sourceRevenueColumns)[number][0];
+const sourceNames:Record<string,string>={direct:'Direct',walk_in:'Walk-in',website:'Website',ota:'OTA',
+ agoda:'Agoda',booking_com:'Booking.com',airbnb:'Airbnb',phone:'Phone',email:'Email',facebook:'Facebook',
+ unknown:'Unknown',other:'Other'};
+const sourceName=(source:string)=>Object.prototype.hasOwnProperty.call(sourceNames,source)
+ ?sourceNames[source]!:source.replace(/[_-]+/g,' ').replace(/\b\w/g,letter=>letter.toUpperCase());
+const addRevenue=(a:number|null,b:number|null)=>a===null||b===null?null:a+b;
+function sourceRevenueValue(row:SourceRevenueRow,key:SourceRevenueSort,total:number|null):string|number|null{
+ switch(key){
+  case 'source':return sourceName(row.source);
+  case 'room':return row.roomRevenueMinor;
+  case 'extras':return row.extrasRevenueMinor;
+  case 'total':return addRevenue(row.roomRevenueMinor,row.extrasRevenueMinor);
+  case 'adr':return occupancyRatio(row.roomRevenueMinor,row.unitNights);
+  case 'share':{const amount=addRevenue(row.roomRevenueMinor,row.extrasRevenueMinor);return total===null||amount===null?null:occupancyRatio(amount*100,total);}
+  default:return row[key];
+ }
+}
+function RevenueBySource({hotelId}:{hotelId:string}){
+ const today=hotelToday();
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [basis,setBasis]=useState<'stay'|'booking'>('stay');
+ const [advanced,setAdvanced]=useState(false);
+ const [sort,setSort]=useState<{key:SourceRevenueSort;descending:boolean}>({key:'total',descending:true});
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({
+  queryKey:['live','revenue-by-source',hotelId,basis,from,to],enabled:valid,retry:false,
+  queryFn:async()=>{
+   const {data}=sourceRevenueSchema.parse(await getJson<unknown>(hotelPath('/reports/revenue-by-source'),{from,to,basis}));
+   if(data.hotelId!==hotelId||data.from!==from||data.to!==to||data.basis!==basis)
+    throw new Error('Report does not match the selected property or dates.');
+   return data;
+  },
+ });
+ const data=valid&&!report.isError?report.data:undefined;
+ const rows=data?.sources??[];
+ const room=rows.reduce<number|null>((sum,row)=>addRevenue(sum,row.roomRevenueMinor),0);
+ const extras=data?.extrasAvailable?rows.reduce<number|null>((sum,row)=>addRevenue(sum,row.extrasRevenueMinor),0):null;
+ const total=addRevenue(room,extras);
+ const nights=rows.reduce((sum,row)=>sum+row.unitNights,0);
+ const forecast=rows.reduce((sum,row)=>sum+row.forecastNights,0);
+ const missing=rows.reduce((sum,row)=>sum+row.missingRateCount,0);
+ const money=(amount:number|null)=>amount===null?'—':new Intl.NumberFormat('en-PH',{style:'currency',currency:data?.currency??'PHP'}).format(amount/100);
+ const ordered=[...rows].sort((a,b)=>{
+  const av=sourceRevenueValue(a,sort.key,total),bv=sourceRevenueValue(b,sort.key,total);
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const comparison=typeof av==='string'?av.localeCompare(String(bv)):Number(av)-Number(bv);
+  return sort.descending?-comparison:comparison;
+ });
+ const display=(row:SourceRevenueRow,key:SourceRevenueSort)=>{
+  const value=sourceRevenueValue(row,key,total);
+  if(value===null)return '—';
+  if(typeof value==='string')return value;
+  if(key==='bookings'||key==='unitNights')return value.toLocaleString('en-PH');
+  if(key==='share')return value.toFixed(1)+'%';
+  return money(value);
+ };
+ const exportCsv=()=>{
+  if(!data)return;
+  const safeText=(value:string)=>/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value;
+  const records:(string|number)[][]=[
+   ['Revenue by source - operational charges'],['Hotel',data.hotelId],['Currency',data.currency],
+   ['Date basis',basis==='stay'?'Stay date':'Booking date'],['From',from,'To',to],
+   ['Forecast room nights',forecast],['Not audited revenue or cash receipts; extras use charge-recorded date in stay mode.'],
+   sourceRevenueColumns.map(([,label])=>label),
+   ...ordered.map(row=>sourceRevenueColumns.map(([key])=>{
+    const value=sourceRevenueValue(row,key,total);
+    if(value===null)return 'Unavailable';
+    if(typeof value==='string')return safeText(value);
+    if(key==='bookings'||key==='unitNights')return value;
+    return key==='share'?value.toFixed(2):(value/100).toFixed(2);
+   })),
+  ];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+records.map(row=>row.map(csvEscape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='revenue-by-source-'+basis+'-'+from+'-'+to+'.csv';anchor.click();URL.revokeObjectURL(url);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2">
+   <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+    <span className="sr-only">Date basis</span>
+    <select aria-label="Date basis" value={basis} className="bg-[var(--surface)] text-[var(--text)]" onChange={event=>setBasis(event.target.value==='booking'?'booking':'stay')}>
+     <option value="stay">Stay date</option><option value="booking">Booking date</option>
+    </select>
+   </label>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{
+     const dates=occupancyRange(preset,today),selected=from===dates.from&&to===dates.to;
+     return <button type="button" key={preset} aria-pressed={selected} onClick={()=>setRange(dates)}
+      className={'rounded-md px-3 py-2 text-xs font-medium '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
+   </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>setRange(previous=>({...previous,from:event.target.value}))}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>setRange(previous=>({...previous,to:event.target.value}))}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
+   </div>
+  </div>
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&<>
+   <section aria-label="Revenue by source summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'Total revenue',value:money(total),detail:'Accommodation and extras together'},
+     {title:'Room revenue',value:money(room),detail:nights+' unit nights sold'},
+     {title:'Extras revenue',value:money(extras),detail:basis==='stay'?'Charges recorded in the range':'Charges for selected bookings'},
+     {title:'Bookings',value:data.bookings.toLocaleString('en-PH'),detail:basis==='stay'?'With at least one eligible night in the range':'Created in the range with eligible nights'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p>
+     <p className="my-2 break-words text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   {(forecast>0||missing>0||extras===null)&&<p role="status" className="text-xs leading-relaxed text-[var(--muted)]">
+    {forecast>0&&<span>{forecast} forecast room nights included. </span>}
+    {missing>0&&<span>{missing} nightly rates are missing or currency-mismatched; affected totals are unavailable. </span>}
+    {extras===null&&<span>Extras reporting is incomplete or unavailable.</span>}
+   </p>}
+   <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label="Revenue breakdown by source">
+    <div className="table-scroll"><table className="min-w-[820px]">
+     <thead><tr>{sourceRevenueColumns.map(([key,label])=><th scope="col" key={key} aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(key==='source'?'justify-start':'justify-end')}
+       onClick={()=>setSort(previous=>({key,descending:previous.key===key?!previous.descending:key!=='source'}))}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{ordered.length===0?<tr><td colSpan={8} className="py-8 text-center text-[var(--muted)]">No matching bookings or extras in this date range.</td></tr>:ordered.map(row=><tr key={row.source}>
+      <th scope="row" className="!bg-transparent !font-medium !text-[var(--text)]">{sourceName(row.source)}</th>
+      {sourceRevenueColumns.slice(1).map(([key])=><td key={key} className="text-right tabular-nums">{display(row,key)}</td>)}
+     </tr>)}</tbody>
+    </table></div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Operational accommodation and recorded incidental charges, not recognized accounting revenue or cash receipts. Stay date clips room nights to the selected range and uses the recorded charge date for extras (delivery dates are not captured). Booking date uses the creation cohort and its eligible stay nights and extras. Cancelled and no-show bookings are excluded. Multi-room bookings count once overall; mixed-source groups can appear under multiple sources. ADR uses room revenue divided by unit nights; share uses total revenue across sources. General adjustments and refunds are not classified as extras.</p>
+  </>}
+  <div>
+   <button type="button" className="btn-inline" aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}>{advanced?'Hide':'Show'} booking channel analytics</button>
+  </div>
+  {advanced&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
  </div>;
 }
 

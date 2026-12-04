@@ -4,7 +4,7 @@ import {hotelPath} from './session';
 export type StaffRole='admin'|'front_desk'|'housekeeping'|'maintenance';
 export interface HotelStaffMember{
  userId:string;name:string;email:string;role:StaffRole;isActive:boolean;accountActive:boolean;
- permissions:string[];customPermissions:boolean;customRoleId?:string|null;
+ permissions:string[];customPermissions:boolean;customRoleId?:string|null;isOwner?:boolean;
 }
 export const listHotelStaff=()=>getJson<{data:HotelStaffMember[]}>(hotelPath('/staff'));
 export const createHotelStaffAccount=(name:string,email:string,role:StaffRole,password:string,passwordConfirmation:string)=>
@@ -38,7 +38,7 @@ export const revokeStaffInvitation=(id:string)=>
  requestJson<{message:string}>(hotelPath('/staff/invitations/'+encodeURIComponent(id)+'/revoke'),{method:'PATCH'});
 
 export interface RolePermissionProfile{
- key:StaffRole;label:string;description:string;permissions:string[];editablePermissions:string[];customEditablePermissions?:string[];activeStaff:number;
+ key:StaffRole;label:string;description:string;permissions:string[];editablePermissions:string[];customEditablePermissions?:string[];defaultEditablePermissions?:string[];defaultRevision?:number;activeStaff:number;
 }
 export interface HotelRolePermissions{
  roles:RolePermissionProfile[];
@@ -66,3 +66,6 @@ export interface RoleAuditEvent{
  before:HotelCustomRole|null;after:HotelCustomRole|null;createdAt:string;
 }
 export const getHotelRoleHistory=(page=1)=>getJson<{data:RoleAuditEvent[];meta:{page:number;totalPages:number;total:number}}>(hotelPath('/staff/roles/history'),{page});
+
+export const updateHotelRoleDefault=(baseRole:CustomRoleBase,body:{permissions:string[];expectedRevision:number})=>
+ requestJson<{data:{permissions:string[];revision:number}}>(hotelPath('/staff/role-defaults/'+encodeURIComponent(baseRole)),{method:'PATCH',body});

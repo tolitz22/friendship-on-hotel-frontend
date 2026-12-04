@@ -1,10 +1,11 @@
 import './HotelSettings.css';
 import {WebsiteSettings} from '../components/WebsiteSettings';
+import {initialSettingsSection,visibleSettingsGroups,websiteSectionFor,type SettingsSection} from '../features/settings/settingsNavigation';
 import {prepareHotelLogo,saveHotelLogo,useHotelLogo} from '../api/hotelLogo';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link,useSearch} from '@tanstack/react-router';
-import {Building2,BedDouble,ShieldCheck,Globe,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
+import {Building2,BedDouble,Plus,Save,X,Pencil,CalendarClock,Users,ReceiptText,ArrowRight} from 'lucide-react';
 import {useLiveCatalogSummary,useLiveProperty,useLiveRoomTypes} from '../api/liveCatalogQueries';
 import {CatalogCreateDialog,type CatalogCreateMode} from '../components/CatalogCreateDialog';
 import {CatalogEditDialog} from '../components/CatalogEditDialog';
@@ -27,11 +28,13 @@ const normalizeProfile=(draft:UpdateHotelProfileInput):UpdateHotelProfileInput=>
 });
 export function LiveSettings(){
  const {hotelId,user}=useHotelAuth();
- const {request:websiteRequest,hotel:requestedHotel,section:websiteSection}=useSearch({from:'/settings'});
+ const {request:websiteRequest,hotel:requestedHotel,section:requestedSection}=useSearch({from:'/settings'});
  const focusedRequest=requestedHotel===hotelId?websiteRequest:undefined;
- const focusedCancellation=focusedRequest&&websiteSection==='cancellations'?focusedRequest:undefined;
+ const focusedCancellation=focusedRequest&&requestedSection==='cancellations'?focusedRequest:undefined;
  const queryClient=useQueryClient();
- const [tab,setTab]=useState<'general'|'rooms'|'policies'|'website'>('general');
+ const [section,setSection]=useState<SettingsSection>(()=>initialSettingsSection(focusedRequest,focusedCancellation));
+ const websiteSection=websiteSectionFor(section);
+ const tab=websiteSection?'website':section;
  const [editingProfile,setEditingProfile]=useState(false);
  const [profile,setProfile]=useState<UpdateHotelProfileInput|null>(null);
  const [saving,setSaving]=useState(false);
@@ -39,7 +42,7 @@ export function LiveSettings(){
  const [profileNotice,setProfileNotice]=useState('');
  const [createMode,setCreateMode]=useState<CatalogCreateMode|null>(null);
  const [editingType,setEditingType]=useState<LiveRoomType|null>(null);
- useEffect(()=>{setTab(focusedRequest?'website':'general');setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId,focusedRequest,focusedCancellation]);
+ useEffect(()=>{setSection(initialSettingsSection(focusedRequest,focusedCancellation));setCreateMode(null);setEditingType(null);setEditingProfile(false);setProfile(null);setProfileError('');setProfileNotice('');},[hotelId,focusedRequest,focusedCancellation]);
  const admin=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const roomTypes=useLiveRoomTypes();
  const property=useLiveProperty();
@@ -79,14 +82,20 @@ export function LiveSettings(){
    if(currentHotel===hotelId)setProfileError(cause instanceof Error?cause.message:'Could not save hotel details.');
   }finally{setSaving(false);}
  }
+ const groups=visibleSettingsGroups(admin);
  return <div className="hotel-settings-workspace">
+ <aside className="hs-sidebar" aria-label="Hotel settings navigation">
+  <div className="hs-sidebar-title"><strong>Settings</strong><small>{hotel?.name??'Hotel workspace'}</small></div>
+  <nav className="hs-sidebar-nav" aria-label="Hotel settings sections">
+   {groups.map(group=><div className="hs-nav-group" key={group.label}><p>{group.label}</p>{group.items.map(item=><button type="button" key={item.id} aria-current={section===item.id?'page':undefined} onClick={()=>setSection(item.id)}>{item.label}</button>)}</div>)}
+  </nav>
+  <label className="hs-mobile-selector">Settings section<select value={section} onChange={event=>setSection(event.target.value as SettingsSection)}>{groups.map(group=><optgroup label={group.label} key={group.label}>{group.items.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}</optgroup>)}</select></label>
+ </aside>
+ <div className="hs-content">
  <Heading title="Hotel settings" description="Manage your property, rooms and operating policies." action={admin&&tab==='rooms'?<div className="catalog-actions"><button type="button" className="btn-inline" onClick={()=>setCreateMode('type')}><Plus size={16}/> Room type</button><button type="button" className="btn-primary" onClick={()=>setCreateMode('room')}><Plus size={16}/> Add room</button></div>:undefined}/>
  <QueryFeedback loading={property.isPending||catalog.isPending} error={property.error??catalog.error??roomTypes.error}/>
  {hotel&&data&&<>
- <div className="settings-summary"><div><Building2 size={19}/><span>Property</span><strong>{hotel.name}</strong></div>
- <div><BedDouble size={19}/><span>Registered rooms</span><strong>{data.totalRooms}</strong></div>
- <div><ShieldCheck size={19}/><span>Currency</span><strong>{hotel.currency}</strong></div></div>
- <nav className="hs-tabs" aria-label="Hotel settings sections">{([{id:'general',label:'General',Icon:Building2},{id:'rooms',label:'Rooms & floors',Icon:BedDouble},{id:'policies',label:'Policies',Icon:ShieldCheck},{id:'website',label:'Website',Icon:Globe}] as const).filter(item=>item.id!=='website'||admin).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={18}/>{label}</button>)}</nav>
+ {tab==='general'&&<div className="hs-property-context"><span><Building2 size={15}/> {hotel.name}</span><span><BedDouble size={15}/> {data.totalRooms} registered rooms</span><span>{hotel.currency}</span></div>}
  <div className="hs-general" hidden={tab!=='general'}>
  {hotelId&&<HotelBranding key={hotelId} hotelId={hotelId} admin={admin}/>}
  <section className="hotel-settings-profile" aria-labelledby="hotel-profile-title">
@@ -136,7 +145,7 @@ export function LiveSettings(){
   </div>
  </section>
  </div>
- {tab==='website'&&admin&&hotelId&&<WebsiteSettings key={hotelId+':'+(focusedRequest??'')+':'+(focusedCancellation??'')} requestId={focusedCancellation?undefined:focusedRequest} cancellationId={focusedCancellation} hotelId={hotelId} internalName={hotel.name} roomTypes={roomTypes.data?.data??[]} roomsLoading={roomTypes.isPending}/>}
+ {websiteSection&&admin&&hotelId&&<WebsiteSettings section={websiteSection} key={hotelId+':'+(focusedRequest??'')+':'+(focusedCancellation??'')} requestId={focusedCancellation?undefined:focusedRequest} cancellationId={focusedCancellation} hotelId={hotelId} internalName={hotel.name} roomTypes={roomTypes.data?.data??[]} roomsLoading={roomTypes.isPending}/>}
  <div className="hs-section" hidden={tab!=='policies'}>
  <section className="hotel-settings-links" aria-label="Operational settings">
   <h3>Operational settings</h3>
@@ -162,6 +171,7 @@ export function LiveSettings(){
  </>}
  {editingType&&admin&&<CatalogEditDialog key={'edit-'+hotelId+'-'+editingType.id} target={{kind:'room_type',record:editingType}} roomTypes={roomTypes.data?.data??[]} onClose={()=>setEditingType(null)} onSaved={()=>setEditingType(null)}/>}
  {createMode&&admin&&<CatalogCreateDialog key={hotelId+'-'+createMode} mode={createMode} roomTypes={roomTypes.data?.data??[]} onClose={()=>setCreateMode(null)} onCreated={()=>setCreateMode(null)}/>}
+ </div>
  </div>;
 }
 

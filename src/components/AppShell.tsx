@@ -5,6 +5,7 @@ import {MessageCircle,Home,UserRound} from 'lucide-react';
 import '../features/housekeeping/minimalMobile.css';
 import './FloatingMessages.css';
 import './AdminTopbar.css';
+import './SettingsShell.css';
 import {requestedNotificationHotel} from '../features/notifications/pushNavigation';
 import {StaffNotifications} from './StaffNotifications';
 import {HousekeepingInstallHelp} from './HousekeepingInstallHelp';
@@ -99,6 +100,9 @@ export function AppShell(){
  const [notificationPromptHost,setNotificationPromptHost]=useState<HTMLDivElement|null>(null);
  const pathname=useRouterState({select:s=>s.location.pathname});
  const search=useRouterState({select:s=>s.location.searchStr});
+ const settingsWorkspace=dataMode==='api'&&pathname.replace(/\/+$/,'')==='/settings';
+ const [settingsRailExpanded,setSettingsRailExpanded]=useState(false);
+ useEffect(()=>{if(!settingsWorkspace)setSettingsRailExpanded(false);},[settingsWorkspace]);
  const current=pathname.startsWith('/guests/')?'Customer stays':pathname.startsWith('/expenses/')?'Expense voucher':all.find(item=>item.to===pathname)?.label??'Overview';
  const role=selectedRole(user?.hotels,hotelId);
  const effectivePermissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
@@ -211,12 +215,12 @@ export function AppShell(){
    section==='management'?workspace.management.includes(item.to):
    workspace.advanced.includes(item.to))))
   .map(({to,label,icon:Icon})=><Link key={to} to={to} activeOptions={{exact:true}} onClick={open?closeNavigation:undefined}
-   aria-current={pathname===to?'page':undefined}
+   title={label} aria-current={pathname===to?'page':undefined}
    className={'nav-link'+(pathname===to||to==='/expenses'&&pathname.startsWith('/expenses/')?' active':'')}>
    <Icon size={18} aria-hidden="true"/><span>{dataMode==='api'&&role==='housekeeping'?(to==='/'?'My dashboard':to==='/housekeeping'?'My tasks':to==='/rooms'?'Room status':label):label}{to==='/messages'&&unreadMessages>0?' ('+unreadMessages+')':''}</span>
   </Link>);
 
- return <div className={'app-layout'+(housekeepingMobile?' housekeeping-shell':receptionMobile?' reception-shell':adminLive?' admin-shell':'')}>
+ return <div className={'app-layout'+(housekeepingMobile?' housekeeping-shell':receptionMobile?' reception-shell':adminLive?' admin-shell':'')+(settingsWorkspace?' settings-shell'+(!settingsRailExpanded?' settings-shell-compact':''):'')}>
   {open&&<div className="mobile-overlay" aria-hidden="true" onClick={closeNavigation}/>}
   <aside id="workspace-sidebar" className={'sidebar'+(open?' sidebar-open':'')}
    role={open?'dialog':undefined} aria-modal={open||undefined}
@@ -225,7 +229,12 @@ export function AppShell(){
     <div><strong>FRIENDSHIP</strong><span>ON HOTEL · PMS</span></div>
     <button ref={closeButton} type="button" className="close-mobile" aria-label="Close menu" onClick={closeNavigation}><X size={20}/></button>
    </div>
-   <nav aria-label="Hotel workspace navigation" className="workspace-nav">
+   {settingsWorkspace&&<button type="button" className="settings-rail-toggle" title={settingsRailExpanded?'Collapse main navigation':'Expand main navigation'} aria-label={settingsRailExpanded?'Collapse main navigation':'Expand main navigation'} aria-expanded={settingsRailExpanded} aria-controls="settings-full-navigation" onClick={()=>setSettingsRailExpanded(v=>!v)}><Menu size={19}/></button>}
+   {settingsWorkspace&&<nav className="settings-icon-rail" aria-label="Main navigation">
+    {renderNav(primaryDaily,'daily')}
+    {renderNav(administration.filter(item=>item.to==='/settings'),'management')}
+   </nav>}
+   <nav id="settings-full-navigation" aria-label="Hotel workspace navigation" className="workspace-nav">
     <p className="nav-heading">{dataMode==='api'?workspace.label.toUpperCase()+' WORKSPACE':'DAILY OPERATIONS'}</p>
     {dataMode==='api'&&role==='housekeeping'?renderNav(workspace.daily.flatMap(path=>daily.filter(item=>item.to===path)),'daily'):renderNav(primaryDaily,'daily')}
     {(dataMode==='mock'||role!=='housekeeping'&&secondaryDaily.some(item=>workspace.daily.includes(item.to)))&&<>
@@ -296,7 +305,7 @@ export function AppShell(){
      {adminLive&&<details className="admin-profile" ref={adminProfile} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}><summary><UserAvatar src={avatarSrc} name={user?.name??'Manager'} className="admin-profile-avatar"/><span>{user?.name??'Manager'}</span><ChevronDown size={15}/></summary><div className="admin-profile-menu"><button type="button" onClick={openAvatar}><UserRound size={16}/> My profile</button><Link to="/change-password" onClick={()=>{if(adminProfile.current)adminProfile.current.open=false;}}><ShieldCheck size={16}/> Account security</Link><button type="button" onClick={()=>{toggle();if(adminProfile.current)adminProfile.current.open=false;}}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>} {theme==='light'?'Dark mode':'Light mode'}</button><button type="button" disabled={pending} onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button></div></details>}
     </div>
    </header>
-   {dataMode==='api'&&!(adminLive&&pathname==='/')&&<div className="workflow-shortcuts" aria-label="Related actions">
+   {dataMode==='api'&&!settingsWorkspace&&!(adminLive&&pathname==='/')&&<div className="workflow-shortcuts" aria-label="Related actions">
     <span>RELATED</span>
     {pathname==='/group-reservations'?<>
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}

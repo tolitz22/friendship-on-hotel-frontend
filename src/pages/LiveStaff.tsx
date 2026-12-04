@@ -10,11 +10,14 @@ import {Heading,Panel} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {ReadableAuditEvent} from '../components/ReadableAuditEvent';
 
+const permissionGroups=['Dashboard','Bookings','Calendar and Availability','Finances','Reports','Settings'];
 const roles:StaffRole[]=['front_desk','housekeeping','maintenance','admin'];
 const roleName:Record<StaffRole,string>={front_desk:'Front Desk',housekeeping:'Housekeeping',maintenance:'Maintenance',admin:'Manager'};
 type StaffChange={userId:string;name:string;previousRole:StaffRole;previousActive:boolean;role:StaffRole;isActive:boolean};
 type PermissionEdit={userId:string;name:string;role:StaffRole;original:string[];selected:string[]};
 const permissionNeeds:Record<string,string[]>={
+ 'guest.create':['guest.read'],
+ 'reimbursement.submit':['reimbursement.read_own'],
  'booking.create':['guest.read','reservation.read'],
  'booking.assign_room':['reservation.read'],
  'booking.check_in':['reservation.read'],
@@ -78,9 +81,10 @@ export function LiveStaff(){
  const [staffFilter,setStaffFilter]=useState<'all'|'active'|'inactive'>('all');
  const [proposed,setProposed]=useState<StaffChange|null>(null);
  const [permissionEdit,setPermissionEdit]=useState<PermissionEdit|null>(null);
+ const [permissionSearch,setPermissionSearch]=useState('');
  const history=useQuery({queryKey:['hotel-staff-history',hotelId],queryFn:getHotelStaffHistory,enabled:admin&&historyOpen});
  const profile=roleProfiles.data?.data.roles.find(item=>item.key===viewRole);
- const profileGroups=Array.from(new Set(roleProfiles.data?.data.capabilities.map(item=>item.group)??[]));
+ const profileGroups=permissionGroups;
  useEffect(()=>{
   setEmail('');setInviteEmail('');setInviteName('');setError('');setNotice('');
   setManualName('');setManualEmail('');setManualRole('front_desk');
@@ -116,12 +120,13 @@ export function LiveStaff(){
   if(member.role==='admin'||member.userId===user?.id||saving)return;
   setError('');setNotice('');
   setSelectedStaffId(null);
+  setPermissionSearch('');
   setPermissionEdit({userId:member.userId,name:member.name,role:member.role,
    original:[...member.permissions],selected:[...member.permissions]});
  };
- const changePermission=(key:string,checked:boolean)=>
+ const changePermissions=(keys:string[],checked:boolean)=>
   setPermissionEdit(current=>current?{...current,
-   selected:updatePermissionSet(current.selected,key,checked)}:null);
+   selected:keys.reduce((selected,key)=>updatePermissionSet(selected,key,checked),current.selected)}:null);
  async function savePermissions(){
   if(!permissionEdit||!admin||saving||!hotelId)return;
   const current=permissionEdit;
@@ -277,11 +282,13 @@ export function LiveStaff(){
      <div className="table-scroll"><table>
       <thead><tr><th>Area</th><th>Action</th><th>{profile.label} access</th></tr></thead>
       <tbody>
-       {profileGroups.flatMap(group=>(roleProfiles.data?.data.capabilities??[])
-        .filter(item=>item.group===group).map(item=><tr key={item.key}>
+       {profileGroups.flatMap(group=>{
+        const items=(roleProfiles.data?.data.capabilities??[]).filter(item=>item.group===group);
+        return items.length?items.map(item=><tr key={item.key}>
          <td>{group}</td><td>{item.label}</td>
          <td>{profile.permissions.includes(item.key)?'Allowed':'Not allowed'}</td>
-        </tr>))}
+        </tr>):[<tr key={group}><td>{group}</td><td colSpan={2}>No individually configurable permissions</td></tr>];
+       })}
       </tbody>
      </table></div>
     </div>}
@@ -476,7 +483,7 @@ export function LiveStaff(){
    </section>
   </div>}
   {permissionEdit&&<div className="guest-modal-backdrop" role="presentation">
-   <section className="guest-modal" role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title">
+   <section className="guest-modal" style={{width:'min(760px, 94vw)',maxWidth:'94vw'}} role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title">
     <div className="catalog-modal-heading">
      <h3 id="staff-permissions-title">Edit employee permissions</h3>
      <button type="button" className="icon-btn" aria-label="Close permission editor"
@@ -489,18 +496,38 @@ export function LiveStaff(){
     {roleProfiles.data&&(()=>{
      const allowed=roleProfiles.data.data.roles.find(item=>item.key===permissionEdit.role)?.editablePermissions??[];
      const labels=new Map(roleProfiles.data.data.capabilities.map(item=>[item.key,item]));
-     const groups=Array.from(new Set(allowed.map(key=>labels.get(key)?.group??'Other operational access')));
-     return <div className="table-scroll">
-      {groups.map(group=><fieldset key={group} disabled={saving!==null}>
-       <legend><strong>{group}</strong></legend>
-       {allowed.filter(key=>(labels.get(key)?.group??'Other operational access')===group).map(key=>
-        <label key={key} className="guest-info" style={{display:'flex',gap:8,alignItems:'center',margin:'8px 0'}}>
-         <input type="checkbox" checked={permissionEdit.selected.includes(key)}
-          onChange={event=>changePermission(key,event.target.checked)}/>
-         <span>{labels.get(key)?.label??key}</span>
-        </label>)}
-      </fieldset>)}
-     </div>;
+     const term=permissionSearch.trim().toLowerCase();
+     const selectedCount=allowed.filter(key=>permissionEdit.selected.includes(key)).length;
+     const allSelected=allowed.length>0&&selectedCount===allowed.length;
+     return <>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',justifyContent:'space-between'}}>
+       <div aria-live="polite"><strong>Permissions</strong><div className="guest-info">{selectedCount} of {allowed.length} selected</div></div>
+       <input aria-label="Search permissions" placeholder="Search permissions" value={permissionSearch} onChange={event=>setPermissionSearch(event.target.value)}/>
+       <button type="button" className="btn-inline" disabled={saving!==null||!allowed.length} onClick={()=>changePermissions(allowed,!allSelected)}>{allSelected?'Clear all':'Select all'}</button>
+      </div>
+      <div style={{maxHeight:'45vh',overflowY:'auto',display:'grid',gap:12}}>
+       {permissionGroups.map(group=>{
+        const keys=allowed.filter(key=>labels.get(key)?.group===group);
+        const visible=keys.filter(key=>!term||group.toLowerCase().includes(term)||key.toLowerCase().includes(term)||(labels.get(key)?.label??'').toLowerCase().includes(term));
+        if(term&&!visible.length)return null;
+        const count=keys.filter(key=>permissionEdit.selected.includes(key)).length;
+        const full=keys.length>0&&count===keys.length;
+        return <fieldset key={group} disabled={saving!==null} style={{minWidth:0,margin:0,padding:10,borderRadius:8}}>
+         <legend><strong>{group}</strong> <small>{count}/{keys.length}</small></legend>
+         {keys.length>0?<><div style={{display:'flex',justifyContent:'flex-end'}}>
+          <button type="button" className="btn-inline" onClick={()=>changePermissions(keys,!full)}>{full?'Clear group':'Select all'}</button>
+         </div>
+         <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,240px),1fr))',gap:6}}>
+          {visible.map(key=><label key={key} className="guest-info" style={{display:'flex',gap:8,alignItems:'center',padding:'8px 4px',margin:0,cursor:'pointer'}}>
+           <input type="checkbox" checked={permissionEdit.selected.includes(key)} onChange={event=>changePermissions([key],event.target.checked)}/>
+           <span>{labels.get(key)?.label??key}</span>
+          </label>)}
+         </div></>:<p className="guest-info">No individually configurable permissions for this role.</p>}
+        </fieldset>;
+       })}
+       {term&&!allowed.some(key=>key.toLowerCase().includes(term)||(labels.get(key)?.label??'').toLowerCase().includes(term)||(labels.get(key)?.group??'').toLowerCase().includes(term))&&<p className="guest-info">No matching permissions.</p>}
+      </div>
+     </>;
     })()}
     <div className="guest-modal-actions">
      <button type="button" className="btn-inline" disabled={saving!==null}

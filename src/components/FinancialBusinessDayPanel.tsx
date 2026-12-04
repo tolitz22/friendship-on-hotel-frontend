@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {Link} from '@tanstack/react-router';
 import {useEffect,useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -170,7 +171,7 @@ export function FinancialBusinessDayPanel({selectedDate,query,onSelectDate}:{sel
     :dateMatches&&<div className="night-audit-issues" role="status"><h4><AlertTriangle size={17}/> Complete these items before closing</h4>
      <ul>
       {data.blockers.map(item=><li key={item}>{item}</li>)}
-      {data.openShiftIds?.map(shift=><li key={shift}><Link to="/cashier-shifts" search={{hotel:hotelId??undefined,shift}}>Open cashier shift #{shift}</Link></li>)}
+      {cashierShiftsEnabled&&data.openShiftIds?.map(shift=><li key={shift}><Link to="/cashier-shifts" search={{hotel:hotelId??undefined,shift}}>Open cashier shift #{shift}</Link></li>)}
      </ul></div>}
       {dateMatches&&(data.unresolvedNoShowCount??0)>0&&<div className="night-audit-issues">
        <strong>No-show financial reviews ({data.unresolvedNoShowCount})</strong>

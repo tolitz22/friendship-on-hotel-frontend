@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useEffect,useState} from 'react';
 import {Link,useNavigate,useSearch} from '@tanstack/react-router';
 import {
@@ -53,7 +54,7 @@ function LiveBilling(){
    <div><span className="rr-eyebrow">GUEST ACCOUNTS · CASHIERING</span>
     <Heading title="Guest billing" description="Find a guest, review their bill, and manage payments or checkout statements."/></div>
    <div className="billing-header-actions">
-    <Link to="/cashier-shifts" className="rr-secondary-action"><Banknote size={16}/> Cashier shifts</Link>
+    {cashierShiftsEnabled&&<Link to="/cashier-shifts" className="rr-secondary-action"><Banknote size={16}/> Cashier shifts</Link>}
     <Link to="/reservations" className="rr-secondary-action"><ClipboardList size={16}/> Bookings</Link>
    </div>
   </div>}
@@ -148,8 +149,8 @@ function LiveBilling(){
      <ArrowRight size={15} style={{transform:'rotate(180deg)'}}/> Guest accounts
     </button>
     <span>Guest billing</span>
-    <Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined,action:requestedAction==='checkout'?'checkout':undefined}}
-     className="btn-inline">Cashier shifts <ArrowRight size={14}/></Link>
+    {cashierShiftsEnabled&&<Link to="/cashier-shifts" search={{booking:selectedId,hotel:hotelId??undefined,action:requestedAction==='checkout'?'checkout':undefined}}
+     className="btn-inline">Cashier shifts <ArrowRight size={14}/></Link>}
    </div>
    <p className="billing-guidance">Room account · payment actions apply only to this room. Consolidated payment collection is not yet enabled.</p>
    <SettlementPanel key={hotelId+'-'+selectedId} bookingId={selectedId} requestedAction={requestedAction} requestedPayment={requestedPayment}/>

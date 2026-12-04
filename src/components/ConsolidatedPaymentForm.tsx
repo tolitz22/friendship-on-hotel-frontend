@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {formatBillingMoney,parseBillingAmount} from '../api/billing';
@@ -29,7 +30,7 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
   try{
    let input=attempt;
    if(!input){
-    const shift=method==='cash'?await currentCollectionShift(hotelId):null;
+    const shift=method==='cash'&&cashierShiftsEnabled?await currentCollectionShift(hotelId):null;
     if(method==='cash'&&!shift&&!preview.meta.shiftlessCashEnabled)throw new Error('Open your cashier shift before collecting cash.');
     if(shift&&shift.currency!==currency)throw new Error('Cashier shift currency differs from this bill.');
     input={requestKey:crypto.randomUUID(),method,reference:reference.trim()||'CASH-'+crypto.randomUUID(),amountMinor:preview.data.amountMinor,currency,previewFingerprint:preview.data.previewFingerprint,...(shift?{shiftId:Number(shift.id)}:{})};

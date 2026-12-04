@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useEffect,useRef,useState} from 'react';
 import {ExpensePayoutModal} from '../components/ExpensePayoutModal';
 import {useCurrentCashierShift} from '../api/cashierShifts';
@@ -34,7 +35,7 @@ function Register({hotel,date,recordPath,onRecordClosed}:{hotel:string;date?:str
  const [filters,setFilters]=useState<ExpenseFilters>(returnedFilters??{page:1,...(date?{from:date,to:date}:{})});
  const list=useExpenses(hotel,true,filters);
  const postingEnabled=list.data?.postingEnabled===true;
- const currentShift=useCurrentCashierShift(postingEnabled&&recordPath==='drawer');
+ const currentShift=useCurrentCashierShift(cashierShiftsEnabled&&postingEnabled&&recordPath==='drawer');
  const shift=currentShift.data;
  const payoutAvailable=postingEnabled&&currentShift.isSuccess&&shift?.hotelId===hotel&&
   shift.cashierId===user?.id&&shift.expensePostingEnabled===true;
@@ -188,7 +189,7 @@ function ExpensesWorkspace({hotel,date,tab,recordRequested=false}:{hotel:string;
      {path:'direct',view:'expenses',label:'Hotel bank account or card paid',hint:'Already paid using hotel funds outside the drawer.',Icon:CreditCard},
      {path:'claim',view:'reimbursements',label:'I paid with my own money',hint:'Submit an employee reimbursement claim.',Icon:UserRound},
      {path:'bill',view:'bills',label:'Supplier hasn’t been paid yet',hint:'Record an unpaid supplier invoice.',Icon:FileText},
-    ] as const).map(({path,view,label,hint,Icon})=><button key={path} type="button" className="btn-inline" aria-label={label} onClick={()=>record(path,view)} style={{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',whiteSpace:'normal',padding:12}}>
+    ] as const).filter(option=>cashierShiftsEnabled||option.path!=='drawer').map(({path,view,label,hint,Icon})=><button key={path} type="button" className="btn-inline" aria-label={label} onClick={()=>record(path,view)} style={{display:'flex',alignItems:'center',gap:12,width:'100%',textAlign:'left',whiteSpace:'normal',padding:12}}>
      <Icon size={20} aria-hidden="true"/><span style={{flex:1}}><strong style={{display:'block'}}>{label}</strong><small className="desk-muted">{hint}</small></span><ChevronRight size={18} aria-hidden="true"/>
     </button>)}
    </div>

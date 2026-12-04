@@ -1,3 +1,6 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
+import {previewPayment,recordCollection} from '../api/consolidatedPayment';
+import type {PaymentPreview,CollectionInput} from '../api/consolidatedPayment';
 import {useEffect,useRef,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {AlertTriangle,ArrowRight,Banknote,CheckCircle2,CreditCard,Info,RefreshCw} from 'lucide-react';
@@ -29,7 +32,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const [showShiftSetup,setShowShiftSetup]=useState(!compact);
  const [amount,setAmount]=useState(()=>currency==='PHP'&&(initialAmountMinor??(checkoutContext?recordedDifferenceMinor:0))>0?((initialAmountMinor??recordedDifferenceMinor)/100).toFixed(2):'');
  const [tendered,setTendered]=useState('');
- const trackTender=!compact;
+ const trackTender=cashierShiftsEnabled&&!compact;
  const [bankReference,setBankReference]=useState('');
  const [openingFloat,setOpeningFloat]=useState('0.00');
  const [confirmed,setConfirmed]=useState(false);
@@ -43,7 +46,8 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const [error,setError]=useState('');
  const idempotencyKey=useRef(crypto.randomUUID());
  const receiptReference=useRef(makeReference());
- const shift=useCurrentCashierShift(!!allowed&&!signed);
+ const shift=useCurrentCashierShift(cashierShiftsEnabled&&!!allowed&&!signed);
+ const shiftlessAttempt=useRef<{preview:PaymentPreview;input:CollectionInput}|null>(null);
  const amountMinor=currency==='PHP'?parseBillingAmount(amount):null;
  const safety=usePaymentSafety(bookingId,method==='cash'?'cash':'bank_transfer',amountMinor);
  const groupSummary=useGroupFinancialSummary(groupId??'');
@@ -67,11 +71,12 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
  const overDifference=amountMinor!==null&&recordedDifferenceMinor>0&&amountMinor>recordedDifferenceMinor;
  const canSubmit=methodChosen&&!!hotelId&&!!allowed&&!signed&&!busy&&amountMinor!==null&&confirmed
   &&(groupId?groupReady&&amountMinor<=groupDue:safety.isSuccess&&(!potentialDuplicate||allowSecond))&&(
-  method==='cash'?shift.isSuccess&&!shift.isFetching&&!!shift.data&&shift.data.status==='open'
-   &&shift.data.cashTenderTrackingSupported&&changeMinor!==null:
+  method==='cash'?(!cashierShiftsEnabled|| (shift.isSuccess&&!shift.isFetching&&!!shift.data&&shift.data.status==='open'
+   &&shift.data.cashTenderTrackingSupported&&changeMinor!==null)):
   manager&&bankReference.trim().length>=3
  );
  const resetAttempt=()=>{
+  shiftlessAttempt.current=null;
   idempotencyKey.current=crypto.randomUUID();
   receiptReference.current=makeReference();
   setConfirmed(false);setNotice('');setPaymentSaved(false);setError('');
@@ -111,7 +116,22 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   let cashConfirmed=false;
   setBusy(true);setError('');setNotice('');
   try{
-   if(groupId){
+   if(method==='cash'&&!cashierShiftsEnabled){
+    if(potentialDuplicate)throw new Error('Review the existing matching payment before using consolidated cash collection.');
+    let attempt=shiftlessAttempt.current;
+    if(!attempt){
+     const preview=await previewPayment(hotelId,bookingId,amountMinor,currency);
+     if(!preview.meta.collectionEnabled||!preview.meta.shiftlessCashEnabled||!preview.data.canCollect||!preview.data.previewFingerprint)throw new Error(preview.data.blockers.join(' ')||'Shift-free cash collection is unavailable.');
+     if(!groupId&&preview.data.rooms.length!==1)throw new Error('Use Take payment on the combined booking bill to collect cash for multiple rooms.');
+     attempt={preview,input:{requestKey,reference:receiptReference.current,method:'cash',amountMinor,currency,previewFingerprint:preview.data.previewFingerprint}};
+     shiftlessAttempt.current=attempt;
+    }
+    const result=await recordCollection(hotelId,bookingId,attempt.input,attempt.preview);
+    if(readSession().hotelId!==hotelId)return;
+    cashConfirmed=result.roomPayments.every(row=>row.status==='staff_confirmed');
+    setNotice('Cash receipt '+result.reference+' recorded: '+formatBillingMoney(amountMinor,currency)+(cashConfirmed?'. Payment accepted.':'. Review the recorded payment before collecting again.'));
+    shiftlessAttempt.current=null;
+   }else if(groupId){
     if(method==='cash'&&(!shift.data||changeMinor===null))return;
     const result=await recordGroupPayment(hotelId,groupId,{requestKey,reference:method==='cash'?receiptReference.current:bankReference.trim(),method:method==='cash'?'cash':'bank_transfer',amountMinor,...(method==='cash'?{shiftId:Number(shift.data!.id),cashTenderedMinor:tenderedMinor!,changeGivenMinor:changeMinor!}:{})});
     if(readSession().hotelId!==hotelId)return;
@@ -167,7 +187,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
     disabled={busy||!manager} onClick={()=>{setMethod('bank');setMethodChosen(true);resetAttempt();}}>
     <CreditCard size={18}/> Bank transfer {manager?'':'· manager only'}</button>
   </div>
-  {methodChosen&&method==='cash'&&<div className="billing-shift-status">
+  {cashierShiftsEnabled&&methodChosen&&method==='cash'&&<div className="billing-shift-status">
    {shift.isPending?<p>Checking your cash drawer…</p>:
     shift.isError?<div role="alert"><AlertTriangle size={17}/>
      <span>Unable to check your cashier shift. Cash collection is disabled until it loads.</span>
@@ -192,12 +212,12 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
      </>}
     </div>}
   </div>}
-  {methodChosen&&method==='cash'&&shift.data&&!shift.data.cashTenderTrackingSupported&&
+  {cashierShiftsEnabled&&methodChosen&&method==='cash'&&shift.data&&!shift.data.cashTenderTrackingSupported&&
    <p role="alert" className="billing-payment-caution"><AlertTriangle size={16}/>
     Cash payment entry is paused while the hotel backend deploys tender-and-change tracking.
     Refresh after the backend migration has completed; do not submit the receipt again until it confirms support.
    </p>}
-  {methodChosen&&(method!=='cash'||!!shift.data)&&<div className="billing-payment-fields">
+  {methodChosen&&(method!=='cash'||!cashierShiftsEnabled||!!shift.data)&&<div className="billing-payment-fields">
    {method==='bank'&&<label>Bank transfer reference
     <input className="wizard-input" disabled={busy} value={bankReference}
      placeholder="Reference shown on the transfer evidence" maxLength={120}
@@ -281,7 +301,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
    </button>}
    {(!compact||method==='bank'||trackTender)&&<p className="billing-payment-explanation"><Info size={15}/>
     {method==='cash'
-     ?'Your receipt saves the cash given, change returned and net collected amount. The guest payment is recorded immediately; cash counting and independent drawer reconciliation happen separately at shift close.'
+     ?(cashierShiftsEnabled?'Your receipt saves the cash given, change returned and net collected amount. The guest payment is recorded immediately; cash counting and independent drawer reconciliation happen separately at shift close.':'The received payment is recorded against the guest bill under your staff account.')
      :'Recording a transfer reference does not confirm that the money reached the hotel’s bank account.'}</p>}
   </div>}
   {compact&&<div className="compact-payment-actions"><button type="button" className="btn-inline" disabled={busy} onClick={onCancel}>Cancel</button><button type="button" className="btn-primary" disabled={!canSubmit} onClick={()=>void submitPayment()}>{busy?'Recording…':'Take payment'}</button></div>}

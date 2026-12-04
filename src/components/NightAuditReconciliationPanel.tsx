@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {Link} from '@tanstack/react-router';
 import {useState} from 'react';
 import {AlertTriangle,CheckCircle2,Download,RefreshCw} from 'lucide-react';
@@ -10,7 +11,7 @@ function money(amount:number|null,currency:string){
  if(amount===null)return 'Not verified';
  return new Intl.NumberFormat('en-PH',{style:'currency',currency}).format(amount/100);
 }
-const reconciliationViews=[['summary','Overview'],['ledger','Ledger & cash'],['expenses','Expenses'],['noShow','No-shows'],['evidence','Audit evidence']] as const;
+const reconciliationViews=[['summary','Overview'],['ledger',cashierShiftsEnabled?'Ledger & cash':'Ledger'],['expenses','Expenses'],['noShow','No-shows'],['evidence','Audit evidence']] as const;
 const readableStatus=(status:string)=>status.replace(/[_-]+/g,' ').replace(/^./,c=>c.toUpperCase());
 const departments:Record<string,string>={rooms:'Rooms',maintenance:'Property operations & maintenance',administration:'Administration',utilities:'Energy, water & waste',food_beverage:'Food & beverage'};
 function csv(value:string|number|null){
@@ -43,10 +44,12 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
    ['Official overnight occupancy percent',data.kpis.occupancyPercent],
    ['Official ADR (minor units)',data.kpis.adrMinor],
    ['Official RevPAR (minor units)',data.kpis.revparMinor],
+   ...(cashierShiftsEnabled?[
    ['Cashier shifts reconciled',data.cashier.reconciledCount],
    ['Cashier shifts pending',data.cashier.pendingCount],
    ['Cashier shifts flagged',data.cashier.flaggedCount],
    ['Cashier variance (minor units)',data.cashier.varianceMinor],
+   ]:[]),
    ...(data.noShow?[
     ['No-show posted revenue (minor units)',data.noShow.postedRevenueMinor],
     ['No-show recognized revenue (minor units)',data.noShow.recognizedRevenueMinor],
@@ -88,7 +91,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
  }
  if(!admin)return <p role="status">Financial reconciliation is available to authorized hotel administrators.</p>;
  return <section className="report-financial" aria-label="Daily financial reconciliation">
-  <header><div><h3>Financial reconciliation</h3><p className="desk-muted !mt-1">Review the daily ledger, cash counts and financial exceptions.</p></div><span>Read-only · Accounting records</span></header>
+  <header><div><h3>Financial reconciliation</h3><p className="desk-muted !mt-1">{cashierShiftsEnabled?'Review the daily ledger, cash counts and financial exceptions.':'Review the daily ledger and financial exceptions.'}</p></div><span>Read-only · Accounting records</span></header>
   <div className="desk-tools !items-end !gap-2 !mt-4 !mb-4">
    <label className="night-audit-date">Business date
     <input type="date" className="wizard-input" value={reportDate}
@@ -119,7 +122,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
     <div><small className="block text-[var(--muted)]">Financial close</small><strong className="text-sm">{readableStatus(data.financialClose.status)}</strong></div>
     <div><small className="block text-[var(--muted)]">Operational review</small><strong className="text-sm">{readableStatus(data.nightAudit.status)}</strong></div>
     <div><small className="block text-[var(--muted)]">Required investigations</small><strong className="text-sm">{data.blockers.length}</strong></div>
-    <div><small className="block text-[var(--muted)]">Flagged / pending shifts</small><strong className="text-sm">{data.cashier.flaggedCount} / {data.cashier.pendingCount}</strong></div>
+    {cashierShiftsEnabled&&<div><small className="block text-[var(--muted)]">Flagged / pending shifts</small><strong className="text-sm">{data.cashier.flaggedCount} / {data.cashier.pendingCount}</strong></div>}
    </div>
    </div>
    {data.blockers.length>0&&<div className="night-audit-issues" role="status">
@@ -147,7 +150,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
    </div>
    <div className="report-financial-grid !grid-cols-2 lg:!grid-cols-3 !gap-2 sm:!gap-3">
     <div><span>Net operating expenses</span><strong>{money(data.expenses?.netExpenseMinor??null,data.currency)}</strong></div>
-    <div><span>Cash discrepancy</span><strong>{money(data.cashier.varianceMinor,data.currency)}</strong></div>
+    {cashierShiftsEnabled&&<div><span>Cash discrepancy</span><strong>{money(data.cashier.varianceMinor,data.currency)}</strong></div>}
     <div><span>Unbalanced journals</span><strong>{data.financialClose.unbalancedJournalCount}</strong></div>
    </div>
    <h4 className="font-semibold text-sm">Verified hotel performance</h4>
@@ -221,14 +224,14 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
     <div className="night-audit-metric"><small>Debit − credit difference</small><strong>{money(data.financialClose.debitsMinor-data.financialClose.creditsMinor,data.currency)}</strong></div>
    </div>
    <p className={data.financialClose.snapshotMatchesLedger?'night-audit-clean':'night-audit-warning'}>{data.financialClose.snapshotMatchesLedger?'Close snapshot matches ledger.':'Close snapshot does not match ledger or has not been verified.'}</p>
-   <h4 className="font-semibold text-sm mt-4">Cashier reconciliation</h4>
+   {cashierShiftsEnabled&&<><h4 className="font-semibold text-sm mt-4">Cashier reconciliation</h4>
    <div className="night-audit-metrics">
     <div className="night-audit-metric"><small>Reconciled shifts</small><strong>{data.cashier.reconciledCount}</strong></div>
     <div className="night-audit-metric"><small>Flagged / pending shifts</small><strong>{data.cashier.flaggedCount} / {data.cashier.pendingCount}</strong></div>
     <div className="night-audit-metric"><small>Cash discrepancy</small><strong>{money(data.cashier.varianceMinor,data.currency)}</strong></div>
     <div className="night-audit-metric"><small>Counted reconciled cash</small><strong>{money(data.cashier.reconciledCountedCashMinor,data.currency)}</strong></div>
    </div>
-   <p className="report-hint">Cashier totals are independently reviewed counts, not bank deposits. A net discrepancy of zero does not prove that every shift is reconciled.</p>
+   <p className="report-hint">Cashier totals are independently reviewed counts, not bank deposits. A net discrepancy of zero does not prove that every shift is reconciled.</p></>}
    </>}
    {view==='evidence'&&<>
    <h4 className="font-semibold text-sm">Audit evidence and report scope</h4>
@@ -242,7 +245,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
     <p>Financial close: {data.financialClose.closedAt??'Not recorded'}</p>
     <p>Operational review: {data.nightAudit.reviewedAt??'Not recorded'}</p>
     <p>Report scope: {data.reportScope}</p>
-    <p>Cashier scope: {data.cashier.scope}</p>
+    {cashierShiftsEnabled&&<p>Cashier scope: {data.cashier.scope}</p>}
    </div>
    {data.limitations.length>0&&<div className="mt-4"><h4 className="font-semibold text-sm">Report limitations</h4><ul className="list-disc pl-5 mt-2 space-y-1 text-sm text-[var(--muted)]">{data.limitations.map((message,i)=><li key={i}>{message}</li>)}</ul></div>}
    <p className="report-hint">

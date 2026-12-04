@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../../lib/cashierFeature';
 import type {StaffHotel} from '../../api/auth';
 
 export type HotelRole='admin'|'front_desk'|'housekeeping'|'maintenance';
@@ -23,7 +24,8 @@ export function selectedRole(hotels:StaffHotel[]|undefined,hotelId:string|null):
  return role==='admin'||role==='front_desk'||role==='housekeeping'||role==='maintenance'?role:null;
 }
 export function navigationForRole(role:HotelRole|null):{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}{
- return role?roleNav[role]:{daily:['/' as WorkspacePath],management:['/change-password' as WorkspacePath],advanced:[],label:'Staff'};
+ if(role){const nav=roleNav[role];return {...nav,daily:cashierShiftsEnabled?nav.daily:nav.daily.filter(path=>path!=='/cashier-shifts')};}
+ return {daily:['/' as WorkspacePath],management:['/change-password' as WorkspacePath],advanced:[],label:'Staff'};
 }
 /**
  * Page-level guard shared with the visible navigation. Nested guest stays

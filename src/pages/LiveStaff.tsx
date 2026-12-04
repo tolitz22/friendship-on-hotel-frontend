@@ -16,9 +16,14 @@ const roleName:Record<StaffRole,string>={front_desk:'Front Desk',housekeeping:'H
 type StaffChange={userId:string;name:string;previousRole:StaffRole;previousActive:boolean;role:StaffRole;isActive:boolean};
 type PermissionEdit={userId:string;name:string;role:StaffRole;original:string[];selected:string[];custom?:{id:string;revision:number}};
 const permissionNeeds:Record<string,string[]>={
+ 'calendar.read':['reservation.read'],
+ 'reports.forecast':['reservation.read'],
+ 'lost_found.create':['lost_found.read'],
+ 'housekeeping.assigned':['housekeeping.read'],
+ 'maintenance.assigned':['maintenance.read'],
  'guest.create':['guest.read'],
  'reimbursement.submit':['reimbursement.read_own'],
- 'booking.create':['guest.read','reservation.read'],
+ 'booking.create':['guest.read','reservation.read','availability.read'],
  'booking.assign_room':['reservation.read'],
  'booking.check_in':['reservation.read'],
  'booking.check_out':['reservation.read','finance.read'],

@@ -1,3 +1,4 @@
+import {hasSettingsAccess} from '../settings/settingsNavigation';
 import {hasAnyReportAccess} from '../reports/reportAccess';
 import {cashierShiftsEnabled} from '../../lib/cashierFeature';
 import type {StaffHotel} from '../../api/auth';
@@ -14,7 +15,7 @@ const allAdvanced:WorkspacePath[]=['/reservation-demand','/reservation-policy','
 const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}>={
  admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},
  front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts','/occupancy-coverage'],
-  management:['/rate-calendar','/reports','/tax-reports','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
+  management:['/rate-calendar','/reports','/tax-reports','/settings','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
  housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification'],
   management:['/my-expense-claims','/change-password'],advanced:[],label:'Housekeeping'},
  maintenance:{daily:['/','/messages','/maintenance','/rooms','/housekeeping'],
@@ -40,6 +41,7 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  const workspace=navigationForRole(role);
  if(![...workspace.daily,...workspace.management,...workspace.advanced].some(allowed=>allowed===normalized))
   return false;
+ if(normalized==='/settings')return hasSettingsAccess(role==='admin',permissions);
  if(normalized==='/reports')return hasAnyReportAccess(role,permissions);
  if(normalized==='/tax-reports'&&role!=='admin')return permissions?.includes('reports.tax')===true;
  if(normalized==='/occupancy-coverage'&&role!=='admin')return permissions?.includes('reports.physical_occupancy')===true;

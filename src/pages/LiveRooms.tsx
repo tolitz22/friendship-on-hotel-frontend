@@ -25,6 +25,7 @@ export function LiveRooms(){
  const admin=role==='admin';
  const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
  const canSeeStay=admin||role==='front_desk';
+ const canCatalog=admin||permissions?.includes('rooms.catalog_manage')===true;
  const canBlock=admin||permissions?.includes('inventory.block')===true;
  const canRelease=admin||permissions?.includes('inventory.release')===true;
  const readinessQueue=useRef<HTMLDetailsElement>(null);
@@ -55,7 +56,7 @@ export function LiveRooms(){
     {canSeeStay&&<button type="button" className="rr-secondary-action rr-mobile-readiness" onClick={openReadinessQueue}><ClipboardCheck size={16}/> Readiness & arrivals</button>}
     {canSeeStay&&<Link to="/room-calendar" className="rr-secondary-action">
      <BedDouble size={16}/> Booking calendar</Link>}
-    {admin&&<button type="button" className="btn-primary" onClick={()=>setShowCreate(true)}>
+    {canCatalog&&<button type="button" className="btn-primary" onClick={()=>setShowCreate(true)}>
      <Plus size={16}/> Add room</button>}
    </div>
   </div>
@@ -93,7 +94,7 @@ export function LiveRooms(){
    onClose={()=>setEditingRoom(null)} onSaved={()=>{
     setEditingRoom(null);refreshRack();
    }}/>}
-  {showCreate&&admin&&<CatalogCreateDialog key={hotelId}
+  {showCreate&&canCatalog&&<CatalogCreateDialog key={hotelId}
    mode="room" roomTypes={roomTypes.data?.data??[]}
    onClose={()=>setShowCreate(false)}
    onCreated={()=>{setShowCreate(false);refreshRack();}}/>}

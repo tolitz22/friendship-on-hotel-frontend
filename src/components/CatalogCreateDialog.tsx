@@ -20,7 +20,7 @@ interface Props{
 export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
  const {hotelId,user}=useHotelAuth();
  const queryClient=useQueryClient();
- const authorized=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const authorized=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('rooms.catalog_manage')===true));
  const capacity=useQuery({queryKey:['subscription-capacity',hotelId],queryFn:({signal})=>fetchSubscriptionCapacity(hotelId!,signal),enabled:authorized&&!!hotelId&&mode==='room',retry:false,staleTime:0});
  const usage=capacity.isError?undefined:capacity.data?.data;
  const roomFull=mode==='room'&&capacityBlocked(usage,'rooms');

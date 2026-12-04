@@ -20,6 +20,8 @@ describe('hotel settings navigation',()=>{
  });
  it('keeps website settings restricted to administrators',()=>{
   expect(visibleSettingsGroups(true)).toHaveLength(4);
-  expect(visibleSettingsGroups(false).flatMap(group=>group.items.map(item=>item.id))).toEqual(['general','rooms','policies']);
+  expect(visibleSettingsGroups(false)).toEqual([]);
+  expect(visibleSettingsGroups(false,['settings.branding']).flatMap(group=>group.items.map(item=>item.id))).toEqual(['general']);
+  expect(visibleSettingsGroups(false,['settings.website_rooms']).flatMap(group=>group.items.map(item=>item.id))).toEqual(['website:rooms']);
  });
 });

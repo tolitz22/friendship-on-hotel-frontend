@@ -152,3 +152,10 @@ it('opens only individually granted report workspaces',()=>{
  expect(canViewWorkspacePath('front_desk','/tax-reports',['reports.tax'])).toBe(true);
  expect(canViewWorkspacePath('front_desk','/occupancy-coverage',['reports.physical_occupancy'])).toBe(true);
 });
+
+it('permits only explicit delegated settings access',()=>{
+ expect(canViewWorkspacePath('front_desk','/settings',[])).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/settings',['settings.branding'])).toBe(true);
+ expect(canViewWorkspacePath('front_desk','/staff',['settings.branding'])).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/tax-policies',['settings.branding'])).toBe(false);
+});

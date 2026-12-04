@@ -14,6 +14,7 @@ type Props={target:EditTarget;roomTypes:LiveRoomType[];onClose:()=>void;onSaved:
 export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const {hotelId,user}=useHotelAuth();
  const admin=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const canEdit=admin||user?.hotels.some(h=>h.id===hotelId&&h.permissions?.includes('rooms.catalog_manage')===true)===true;
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:admin&&!!hotelId});
  const queryClient=useQueryClient();
  const [name,setName]=useState(target.kind==='room_type'?target.record.name:'');
@@ -35,7 +36,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  useEffect(()=>{setError('');setFieldErrors({});setShowHistory(false);},[hotelId,target.record.id,target.kind]);
 
  async function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!admin||saving||photoBusy)return;
+  e.preventDefault();if(!canEdit||saving||photoBusy)return;
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
@@ -78,7 +79,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
    }else setError(caught instanceof Error?caught.message:'Could not update the catalogue.');
   }finally{setSaving(false);}
  }
- if(!admin)return null;
+ if(!canEdit)return null;
  return <div className="guest-modal-backdrop" role="presentation"><section className="guest-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-edit-title">
   <div className="catalog-modal-heading"><h3 id="catalog-edit-title">{target.kind==='room_type'?'Edit room type':'Edit physical room'}</h3>
    <button className="icon-btn" type="button" disabled={saving} onClick={onClose} aria-label="Close edit form"><X size={19}/></button>
@@ -106,8 +107,8 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
     <button type="submit" className="btn-primary" disabled={saving||photoBusy}><Pencil size={15}/>{saving?'Saving…':'Save changes'}</button></div>
   </form>
   <div className="catalog-audit-section">
-   <button type="button" className="btn-inline" onClick={()=>setShowHistory(!showHistory)}><History size={15}/>{showHistory?'Hide history':'View edit history'}</button>
-   {showHistory&&<div className="catalog-audit-events">
+   {admin&&<button type="button" className="btn-inline" onClick={()=>setShowHistory(!showHistory)}><History size={15}/>{showHistory?'Hide history':'View edit history'}</button>}
+   {admin&&showHistory&&<div className="catalog-audit-events">
     {audit.isPending&&<p>Loading history…</p>}
     {audit.error&&<p className="auth-error">{audit.error.message}</p>}
     {audit.data?.data.length===0&&<p>No changes recorded yet.</p>}

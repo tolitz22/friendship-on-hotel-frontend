@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useRef,useState} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {useEmployeeClaims,useEmployeeClaim,submitEmployeeClaim,reviewEmployeeClaim,payEmployeeClaim} from '../api/employeeReimbursements';
@@ -24,7 +25,7 @@ function ClaimDialog({hotel,userId,mode,claim,onClose,onSaved}:{hotel:string;use
  const [date,setDate]=useState(hotelToday()),[amount,setAmount]=useState('');
  const [decision,setDecision]=useState<ReviewInput['decision']>('approve'),[note,setNote]=useState('');
  const [source,setSource]=useState<ReimbursementInput['paymentSource']>('hotel_bank'),[evidence,setEvidence]=useState(''),[confirmed,setConfirmed]=useState(false);
- const shift=useCurrentCashierShift(mode==='pay'&&source==='cashier_drawer');
+ const shift=useCurrentCashierShift(cashierShiftsEnabled&&mode==='pay'&&source==='cashier_drawer');
  const ownShift=shift.data?.cashierId===userId&&shift.data.currency==='PHP'?shift.data:null;
  const valid=mode==='submit'?!!merchant.trim()&&!!description.trim()&&!!category.trim()&&!!receipt.trim()&&!!date&&date<=hotelToday()&&minor(amount)>0:
  mode==='review'?note.trim().length>=5:!!claim&&minor(amount)>0&&minor(amount)<=claim.outstandingMinor&&!!evidence.trim()&&confirmed&&(source==='hotel_bank'||!!ownShift);
@@ -54,7 +55,7 @@ function ClaimDialog({hotel,userId,mode,claim,onClose,onSaved}:{hotel:string;use
  <p className="desk-muted">Only submit expenses personally paid for hotel operations. No cash or journal movement occurs until review.</p></>}
  {mode==='review'&&<><label>Decision<select className="wizard-input" value={decision} onChange={e=>setDecision(e.target.value as ReviewInput['decision'])}><option value="approve">Approve</option><option value="reject">Reject</option></select></label><label>Review note<textarea className="wizard-input" maxLength={500} value={note} onChange={e=>setNote(e.target.value)}/></label><p className="desk-muted">Approval recognizes an expense and employee payable. Check the original receipt first.</p></>}
  {mode!=='review'&&<label>Amount (PHP)<input className="wizard-input" inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)}/></label>}
- {mode==='pay'&&<><p>Outstanding: {money(claim!.outstandingMinor)}</p><label>Payment source<select className="wizard-input" value={source} onChange={e=>setSource(e.target.value as ReimbursementInput['paymentSource'])}><option value="hotel_bank">Hotel bank</option><option value="cashier_drawer">Cashier drawer</option></select></label>{source==='cashier_drawer'&&<p>{ownShift?'Your open cashier shift will be used.':'An open cashier shift belonging to you is required.'}</p>}<label>Payment evidence reference<input className="wizard-input" maxLength={160} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Payment has already been made.</label></>}
+ {mode==='pay'&&<><p>Outstanding: {money(claim!.outstandingMinor)}</p><label>Payment source<select className="wizard-input" value={source} onChange={e=>setSource(e.target.value as ReimbursementInput['paymentSource'])}><option value="hotel_bank">Hotel bank</option>{cashierShiftsEnabled&&<option value="cashier_drawer">Cashier drawer</option>}</select></label>{source==='cashier_drawer'&&<p>{ownShift?'Your open cashier shift will be used.':'An open cashier shift belonging to you is required.'}</p>}<label>Payment evidence reference<input className="wizard-input" maxLength={160} value={evidence} onChange={e=>setEvidence(e.target.value)}/></label><label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> Payment has already been made.</label></>}
  </fieldset>}
  {error&&<p role="alert" className="auth-error">{error}</p>}
  <div className="cash-shift-close-buttons"><button className="btn-primary" disabled={busy||(!pending&&!valid)} type="submit">{busy?'Saving…':pending?'Retry original transaction':title}</button><button className="btn-inline" type="button" disabled={busy} onClick={onClose}>{pending?'Close (retry saved)':'Cancel'}</button></div>

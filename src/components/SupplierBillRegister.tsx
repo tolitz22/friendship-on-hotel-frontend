@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useState} from 'react';
 import {SupplierAgingReport} from './SupplierAgingReport';
 import {useQueryClient} from '@tanstack/react-query';
@@ -61,7 +62,7 @@ export function SupplierBillRegister({hotel,recordRequested,onRecordClosed}:{hot
     {paymentOpen&&canWrite&&user?.id&&<SupplierPaymentDialog key={detail.data.id} hotel={hotel} userId={user.id} bill={detail.data} onClose={()=>setPaymentOpen(false)} onSaved={()=>{setPaymentOpen(false);setMessage('Supplier payment recorded.');refresh();}}/>}
     <h3>Payment history</h3>
     {!detail.data.payments.length&&<p>No payments recorded.</p>}
-    {detail.data.payments.map(p=><article key={p.id} className="readable-audit-event"><strong>{money(p.amountMinor)} · {statusLabel(p.paymentSource)}</strong><p>{readableDate(p.businessDate)} · {p.recordedByName??'Staff name unavailable'}</p><p>Evidence: {p.evidenceReference} · Journal #{p.journalId}</p>{p.shiftId&&<Link to="/cashier-shifts" search={{shift:p.shiftId,hotel}}>View cashier shift</Link>}</article>)}
+    {detail.data.payments.map(p=><article key={p.id} className="readable-audit-event"><strong>{money(p.amountMinor)} · {statusLabel(p.paymentSource)}</strong><p>{readableDate(p.businessDate)} · {p.recordedByName??'Staff name unavailable'}</p><p>Evidence: {p.evidenceReference} · Journal #{p.journalId}</p>{cashierShiftsEnabled&&p.shiftId&&<Link to="/cashier-shifts" search={{shift:p.shiftId,hotel}}>View cashier shift</Link>}</article>)}
    </>}
   </Panel>}
  </>;

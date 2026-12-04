@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useEffect,useRef,useState} from 'react';
 import {Link,useParams,useRouterState,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
@@ -73,7 +74,7 @@ function Voucher({hotel,userId,expenseId,date}:{hotel:string;userId:string;expen
     <p><strong>{expense.review.reviewedByName??'Manager'} · {statusLabel(expense.review.decision)}</strong> · {readableDateTime(expense.review.createdAt)}</p>
     <p>{expense.review.note}</p>
    </Panel>}
-   <Panel title="Voucher details" action={expense.shiftId&&<Link className="btn-inline" to="/cashier-shifts" search={{shift:expense.shiftId,hotel}}>View cashier shift</Link>}>
+   <Panel title="Voucher details" action={cashierShiftsEnabled&&expense.shiftId&&<Link className="btn-inline" to="/cashier-shifts" search={{shift:expense.shiftId,hotel}}>View cashier shift</Link>}>
     <dl className="expense-detail-grid">
      <div><dt>Department</dt><dd>{expenseDepartmentLabels[expense.department]}</dd></div>
      <div><dt>Category</dt><dd>{statusLabel(expense.category)}</dd></div>

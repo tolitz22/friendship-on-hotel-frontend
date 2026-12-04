@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useId,useRef,useState} from 'react';
 import {useSuppliers} from '../api/suppliers';
 import {useCurrentCashierShift} from '../api/cashierShifts';
@@ -83,7 +84,7 @@ export function SupplierPaymentDialog({hotel,userId,bill,onClose,onSaved}:{hotel
  const [amount,setAmount]=useState((Math.max(0,bill.outstandingMinor)/100).toFixed(2));
  const [reference,setReference]=useState('');
  const [confirmed,setConfirmed]=useState(false);
- const shift=useCurrentCashierShift(source==='cashier_drawer'&&!tx.pending);
+ const shift=useCurrentCashierShift(cashierShiftsEnabled&&source==='cashier_drawer'&&!tx.pending);
  const drawer=shift.data?.hotelId===hotel&&shift.data.cashierId===userId&&shift.data.currency==='PHP'?shift.data:null;
  const valid=minor(amount)>0&&minor(amount)<=bill.outstandingMinor&&!!reference.trim()&&confirmed&&(source==='hotel_bank'||!!drawer);
  async function submit(){
@@ -96,7 +97,7 @@ export function SupplierPaymentDialog({hotel,userId,bill,onClose,onSaved}:{hotel
   <p>Outstanding: <strong>{money(bill.outstandingMinor)}</strong></p>
   <form className="cash-shift-close-form" onSubmit={e=>{e.preventDefault();void submit();}}>
    {tx.pending?<div className="notice">Earlier payment needs confirmation. Retry {money(tx.pending.amountMinor)} · {statusLabel(tx.pending.paymentSource)} · {tx.pending.evidenceReference}{tx.pending.shiftId?' · Shift #'+tx.pending.shiftId:''}.</div>:<>
-   <label>Payment source<select className="wizard-input" value={source} disabled={tx.busy} onChange={e=>{setSource(e.target.value as BillPaymentInput['paymentSource']);setConfirmed(false);}}><option value="hotel_bank">Hotel bank</option><option value="cashier_drawer">Cashier drawer</option></select></label>
+   <label>Payment source<select className="wizard-input" value={source} disabled={tx.busy} onChange={e=>{setSource(e.target.value as BillPaymentInput['paymentSource']);setConfirmed(false);}}><option value="hotel_bank">Hotel bank</option>{cashierShiftsEnabled&&<option value="cashier_drawer">Cashier drawer</option>}</select></label>
    {source==='cashier_drawer'&&<><QueryFeedback loading={shift.isPending} error={shift.error} onRetry={()=>void shift.refetch()}/>{drawer?<p>Using your open PHP shift #{drawer.id}. Expected drawer cash will decrease.</p>:!shift.isPending&&<p className="notice">Open your own PHP cashier shift before recording cash.</p>}</>}
    <label>Amount (PHP)<input className="wizard-input" inputMode="decimal" required value={amount} disabled={tx.busy} onChange={e=>setAmount(e.target.value)}/></label>
    {minor(amount)>bill.outstandingMinor&&<p role="alert">Amount exceeds the outstanding balance.</p>}

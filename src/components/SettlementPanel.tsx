@@ -1,3 +1,4 @@
+import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {BookingTaxSnapshotPanel} from './BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
@@ -74,6 +75,7 @@ const statement=z.object({
  isTaxInvoice:z.literal(false),bankOrGatewayApiVerified:z.literal(false),
  paymentEvidenceIndependentlyReviewed:z.boolean(),settlementWorkflowEnabled:z.boolean(),
  requiresIndependentPaymentReview:z.boolean().optional().default(true),
+ consolidatedOperationalCheckout:z.object({eligible:z.boolean(),reason:z.string().nullable()}).nullable().optional(),
  simplifiedCashierModeEnabled:z.boolean().optional().default(false),
  routineCashCheckoutEligible:z.boolean().optional().default(false),
  routineCashCheckoutReason:z.string().nullable().optional(),
@@ -124,6 +126,7 @@ export function useSettlementStatement(hotelId:string|null,bookingId:string,enab
 }
 
 export function financialCheckoutBlock(data:Statement):string|null{
+ if(data.consolidatedOperationalCheckout)return data.consolidatedOperationalCheckout.eligible?null:data.consolidatedOperationalCheckout.reason||'Review the combined guest bill before checkout.';
  if(data.simplifiedCashierModeEnabled){
   return data.routineCashCheckoutEligible?null:data.routineCashCheckoutReason||'Review the guest bill and linked cash receipt.';
  }
@@ -228,7 +231,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const verificationPreparerName=nextPayment
   ?data?.cashShiftContexts.find(row=>row.paymentId===nextPayment.id)?.verificationPreparedByName
   :null;
- const cashNeedsReconciliation=!!nextCashPayment&&cashShiftStatus!=='reconciled';
+ const cashNeedsReconciliation=cashierShiftsEnabled&&!!nextCashPayment&&!!handoff?.cashShiftId&&cashShiftStatus!=='reconciled';
  const recorderIsCurrent=!!nextPayment&&
   data?.cashShiftContexts.find(row=>row.paymentId===nextPayment.id)?.recordedBy===user?.id;
  const requiresIndependent=(p:Payment)=>p.method!=='bank_transfer'||data?.requiresIndependentPaymentReview!==false;
@@ -255,7 +258,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
  const needsCashInvestigation=nextTask==='verification'&&cashNeedsReconciliation
   &&!['open','submitted'].includes(cashShiftStatus);
  const actionIsWaiting=mustWaitForCashier||mustWaitForOtherManager||mustWaitForVerifier;
- const simplifiedCash=data?.simplifiedCashierModeEnabled??false;
+ const simplifiedCash=cashierShiftsEnabled&&(data?.simplifiedCashierModeEnabled??false);
  const routineCashReady=simplifiedCash&&(data?.routineCashCheckoutEligible??false)
   &&data?.status==='checked_in';
  const routineCashException=simplifiedCash&&hasExistingMoney&&!routineCashReady
@@ -569,7 +572,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     </p>}
     {!data.signed&&hasExistingMoney&&<details className="frontdesk-payment-more">
      <summary>{routineCashReady||routineCashCheckedOut
-      ?'Cash drawer and finance audit details':'Payment processing details · confirmation, verification and cashier shift'}</summary>
+      ?'Cash drawer and finance audit details':cashierShiftsEnabled?'Payment processing details · confirmation, verification and cashier shift':'Payment processing details · confirmation and verification'}</summary>
      <div className="frontdesk-payment-stages" aria-label="Payment review stages">
       <div><CheckCircle2 size={15}/> Payment recorded<strong>On file</strong></div>
       <div><ShieldCheck size={15}/> {routineCashReady||routineCashCheckedOut?'Cashier review':'Payment approval'}
@@ -585,7 +588,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
         :data.verifiedAllocatedMinor>0
         ?money(data.verifiedAllocatedMinor,data.currency):'Not yet applied'}</strong></div>
      </div>
-     {nextCashPayment&&<div className="frontdesk-payment-shift">
+     {cashierShiftsEnabled&&nextCashPayment&&handoff?.cashShiftId&&<div className="frontdesk-payment-shift">
       <div><strong>Payment linked to {shiftLabel}</strong>
        <span>{cashShiftStatus==='open'?'Cash drawer open — cash count not submitted'
         :cashShiftStatus==='submitted'?'Cash count submitted — awaiting independent reconciliation'
@@ -727,7 +730,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
         <span>Recorded by {staff?.recordedByName??'—'}</span>
         {staff?.paymentReviewedByName&&<small className="cell-note">Payment reviewed by {staff.paymentReviewedByName}</small>}
         {staff?.evidenceReviewedByName&&<small className="cell-note">Evidence reviewed by {staff.evidenceReviewedByName}</small>}
-        {staff?.cashierName&&<small className="cell-note">Cashier in charge · {staff.cashierName}</small>}
+        {cashierShiftsEnabled&&staff?.cashierName&&<small className="cell-note">Cashier in charge · {staff.cashierName}</small>}
        </td>
        <td>{money(payment.amountMinor,data.currency)}</td>
       </tr>;
@@ -827,7 +830,7 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
     {reviewStage==='confirmation'&&<BillingActions bookingId={bookingId} signed={data.signed} mode="review"/>}
     {reviewStage==='allocation'&&<>
     <h4>Verification & payment allocation</h4>
-    <p className="desk-muted">{data.requiresIndependentPaymentReview?'Bank transfer evidence requires a different administrator to verify the supporting statement.':'An authorized administrator may verify a routine bank payment after checking the actual bank statement, including a payment they recorded.'} Cash evidence requires a reconciled shift. These controls never initiate a bank payment or refund.</p>
+    <p className="desk-muted">{data.requiresIndependentPaymentReview?'Bank transfer evidence requires a different administrator to verify the supporting statement.':'An authorized administrator may verify a routine bank payment after checking the actual bank statement, including a payment they recorded.'} {cashierShiftsEnabled?'Drawer evidence requires a reconciled shift; shiftless payments use their recorded receipt.':'Cash evidence uses the original recorded receipt, not a drawer count.'} These controls never initiate a bank payment or refund.</p>
     <div className="settlement-payment-choice">
      {data.payments.map(p=><button type="button" key={p.id} className={'btn-inline'+(selected===p.id?' active':'')}
       disabled={busy} onClick={()=>selectPayment(p)}>
@@ -852,10 +855,10 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
         <input className="wizard-input" value={reference} maxLength={160}
          onChange={e=>setReference(e.target.value)}
          placeholder={paymentRow.method==='cash'
-          ?'shift-<actual reconciled cashier shift ID>'
+          ?(cashierShiftsEnabled&&data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId)?'shift-<reconciled shift ID>':'receipt-<consolidated receipt ID>')
           :'Internal bank statement evidence reference'}/>
        </label>
-       {paymentRow.method==='cash'&&<p className="desk-muted">
+       {paymentRow.method==='cash'&&cashierShiftsEnabled&&data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId)&&<p className="desk-muted">
         Use the actual reconciled shift reference in the form <code>shift-123</code>
         (replace 123 with its cashier shift ID). The same payment's cash receipt must
         belong to that reconciled shift.
@@ -863,10 +866,12 @@ export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bo
          shift:data.cashShiftContexts.find(row=>row.paymentId===paymentRow.id)?.cashShiftId??undefined}}>
          Open cashier shifts <ArrowRight size={13}/></Link>
        </p>}
+       {paymentRow.method==='cash'&&!data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId)&&<p className="desk-muted">Enter receipt- followed by the original consolidated cash receipt ID. Check the actual receipt before saving; this does not certify a drawer count.</p>}
+       {paymentRow.method==='cash'&&!cashierShiftsEnabled&&data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId)&&<p role="status">Historical drawer payment. An administrator must resolve its original evidence separately.</p>}
        <button type="button" className="btn-primary"
-        disabled={busy||!data.settlementWorkflowEnabled||reference.trim().length<6}
+        disabled={busy||!data.settlementWorkflowEnabled||reference.trim().length<6||(paymentRow.method==='cash'&&!cashierShiftsEnabled&&data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId))}
         onClick={()=>void mutation(endpoint+'/payment-records/'+paymentRow.id+'/verification',{
-         evidenceKind:paymentRow.method==='cash'?'cash_shift':'bank_statement',
+         evidenceKind:paymentRow.method==='cash'?(data.cashShiftContexts.some(row=>row.paymentId===paymentRow.id&&row.cashShiftId)?'cash_shift':'cash_receipt'):'bank_statement',
          evidenceReference:reference.trim(),
         },'Verification evidence saved. Review it against the actual receipt.')}>
         Save verification evidence

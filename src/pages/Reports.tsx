@@ -6,9 +6,8 @@ import type {ReactNode} from 'react';
 import {BookingChannelAnalyticsPanel} from '../components/BookingChannelAnalyticsPanel';
 import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliationPanel';
 import {useMemo,useState} from 'react';
-import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUpDown,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,Printer,RefreshCw,ShoppingBag,Wallet,Wrench} from 'lucide-react';
+import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUpDown,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,Printer,RefreshCw,Search,ShoppingBag,Wallet,Wrench} from 'lucide-react';
 import {useReports} from '../api/queries';
-import {useLiveManifest, type ManifestKind} from '../api/liveFrontDesk';
 import {getJson} from '../api/http';
 import {hotelPath} from '../api/session';
 import {useHotelAuth} from '../components/AuthProvider';
@@ -43,7 +42,7 @@ export function Reports(){
 const reportViews=[
  {id:'monthly',title:'Occupancy & rates',description:'Occupancy, ADR and RevPAR by business date.',icon:ChartLine,ready:true},
  {id:'channels',title:'Revenue by source',description:'What each booking source and direct channel brings in.',icon:GitFork,ready:true},
- {id:'operations',title:'Arrivals & departures',description:'Expected arrivals, due departures and in-house bookings.',icon:ArrowLeftRight,ready:true},
+ {id:'operations',title:'Arrivals & departures',description:'Who checks in, who checks out, and which rooms turn over.',icon:ArrowLeftRight,ready:true},
  {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:false},
  {id:'finance',title:'Payments & balances',description:'Daily financial reconciliation, ledger movements and payment checks.',icon:Wallet,ready:true},
  {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:false},
@@ -90,7 +89,7 @@ function LiveReports(){
   <Heading title={selected.title} description={selected.description}/>
   {!selected.ready&&<Panel title="Report not yet available"><p className="text-sm text-[var(--muted)]">This report is not implemented yet. No report figures are displayed until its data and reporting rules are available.</p></Panel>}
   {selected.id==='finance'&&<NightAuditReconciliationPanel key={hotelId}/>}
-  {admin&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId}/>}
+  {admin&&hotelId&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId}/>}
@@ -462,39 +461,109 @@ function BookingForecast({hotelId}:{hotelId:string}){
  </Panel>;
 }
 
-const frontDeskMetrics=[
- {kind:'arrivals',title:'Expected arrivals',description:'Confirmed arrivals for the selected date.'},
- {kind:'departures',title:'Due departures',description:'Checked-in stays due to depart on the selected date.'},
- {kind:'in_house',title:'In-house bookings',description:'Registered checked-in stays on the selected date.'},
-] satisfies {kind:ManifestKind;title:string;description:string}[];
+const movementEntrySchema=z.object({
+ id:z.string(),reference:z.string(),groupReference:z.string().nullable(),
+ guestId:z.string().nullable(),guestName:z.string().nullable(),email:z.string().nullable(),phone:z.string().nullable(),
+ roomNumber:z.string().nullable(),roomType:z.string().nullable(),checkIn:z.iso.date(),checkOut:z.iso.date(),
+ status:z.enum(['confirmed','checked_in','checked_out']),
+});
+const movementReportSchema=z.object({data:z.object({
+ hotelId:z.string(),date:z.iso.date(),today:z.iso.date(),
+ arrivals:z.array(movementEntrySchema),departures:z.array(movementEntrySchema),inHouse:z.array(movementEntrySchema),
+ summary:z.object({
+  arrivals:count,arrivalsCheckedIn:count,arrivalGuests:count,departures:count,departuresCheckedOut:count,
+  departureGuests:count,stayovers:count,stayoverGuests:count,inHouse:count,capacity:count,
+ }),
+ scope:z.literal('scheduled_dates_current_booking_status_and_current_inventory'),
+})});
+const movementTabs=[['arrivals','Arrivals'],['departures','Departures'],['inHouse','In-house']] as const;
+type MovementTab=(typeof movementTabs)[number][0];
 
-function FrontDeskActivityReport(){
+function FrontDeskActivityReport({hotelId}:{hotelId:string}){
+ const today=hotelToday(),tomorrow=addDays(today,1);
  const [date,setDate]=useState(initialToday);
- return <Panel title="Front desk activity">
-  <div className="report-controls">
-   <div className="report-date-inputs">
-    <label>Activity date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+ const [tab,setTab]=useState<MovementTab>('arrivals');
+ const [search,setSearch]=useState('');
+ const valid=z.iso.date().safeParse(date).success;
+ const report=useQuery({
+  queryKey:['live','arrivals-departures-report',hotelId,date],enabled:valid,retry:false,
+  queryFn:async()=>{
+   const {data}=movementReportSchema.parse(await getJson<unknown>(hotelPath('/reports/arrivals-departures'),{date}));
+   if(data.hotelId!==hotelId||data.date!==date)throw new Error('Report does not match selected property or date.');
+   return data;
+  },
+ });
+ const data=valid&&!report.isError?report.data:undefined;
+ const term=search.trim().toLocaleLowerCase();
+ const rows=(data?.[tab]??[]).filter(row=>!term||[row.guestName,row.email,row.phone,row.reference,row.groupReference,row.roomNumber,row.id]
+  .some(value=>value?.toLocaleLowerCase().includes(term)));
+ const tabLabel=movementTabs.find(([key])=>key===tab)?.[1]??'Arrivals';
+ const exportCsv=()=>{
+  if(!data)return;
+  const safe=(value:string|number|null)=>typeof value==='string'&&/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value??'';
+  const records:(string|number)[][]=[
+   ['Arrivals & departures'],['Hotel',hotelId],['Date',date],['View',tabLabel],
+   ['Scheduled dates and current booking status; current room assignments.'],
+   ['Booking','Group','Guest','Email','Phone','Room','Room type','Check-in','Check-out','Status'],
+   ...rows.map(row=>[row.reference,row.groupReference,row.guestName,row.email,row.phone,row.roomNumber,row.roomType,row.checkIn,row.checkOut,row.status].map(safe)),
+  ];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+records.map(row=>row.map(csvEscape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='arrivals-departures-'+tab+'-'+date+'.csv';anchor.click();URL.revokeObjectURL(url);
+ };
+ const summary=data?.summary;
+ const occupancy=summary?occupancyRatio(summary.inHouse*100,summary.capacity):null;
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {[[today,'Today'],[tomorrow,'Tomorrow']].map(([day,label])=><button type="button" key={label} aria-pressed={date===day} onClick={()=>setDate(day!)}
+     className={'rounded-md px-3 py-2 text-xs font-medium '+(date===day?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{label}</button>)}
    </div>
-   <button type="button" className="btn-inline" onClick={()=>setDate(initialToday())}>Today</button>
-   <Link className="btn-inline" to="/front-desk">Open Front Desk</Link>
+   <div className="report-date-inputs"><label><span className="sr-only">Activity date</span><input aria-label="Activity date" type="date" value={date} onChange={event=>setDate(event.target.value)}/></label></div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" aria-label="Refresh report" title="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Export selected list" title="Export selected list" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Print report" title="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>
+   </div>
   </div>
-  <p className="report-hint">Counts reflect current booking records for the selected date. Use the Occupancy report for physical room checks.</p>
-  {isReportRange(date,date)?<div className="report-financial-grid">
-   {frontDeskMetrics.map(metric=><FrontDeskReportMetric key={metric.kind} date={date} {...metric}/>)}
-  </div>:<p role="alert">Choose a valid activity date.</p>}
- </Panel>;
-}
-
-function FrontDeskReportMetric({date,kind,title,description}:{
- date:string;kind:ManifestKind;title:string;description:string;
-}){
- const query=useLiveManifest(date,kind,1,1);
- const count=query.data?.meta.queueTotal??query.data?.meta.total;
- return <div>
-  <span>{title}</span>
-  <QueryFeedback loading={query.isPending} error={query.error} onRetry={()=>void query.refetch()}/>
-  {!query.error&&count!==undefined&&<strong>{count}</strong>}
-  <p className="report-hint">{description}</p>
+  {!valid?<p role="alert" className="report-error">Choose a valid activity date.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&summary&&<>
+   <section aria-label="Daily movement summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'Arrivals',value:String(summary.arrivals),detail:summary.arrivalsCheckedIn+' checked in, '+summary.arrivalGuests+' registered guests'},
+     {title:'Departures',value:String(summary.departures),detail:summary.departuresCheckedOut+' checked out, '+summary.departureGuests+' registered guests'},
+     {title:'Stayovers',value:String(summary.stayovers),detail:summary.stayoverGuests+' registered guests staying through the night'},
+     {title:'In-house occupancy',value:occupancy===null?'—':occupancy.toFixed(1)+'%',detail:summary.inHouse+' of '+summary.capacity+' sellable units that night'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p>
+     <p className="my-2 text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   <div className="flex flex-wrap items-center justify-between gap-3">
+    <label className="search-box max-w-sm print:hidden"><Search size={16} aria-hidden="true"/><input aria-label="Search guest, email, phone or booking" placeholder="Search guest, email, phone or booking" value={search} onChange={event=>setSearch(event.target.value)}/></label>
+    <div className="flex flex-wrap gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Movement list">
+     {movementTabs.map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}
+      className={'rounded-md px-3 py-2 text-xs font-medium '+(tab===key?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{label} <span className="tabular-nums">{data[key].length}</span></button>)}
+    </div>
+   </div>
+   <section aria-label={tabLabel+' guest list'} className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+    {!rows.length?<p className="p-8 text-center text-sm text-[var(--muted)]" role="status">{term?'No matching guests or bookings.':tab==='arrivals'?'Nobody arrives on this day.':tab==='departures'?'Nobody departs on this day.':'No in-house stays for this night.'}</p>:<div className="table-scroll"><table className="min-w-[760px]">
+     <thead><tr><th>Guest</th><th>Booking</th><th>Room</th><th>Check-in</th><th>Check-out</th><th>Status</th></tr></thead>
+     <tbody>{rows.map(row=><tr key={row.id}>
+      <td><strong>{row.guestName??'Unregistered guest'}</strong>{row.email&&<span className="cell-note">{row.email}</span>}{row.phone&&<span className="cell-note">{row.phone}</span>}</td>
+      <td>{row.groupReference??row.reference}{row.groupReference&&<span className="cell-note">{row.reference}</span>}</td>
+      <td>{row.roomNumber??'Unassigned'}{row.roomType&&<span className="cell-note">{row.roomType}</span>}</td>
+      <td>{dayHeading(row.checkIn)}</td><td>{dayHeading(row.checkOut)}</td>
+      <td><span className={'status status-'+row.status.replaceAll('_','-')}>{statusLabel(row.status)}</span></td>
+     </tr>)}</tbody>
+    </table></div>}
+   </section>
+   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+    <span>{dayHeading(date)} · {rows.length} of {data[tab].length} room reservations{date>=data.today?' · Overnight forecast':''}</span>
+    <Link className="btn-inline print:hidden" to="/front-desk">Open Front Desk</Link>
+   </div>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Counts are per room reservation; registered guests are distinct primary guest records, not total people. Arrivals and departures use scheduled dates and current booking status, not historical movement timestamps. In-house occupancy includes eligible stays overlapping the selected night, excluding departures that day. Today and future nights are forecasts, not physical occupancy. Room assignments and sellable capacity reflect current records.</p>
+  </>}
  </div>;
 }
 

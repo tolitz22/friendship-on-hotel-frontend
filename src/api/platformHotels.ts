@@ -11,5 +11,5 @@ export function fetchPlatformHotels(search:string,page:number,signal?:AbortSigna
  return getJson<HotelDirectory>('/platform/hotels',{search,page},signal);
 }
 export function createPlatformHotel(input:HotelOnboardingInput){
- return requestJson<{data:{id:string;name:string;adminId:string;passwordChangeRequired:boolean}}>('/platform/hotels',{method:'POST',body:input});
+ return requestJson<{data:{id:string;name:string;adminId:string;ownerId?:string;passwordChangeRequired:boolean}}>('/platform/hotels',{method:'POST',body:input});
 }

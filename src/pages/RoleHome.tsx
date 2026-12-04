@@ -3,7 +3,7 @@ import {ArrowRight,BedDouble,ClipboardCheck,ShieldCheck,Wrench} from 'lucide-rea
 import type {LucideIcon} from 'lucide-react';
 import {useHotelAuth} from '../components/AuthProvider';
 import {Heading} from '../components/ui';
-import {selectedRole} from '../features/workspaces/roleNavigation';
+import {selectedRole,canViewWorkspacePath} from '../features/workspaces/roleNavigation';
 import {ReceptionHome} from './ReceptionHome';
 import {HousekeepingDashboard} from './HousekeepingDashboard';
 
@@ -15,13 +15,13 @@ function Entry({to,title,description,icon:Icon}:{
   <span>{description}</span><ArrowRight size={17}/></Link>;
 }
 
-function MaintenanceHome(){
+function MaintenanceHome({permissions}:{permissions?:readonly string[]}){
  return <>
   <Heading title="Maintenance workspace" description="Review property work orders and room issues before they affect guests."/>
   <section className="role-tasks" aria-label="Maintenance tasks">
-   <Entry to="/maintenance" title="Work orders" description="Review assigned maintenance issues and update eligible tasks" icon={Wrench}/>
-   <Entry to="/rooms" title="Rooms & readiness" description="Review room inventory and reported blockers" icon={BedDouble}/>
-   <Entry to="/housekeeping" title="Cleaning coordination" description="See tasks that may affect repairs" icon={ClipboardCheck}/>
+   {canViewWorkspacePath('maintenance','/maintenance',permissions)&&<Entry to="/maintenance" title="Work orders" description="Review assigned maintenance issues and update eligible tasks" icon={Wrench}/>}
+   {canViewWorkspacePath('maintenance','/rooms',permissions)&&<Entry to="/rooms" title="Rooms & readiness" description="Review room inventory and reported blockers" icon={BedDouble}/>}
+   {canViewWorkspacePath('maintenance','/housekeeping',permissions)&&<Entry to="/housekeeping" title="Cleaning coordination" description="See tasks that may affect repairs" icon={ClipboardCheck}/>}
   </section>
   <p className="role-note"><ShieldCheck size={17}/> Your hotel membership determines which tasks you may update. Only authorized staff can make changes to these tasks.</p>
  </>;
@@ -30,8 +30,9 @@ function MaintenanceHome(){
 export function RoleHome(){
  const {user,hotelId}=useHotelAuth();
  const role=selectedRole(user?.hotels,hotelId);
+ const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
  if(role==='front_desk')return <ReceptionHome key={hotelId+':'+user?.id}/>;
- if(role==='housekeeping')return <HousekeepingDashboard key={hotelId+':'+user?.id}/>;
- if(role==='maintenance')return <MaintenanceHome/>;
+ if(role==='housekeeping')return canViewWorkspacePath(role,'/housekeeping',permissions)?<HousekeepingDashboard key={hotelId+':'+user?.id}/>:<div className="role-note">Your housekeeping dashboard is not available with your current permissions.</div>;
+ if(role==='maintenance')return <MaintenanceHome permissions={permissions}/>;
  return <div className="role-note">Choose an authorized hotel to view your workspace.</div>;
 }

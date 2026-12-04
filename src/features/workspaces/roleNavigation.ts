@@ -43,12 +43,13 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  if(role==='admin'||!permissions)return true;
  const requirement:Partial<Record<WorkspacePath,string>>={
   '/front-desk':'reservation.read','/reservations':'reservation.read',
-  '/group-reservations':'reservation.read','/room-calendar':'reservation.read',
+  '/group-reservations':'reservation.read','/room-calendar':'calendar.read',
+  '/rooms':'rooms.read','/housekeeping':'housekeeping.read','/maintenance':'maintenance.read','/lost-found':'lost_found.read',
   '/guests':'guest.read','/billing':'finance.read',
   '/cashier-shifts':'cashier.read','/occupancy-verification':'occupancy.read',
  };
- const required=requirement[normalized as WorkspacePath]
-  ??(role==='front_desk'&&normalized==='/rooms'?'reservation.read':undefined);
+ const required=requirement[normalized as WorkspacePath];
+ if((normalized==='/room-calendar'||(role==='front_desk'&&normalized==='/rooms'))&&!permissions.includes('reservation.read'))return false;
  return !required||permissions.includes(required);
 }
 /** This controls presentation only. Laravel authorization remains authoritative. */

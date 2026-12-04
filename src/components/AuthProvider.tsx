@@ -1,4 +1,4 @@
-import {createContext,useContext,useEffect,useState,type ReactNode} from 'react';
+import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {dataMode} from '../api';
 import {fetchStaffProfile,loginStaff,logoutStaff,type StaffProfile} from '../api/auth';
@@ -23,6 +23,8 @@ export function AuthProvider({children}:{children:ReactNode}){
  const cookieMode=dataMode==='api'&&isCookieAuth();
  const [user,setUser]=useState<StaffProfile|null>(null);
  const [hotelId,setHotelId]=useState<string|null>(null);
+ const permissionSnapshot=useRef('');
+ useEffect(()=>{permissionSnapshot.current=JSON.stringify(user?.hotels.map(h=>[h.id,h.role,[...(h.permissions??[])].sort()])??[]);},[user]);
  const [restoringSession,setRestoringSession]=useState(()=>cookieMode||(dataMode==='api'&&!!readSession().token));
  const [pending,setPending]=useState(restoringSession);
 
@@ -75,6 +77,8 @@ export function AuthProvider({children}:{children:ReactNode}){
     const profile=(await fetchStaffProfile()).data;
     if(disposed)return;
     if(profile.id!==user.id||profile.impersonation?.id!==user.impersonation?.id){clearSession();queryClient.clear();window.location.replace(profile.platformAdmin?'/super-admin':'/');return;}
+    const nextSnapshot=JSON.stringify(profile.hotels.map(h=>[h.id,h.role,[...(h.permissions??[])].sort()]));
+    if(permissionSnapshot.current!==nextSnapshot){queryClient.clear();permissionSnapshot.current=nextSnapshot;}
     setUser(profile);
     if(hotelId&&!profile.hotels.some(h=>h.id===hotelId)){
      setSessionHotel(null);setHotelId(null);queryClient.clear();

@@ -68,9 +68,13 @@ describe('Phase 49 hotel role workspaces',()=>{
   expect(canViewWorkspacePath('front_desk','/guests/12/stays',restricted)).toBe(false);
   expect(canViewWorkspacePath('front_desk','/billing',restricted)).toBe(false);
   expect(canViewWorkspacePath('front_desk','/cashier-shifts',restricted)).toBe(false);
-  expect(canViewWorkspacePath('front_desk','/room-calendar',restricted)).toBe(true);
+  expect(canViewWorkspacePath('front_desk','/room-calendar',restricted)).toBe(false);
+  expect(canViewWorkspacePath('front_desk','/room-calendar',[...restricted,'calendar.read'])).toBe(true);
   expect(canViewWorkspacePath('housekeeping','/occupancy-verification',[])).toBe(false);
-  expect(canViewWorkspacePath('housekeeping','/housekeeping',[])).toBe(true);
+  expect(canViewWorkspacePath('housekeeping','/housekeeping',[])).toBe(false);
+  expect(canViewWorkspacePath('housekeeping','/housekeeping',['housekeeping.read'])).toBe(true);
+  expect(canViewWorkspacePath('housekeeping','/lost-found',['housekeeping.read'])).toBe(false);
+  expect(canViewWorkspacePath('maintenance','/maintenance',['maintenance.read'])).toBe(true);
   expect(canViewWorkspacePath('admin','/staff',[])).toBe(true);
  });
  it('does not infer privileges from an unsupported role',()=>{

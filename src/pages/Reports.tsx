@@ -1,4 +1,4 @@
-import {useQueries,useQuery} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 import {Link} from '@tanstack/react-router';
 import {dataMode} from '../api';
@@ -6,10 +6,9 @@ import type {ReactNode} from 'react';
 import {BookingChannelAnalyticsPanel} from '../components/BookingChannelAnalyticsPanel';
 import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliationPanel';
 import {useMemo,useState} from 'react';
-import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,ShoppingBag,Wallet,Wrench} from 'lucide-react';
+import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUpDown,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,Printer,RefreshCw,ShoppingBag,Wallet,Wrench} from 'lucide-react';
 import {useReports} from '../api/queries';
 import {useLiveManifest, type ManifestKind} from '../api/liveFrontDesk';
-import {nightAuditReconciliationOptions} from '../api/nightAuditReconciliation';
 import {getJson} from '../api/http';
 import {hotelPath} from '../api/session';
 import {useHotelAuth} from '../components/AuthProvider';
@@ -98,46 +97,173 @@ function LiveReports(){
  </>;
 }
 
+const occupancyNightSchema=z.object({
+ date:z.iso.date(),forecast:z.boolean(),sold:z.number().int().nonnegative(),
+ blocked:z.number().int().nonnegative(),capacity:z.number().int().nonnegative(),
+ roomRevenueMinor:z.number().int().nullable(),missingRateCount:z.number().int().nonnegative(),
+});
+const occupancyReportSchema=z.object({data:z.object({
+ hotelId:z.string(),currency:z.string(),from:z.iso.date(),to:z.iso.date(),
+ nights:z.array(occupancyNightSchema),scope:z.literal('operational_booking_nights_current_inventory_and_active_folio_room_charges'),
+})});
+type OccupancyNight=z.infer<typeof occupancyNightSchema>;
+const occupancyPresets=['Last 7 days','Last 30 days','Last month','This month','Next month'] as const;
+type OccupancyPreset=(typeof occupancyPresets)[number];
+function occupancyRange(preset:OccupancyPreset,today:string){
+ const monthOffset=(offset:number)=>{
+  const [year,month]=today.split('-').map(Number);
+  return new Date(Date.UTC(year!,month!-1+offset,1)).toISOString().slice(0,10);
+ };
+ if(preset==='Last 7 days'||preset==='Last 30 days')return {from:addDays(today,preset==='Last 7 days'?-6:-29),to:today};
+ const offset=preset==='Last month'?-1:preset==='Next month'?1:0;
+ return {from:monthOffset(offset),to:addDays(monthOffset(offset+1),-1)};
+}
+const occupancyRatio=(numerator:number|null,denominator:number)=>numerator===null||denominator<=0?null:numerator/denominator;
+const occupancyColumns=[
+ ['date','Night'],['sold','Sold'],['blocked','Blocked'],['capacity','Capacity'],
+ ['occupancy','Occupancy'],['revenue','Room revenue'],['adr','ADR'],['revpar','RevPAR'],
+] as const;
+type OccupancySort=(typeof occupancyColumns)[number][0];
+function occupancyValue(row:OccupancyNight,key:OccupancySort):string|number|null{
+ switch(key){
+  case 'occupancy':return occupancyRatio(row.sold*100,row.capacity);
+  case 'revenue':return row.roomRevenueMinor;
+  case 'adr':return occupancyRatio(row.roomRevenueMinor,row.sold);
+  case 'revpar':return occupancyRatio(row.roomRevenueMinor,row.capacity);
+  default:return row[key];
+ }
+}
 function MonthlyPerformance({hotelId}:{hotelId:string}){
- const yesterday=addDays(hotelToday(),-1);
- const [month,setMonth]=useState(()=>yesterday.slice(0,7));
- const dates=/^\d{4}-(0[1-9]|1[0-2])$/.test(month)
-  ?Array.from({length:31},(_,index)=>addDays(month+'-01',index))
-   .filter(date=>date.startsWith(month+'-')&&date<=yesterday)
-  :[];
- const reports=useQueries({queries:dates.map(date=>({
-  ...nightAuditReconciliationOptions(hotelId,date,true),staleTime:60_000,
- }))});
- const unavailable='Unavailable';
- const money=(amount:number|null|undefined,code:string)=>amount==null
-  ?unavailable:new Intl.NumberFormat('en-PH',{style:'currency',currency:code}).format(amount/100);
- return <Panel title="Monthly Performance">
-  <div className="report-controls">
-   <div className="report-date-inputs">
-    <label>Month<input type="month" value={month} max={yesterday.slice(0,7)}
-     onChange={event=>setMonth(event.target.value)}/></label>
+ const today=hotelToday();
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const {from,to}=range;
+ const [sort,setSort]=useState<{key:OccupancySort;descending:boolean}>({key:'date',descending:false});
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({
+  queryKey:['live','occupancy-rates',hotelId,from,to],enabled:valid,retry:false,
+  queryFn:async()=>{
+   const {data}=occupancyReportSchema.parse(await getJson<unknown>(hotelPath('/reports/occupancy-rates'),{from,to}));
+   if(data.hotelId!==hotelId||data.from!==from||data.to!==to||!data.nights.length||
+    data.nights[0]?.date!==from||data.nights.at(-1)?.date!==to||
+    data.nights.some((night,index)=>night.date!==addDays(from,index)))
+    throw new Error('Report does not match selected property and dates.');
+   return data;
+  },
+ });
+ const data=valid&&!report.isError?report.data:undefined;
+ const nights=data?.nights??[];
+ const sold=nights.reduce((sum,night)=>sum+night.sold,0);
+ const capacity=nights.reduce((sum,night)=>sum+night.capacity,0);
+ const revenue=nights.some(night=>night.roomRevenueMinor===null)?null:nights.reduce((sum,night)=>sum+(night.roomRevenueMinor??0),0);
+ const missing=nights.reduce((sum,night)=>sum+night.missingRateCount,0);
+ const forecastDays=nights.filter(night=>night.forecast).length;
+ const money=(amount:number|null)=>amount===null?'—':new Intl.NumberFormat('en-PH',{style:'currency',currency:data?.currency??'PHP'}).format(amount/100);
+ const pct=(amount:number|null)=>amount===null?'—':amount.toFixed(1)+'%';
+ const ordered=[...nights].sort((a,b)=>{
+  const av=occupancyValue(a,sort.key),bv=occupancyValue(b,sort.key);
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const comparison=typeof av==='string'?av.localeCompare(String(bv)):Number(av)-Number(bv);
+  return sort.descending?-comparison:comparison;
+ });
+ const axisMax=Math.max(100,Math.ceil(Math.max(0,...nights.map(n=>occupancyRatio(n.sold*100,n.capacity)??0))/100)*100);
+ const labelEvery=Math.max(1,Math.ceil(nights.length/15));
+ const download=()=>{
+  if(!data)return;
+  const rows:(string|number)[][]=[
+   ['Occupancy & rates - operational booking report'],['Hotel',data.hotelId],['Currency',data.currency],['From',from,'To',to],
+   ['Current inventory and active accommodation charges; not audited revenue or physical occupancy.'],
+   ['Night','Scope','Sold','Blocked','Capacity','Occupancy %','Room revenue','ADR','RevPAR'],
+   ...ordered.map(night=>[night.date,night.forecast?'Forecast':'Recorded stay',night.sold,night.blocked,night.capacity,
+    occupancyRatio(night.sold*100,night.capacity)??'Unavailable',
+    ...(['revenue','adr','revpar'] as const).map(key=>{const value=occupancyValue(night,key);return typeof value==='number'?(value/100).toFixed(2):'Unavailable';})]),
+  ];
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(csvEscape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+  const anchor=document.createElement('a');anchor.href=url;anchor.download='occupancy-rates-'+from+'-'+to+'.csv';anchor.click();URL.revokeObjectURL(url);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{
+     const dates=occupancyRange(preset,today);
+     const selected=from===dates.from&&to===dates.to;
+     return <button key={preset} type="button" aria-pressed={selected} onClick={()=>setRange(dates)}
+      className={'rounded-md px-3 py-2 text-xs font-medium '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
    </div>
-   <button type="button" className="btn-inline" disabled={!dates.length||reports.some(report=>report.isFetching)}
-     onClick={()=>reports.forEach(report=>void report.refetch())}>Refresh</button>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>setRange(previous=>({...previous,from:event.target.value}))}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>setRange(previous=>({...previous,to:event.target.value}))}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={download}><Download size={16}/></button>
+    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>
+   </div>
   </div>
-  <p className="report-hint">Room revenue is the posted movement for each business date. Corrections can relate to earlier stays. Official occupancy, ADR and RevPAR appear when the underlying room-night figures are verified.</p>
-  {!dates.length?<p role="status">Choose a month with completed dates.</p>:<div className="table-scroll">
-   <table>
-    <thead><tr><th scope="col">Business date</th><th scope="col">Occupancy</th><th scope="col">Room revenue</th><th scope="col">ADR</th><th scope="col">RevPAR</th><th scope="col">Financial close</th></tr></thead>
-    <tbody>{dates.map((date,index)=>{
-     const report=reports[index]!;
-     if(report.isPending||report.isError)return <tr key={date}><th scope="row">{dayHeading(date)}</th>
-      <td colSpan={5}>{report.isError?'Could not load this date':'Loading…'}</td></tr>;
-     const {kpis,currency:code,financialClose}=report.data;
-     return <tr key={date}><th scope="row">{dayHeading(date)}</th>
-      <td>{kpis.occupancyPercent===null?unavailable:kpis.occupancyPercent.toFixed(2)+'%'}</td>
-      <td>{money(kpis.recognizedRoomRevenueMinor,code)}</td><td>{money(kpis.adrMinor,code)}</td>
-      <td>{money(kpis.revparMinor,code)}</td><td>{statusLabel(financialClose.status)}</td>
-     </tr>;
-    })}</tbody>
-   </table>
-  </div>}
- </Panel>;
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 nights.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&<>
+   <section aria-label="Occupancy and rates summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'Occupancy',value:pct(occupancyRatio(sold*100,capacity)),detail:sold+' of '+capacity+' sellable room nights'},
+     {title:'Room revenue',value:money(revenue),detail:'Accommodation charges only; extras excluded'},
+     {title:'ADR',value:money(occupancyRatio(revenue,sold)),detail:'Average charge per sold room night'},
+     {title:'RevPAR',value:money(occupancyRatio(revenue,capacity)),detail:'Room charges per available room night'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p>
+     <p className="my-2 break-words text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+    <span>{from} – {to} · {nights.length} nights · {forecastDays} forecast nights included</span>
+    <span>{missing>0?missing+' room-night rates are unavailable. Revenue totals are withheld.':'Operational booking figures, not audited revenue.'}</span>
+   </div>
+   <Panel title="Occupancy by night">
+    <div className="flex flex-wrap justify-end gap-4 text-xs text-[var(--muted)]">
+     <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[var(--accent)]"/> Recorded stays</span>
+     <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-sm bg-[var(--accent)] opacity-40"/> Forecast</span>
+    </div>
+    <div className="overflow-x-auto pb-1">
+     <div className="relative flex h-60 min-w-[460px] gap-2 pt-4 pb-9" role="img" aria-label="Nightly booking occupancy. Exact values are in the table below.">
+      <div className="relative w-11 shrink-0 text-[10px] text-[var(--muted)]">
+       {[0,1,2,3,4].map(tick=><span key={tick} className="absolute right-1 -translate-y-1/2" style={{top:(tick*25)+'%'}}>{axisMax*(4-tick)/4}%</span>)}
+      </div>
+      <div className="relative flex flex-1 items-end gap-px border-b border-[var(--border)]">
+       {[0,1,2,3].map(tick=><div key={tick} className="pointer-events-none absolute inset-x-0 border-t border-[var(--border)]" style={{top:(tick*25)+'%'}}/>)}
+       {nights.map((night,index)=>{
+        const value=occupancyRatio(night.sold*100,night.capacity);
+        return <div key={night.date} className="relative flex h-full min-w-0 flex-1 items-end justify-center" title={dayHeading(night.date)+': '+pct(value)+(night.forecast?' (forecast)':'')}>
+         {value!==null&&<div className={'relative w-[70%] max-w-10 rounded-t-sm bg-[var(--accent)] '+(night.forecast?'opacity-40':'')} style={{height:(value/axisMax*100)+'%'}}/>}
+         {(index%labelEvery===0||index===nights.length-1)&&<span className="absolute top-full mt-2 whitespace-nowrap text-[10px] text-[var(--muted)]">{night.date.slice(5)}</span>}
+        </div>;
+       })}
+      </div>
+     </div>
+    </div>
+   </Panel>
+   <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label="Nightly occupancy details">
+    <div className="table-scroll">
+     <table className="min-w-[760px]">
+      <thead><tr>{occupancyColumns.map(([key,label])=><th key={key} scope="col" aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}>
+       <button type="button" className={'flex w-full items-center gap-1 '+(key==='date'?'justify-start':'justify-end')} onClick={()=>setSort(previous=>({key,descending:previous.key===key?!previous.descending:false}))}>{label}<ArrowUpDown size={12}/></button>
+      </th>)}</tr></thead>
+      <tbody>{ordered.map(night=><tr key={night.date}>
+       <th scope="row" className="!bg-transparent !font-medium !text-[var(--text)]">{dayHeading(night.date)}{night.forecast&&<span className="ml-2 text-[10px] font-normal text-[var(--muted)]">Forecast</span>}</th>
+       <td className="text-right tabular-nums">{night.sold}</td>
+       <td className="text-right tabular-nums">{night.blocked}</td>
+       <td className="text-right tabular-nums">{night.capacity}</td>
+       <td className="text-right tabular-nums">{pct(occupancyRatio(night.sold*100,night.capacity))}</td>
+       <td className="text-right tabular-nums">{money(night.roomRevenueMinor)}</td>
+       <td className="text-right tabular-nums">{money(occupancyRatio(night.roomRevenueMinor,night.sold))}</td>
+       <td className="text-right tabular-nums">{money(occupancyRatio(night.roomRevenueMinor,night.capacity))}</td>
+      </tr>)}</tbody>
+     </table>
+    </div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Past nights use checked-in and checked-out booking date ranges. Today and later use confirmed and checked-in bookings and are forecasts. Capacity is current registered rooms less currently active dated blocks; historical inventory changes are not reconstructed. Complimentary nights count toward occupancy. Room revenue here means active nightly folio accommodation charges, not cash receipts or recognized ledger revenue. Missing charges or zero denominators are shown as unavailable. Summary rates are weighted by total room nights, not averages of daily percentages.</p>
+  </>}
+ </div>;
 }
 
 const count=z.number().int().nonnegative();

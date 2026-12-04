@@ -144,3 +144,11 @@ describe('restricted route redirects',()=>{
   expect(restrictedRouteRedirect({...defaults,apiMode:false,pathname:'/billing'})).toBeNull();
  });
 });
+
+it('opens only individually granted report workspaces',()=>{
+ expect(canViewWorkspacePath('front_desk','/reports',[])).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/reports',['reports.occupancy_rates'])).toBe(true);
+ expect(canViewWorkspacePath('front_desk','/tax-reports',['reports.occupancy_rates'])).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/tax-reports',['reports.tax'])).toBe(true);
+ expect(canViewWorkspacePath('front_desk','/occupancy-coverage',['reports.physical_occupancy'])).toBe(true);
+});

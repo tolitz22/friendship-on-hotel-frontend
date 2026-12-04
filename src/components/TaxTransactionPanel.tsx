@@ -10,7 +10,7 @@ import {QueryFeedback} from './QueryFeedback';
 import {readableDate} from '../lib/format';
 
 const peso=(n:number)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:'PHP'}).format(n/100);
-export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;filter:TaxTransactionFilter;onClose:()=>void}){
+export function TaxTransactionPanel({hotelId,filter,onClose,canExport=true}:{hotelId:string;filter:TaxTransactionFilter;onClose:()=>void;canExport?:boolean}){
  const [after,setAfter]=useState('');
  const [entry,setEntry]=useState('');
  const [exporting,setExporting]=useState(false);
@@ -22,7 +22,7 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
  const detail=useQuery({queryKey:['live','tax-transaction-detail',hotelId,filter,entry],queryFn:({signal})=>fetchTaxTransactionDetail(hotelId,filter,entry,signal),enabled:!!entry,retry:false});
  const rows=query.data?.rows??[];
  async function download(){
-  if(inFlight.current||readSession().hotelId!==hotelId)return;
+  if(!canExport||inFlight.current||readSession().hotelId!==hotelId)return;
   inFlight.current=true;setExporting(true);setError('');
   try{
    const data=await fetchTaxTransactions(hotelId,filter,'',true);
@@ -35,7 +35,7 @@ export function TaxTransactionPanel({hotelId,filter,onClose}:{hotelId:string;fil
  }
  return <dialog ref={dialog} className="tax-transaction-dialog" aria-label="Tax transaction drill-down" onCancel={e=>{e.preventDefault();onClose();}}><Panel title={filter.kind==='sales'?'Room-night assessment register':'VAT journal register'}>
   <div className="desk-tools"><p className="desk-muted">{readableDate(filter.from)} – {readableDate(filter.to)} · {filter.classification?taxLabels[filter.classification]:filter.sourceType??filter.date??'All matching transactions'}</p>
-   <button type="button" className="btn-inline" disabled={exporting||query.isError||query.isPending} onClick={()=>void download()}><Download size={15}/>{exporting?'Exporting…':'Export matching transactions'}</button>
+   <button type="button" className="btn-inline" disabled={!canExport||exporting||query.isError||query.isPending} onClick={()=>void download()}><Download size={15}/>{exporting?'Exporting…':'Export matching transactions'}</button>
    <button type="button" className="btn-inline" onClick={onClose}>Close register</button></div>
   <p className="desk-muted">50 records per page. Full filtered export includes up to 5,000 transactions; narrow the period if needed. Related journal lines and corrections are available in the detail view.</p>
   {error&&<p role="alert" className="stay-feedback-error">{error}</p>}

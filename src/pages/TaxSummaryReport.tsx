@@ -15,7 +15,7 @@ function manilaToday(){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ma
 function currentMonth(){const to=manilaToday();return {from:to.slice(0,7)+'-01',to};}
 const sourceLabel=(s:string)=>({vat_liability:'Original VAT allocation',folio_tax_correction:'Approved tax correction'} as Record<string,string>)[s]??s.replaceAll('_',' ');
 
-function TaxReportBody({hotelId}:{hotelId:string}){
+function TaxReportBody({hotelId,canExport}:{hotelId:string;canExport:boolean}){
  const [draft,setDraft]=useState(currentMonth);
  const [range,setRange]=useState(currentMonth);
  const [tab,setTab]=useState<'sales'|'ledger'>('sales');
@@ -31,7 +31,7 @@ function TaxReportBody({hotelId}:{hotelId:string}){
   setError('');setDrill(null);setRange({...draft});
  }
  function download(){
-  if(!data||query.isFetching||query.isError||readSession().hotelId!==hotelId)return;
+  if(!canExport||!data||query.isFetching||query.isError||readSession().hotelId!==hotelId)return;
   const url=URL.createObjectURL(new Blob([taxSummaryCsv(data)],{type:'text/csv;charset=utf-8'}));
   const a=document.createElement('a');a.href=url;a.download='tax-summary-'+data.from+'-'+data.to+'.csv';document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
@@ -44,7 +44,7 @@ function TaxReportBody({hotelId}:{hotelId:string}){
     <button type="submit" className="btn-primary">Apply dates</button>
     <button type="button" className="btn-inline" onClick={()=>{const next=currentMonth();setDraft(next);setRange(next);setDrill(null);setError('');}}>This month</button>
     <button type="button" className="btn-inline" disabled={query.isFetching} onClick={()=>void query.refetch()}><RefreshCw size={15}/> Refresh</button>
-    <button type="button" className="btn-inline" disabled={!data||query.isFetching||query.isError} onClick={download}><Download size={15}/> Export CSV</button>
+    <button type="button" className="btn-inline" disabled={!canExport||!data||query.isFetching||query.isError} onClick={download}><Download size={15}/> Export CSV</button>
    </form>
    {error&&<p role="alert" className="stay-feedback-error">{error}</p>}
    <p className="desk-muted">Results: {readableDate(range.from)} – {readableDate(range.to)}{data?.businessDate?' · Hotel business date: '+readableDate(data.businessDate):''}</p>
@@ -82,13 +82,13 @@ function TaxReportBody({hotelId}:{hotelId:string}){
      {data.dailyMovements.length===0?<p>No VAT ledger movements in this period.</p>:<div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr className="border-b"><th className="p-3">Date</th><th className="p-3 text-right">Credits</th><th className="p-3 text-right">Debits</th><th className="p-3 text-right">Net</th></tr></thead><tbody>{data.dailyMovements.map(r=><tr key={r.date} className="border-b"><td className="p-3"><button type="button" className="btn-inline" onClick={()=>inspect({kind:'ledger',date:r.date})}>{readableDate(r.date)}</button></td><td className="p-3 text-right whitespace-nowrap">{peso(r.creditMinor)}</td><td className="p-3 text-right whitespace-nowrap">{peso(r.debitMinor)}</td><td className="p-3 text-right whitespace-nowrap">{peso(r.netMinor)}</td></tr>)}</tbody></table></div>}
     </Panel>
    </>}
-   {drill&&<TaxTransactionPanel key={JSON.stringify(drill)} hotelId={hotelId} filter={drill} onClose={()=>setDrill(null)}/>}
+   {drill&&<TaxTransactionPanel key={JSON.stringify(drill)} hotelId={hotelId} filter={drill} canExport={canExport} onClose={()=>setDrill(null)}/>}
    <p className="desk-preview-note">Internal accommodation accounting report only. It does not calculate input VAT, verified collections, other sales, percentage tax or a BIR return. A zero ledger balance does not establish compliance.</p>
   </>}
  </>;
 }
 export function TaxSummaryReport(){
  const {hotelId,user}=useHotelAuth();
- if(!hotelId||!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin'))return <Heading title="Tax reports" description="Hotel administrator access is required."/>;
- return <TaxReportBody key={hotelId} hotelId={hotelId}/>;
+ if(!hotelId||!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('reports.tax')===true)))return <Heading title="Tax reports" description="Hotel administrator access is required."/>;
+ return <TaxReportBody key={hotelId} hotelId={hotelId} canExport={!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('reports.export')===true))}/>;
 }

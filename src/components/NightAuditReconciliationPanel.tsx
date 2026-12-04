@@ -20,14 +20,15 @@ function csv(value:string|number|null){
 }
 export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:string}={}){
  const {hotelId,user}=useHotelAuth();
- const admin=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const admin=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('reports.reconciliation')===true));
+ const canExport=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('reports.export')===true));
  const [date,setDate]=useState(()=>addDays(hotelToday(),-1));
  const [view,setView]=useState<(typeof reconciliationViews)[number][0]>('summary');
  const reportDate=selectedDate??date;
  const report=useNightAuditReconciliation(hotelId,reportDate,admin);
  const data=report.data;
  function download(){
-  if(!data||!hotelId)return;
+  if(!canExport||!data||!hotelId)return;
   const rows:(string|number|null)[][]=[
    ['Friendship On Hotel - Audited Financial Reconciliation'],
    ['Hotel ID',data.hotelId],['Business date',data.businessDate],['Currency',data.currency],
@@ -101,7 +102,7 @@ export function NightAuditReconciliationPanel({selectedDate}:{selectedDate?:stri
     <button className="btn-inline" type="button" disabled={reportDate===addDays(hotelToday(),-1)} onClick={()=>setDate(addDays(hotelToday(),-1))}>Yesterday</button></>}
    <button className="btn-inline" type="button" disabled={report.isFetching}
     onClick={()=>void report.refetch()}><RefreshCw size={15}/> Refresh</button>
-   <button className="btn-inline" type="button" disabled={!data||report.isFetching}
+   <button className="btn-inline" type="button" disabled={!canExport||!data||report.isFetching}
     onClick={download}><Download size={15}/> Export CSV</button>
   </div>
   <QueryFeedback loading={report.isPending} error={report.error}

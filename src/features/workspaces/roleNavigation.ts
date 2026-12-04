@@ -1,3 +1,4 @@
+import {hasAnyReportAccess} from '../reports/reportAccess';
 import {cashierShiftsEnabled} from '../../lib/cashierFeature';
 import type {StaffHotel} from '../../api/auth';
 
@@ -12,8 +13,8 @@ const allManagement:WorkspacePath[]=['/transactions','/rate-calendar','/expenses
 const allAdvanced:WorkspacePath[]=['/reservation-demand','/reservation-policy','/reservation-simulation'];
 const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}>={
  admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},
- front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts'],
-  management:['/rate-calendar','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
+ front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts','/occupancy-coverage'],
+  management:['/rate-calendar','/reports','/tax-reports','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
  housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification'],
   management:['/my-expense-claims','/change-password'],advanced:[],label:'Housekeeping'},
  maintenance:{daily:['/','/messages','/maintenance','/rooms','/housekeeping'],
@@ -39,6 +40,9 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  const workspace=navigationForRole(role);
  if(![...workspace.daily,...workspace.management,...workspace.advanced].some(allowed=>allowed===normalized))
   return false;
+ if(normalized==='/reports')return hasAnyReportAccess(role,permissions);
+ if(normalized==='/tax-reports'&&role!=='admin')return permissions?.includes('reports.tax')===true;
+ if(normalized==='/occupancy-coverage'&&role!=='admin')return permissions?.includes('reports.physical_occupancy')===true;
  if(normalized==='/rate-calendar'&&role!=='admin')return role==='front_desk'&&permissions?.includes('rates.calendar')===true&&permissions.includes('rates.read')&&permissions.includes('availability.read');
  if(normalized==='/my-expense-claims')return permissions?.includes('reimbursement.read_own')===true;
  if(role==='admin'||!permissions)return true;

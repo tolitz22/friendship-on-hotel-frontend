@@ -3,6 +3,9 @@ import {z} from 'zod';
 import {Link} from '@tanstack/react-router';
 import {dataMode} from '../api';
 import type {ReactNode} from 'react';
+import {hasReportAccess} from '../features/reports/reportAccess';
+import {ComplimentaryAuthorizationPanel} from '../components/ComplimentaryAuthorizationPanel';
+import {WebsiteConversionPanel} from '../components/WebsiteConversionPanel';
 import {BookingChannelAnalyticsPanel} from '../components/BookingChannelAnalyticsPanel';
 import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliationPanel';
 import {useMemo,useState} from 'react';
@@ -50,10 +53,24 @@ const reportViews=[
  {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:false},
  {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
  {id:'guest-list',title:'Guest list',description:'Guest registration details and stay information.',icon:ContactRound,ready:false},
+ {id:'booking-analytics',title:'Booking channel analytics',description:'Channel performance and booking value.',icon:GitFork,ready:true},
+ {id:'website-conversion',title:'Website conversion',description:'Direct website booking activity.',icon:Activity,ready:true},
+ {id:'complimentary',title:'Complimentary bookings',description:'Review complimentary booking authorizations.',icon:ClipboardCheck,ready:true},
  {id:'forecast',title:'Next 14 days',description:'Upcoming occupancy, arrivals, departures and remaining room availability.',icon:CalendarDays,ready:true},
 ] as const;
 
 type ReportView=(typeof reportViews)[number]['id'];
+const accessByView:Partial<Record<ReportView,string>>={
+ monthly:'reports.occupancy_rates',channels:'reports.revenue_source',operations:'reports.arrivals_departures',
+ 'room-types':'reports.room_type',finance:'reports.reconciliation',forecast:'reports.forecast',
+ 'booking-analytics':'reports.channels','website-conversion':'reports.website_conversion',complimentary:'reports.complimentary',
+};
+function DatedReport({hotelId,kind}:{hotelId:string;kind:'complimentary'|'website-conversion'}){
+ const [range,setRange]=useState(()=>({from:addDays(hotelToday(),-29),to:hotelToday()}));
+ const valid=isReportRange(range.from,range.to);
+ return <><div className="report-date-inputs"><label>From <input type="date" value={range.from} onChange={e=>setRange(r=>({...r,from:e.target.value}))}/></label><label>To <input type="date" value={range.to} onChange={e=>setRange(r=>({...r,to:e.target.value}))}/></label></div>
+ {valid?(kind==='complimentary'?<ComplimentaryAuthorizationPanel hotelId={hotelId} from={range.from} to={range.to}/>:<WebsiteConversionPanel hotelId={hotelId} from={range.from} to={range.to}/>):<p role="alert">Choose a valid date range.</p>}</>;
+}
 
 function LiveReports(){
  const {hotelId,user}=useHotelAuth();
@@ -61,7 +78,10 @@ function LiveReports(){
  // Preserve the existing live-report access boundary; the report directory
  // must not expose administrative report data to additional staff roles.
  const admin=!!user?.hotels.some(hotel=>hotel.id===hotelId&&hotel.role==='admin');
- const available=reportViews.filter(report=>admin||report.id==='finance');
+ const membership=user?.hotels.find(h=>h.id===hotelId);
+ const may=(key:string)=>hasReportAccess(membership?.role,membership?.permissions,key);
+ const canExport=may('reports.export');
+ const available=reportViews.filter(report=>admin||!!accessByView[report.id]&&may(accessByView[report.id]!));
  const selected=available.find(report=>report.id===view);
 
  if(!selected)return <>
@@ -85,16 +105,18 @@ function LiveReports(){
  return <>
   <div className="mb-4 flex flex-wrap items-center gap-3">
    <button type="button" className="btn-inline inline-flex items-center gap-2" onClick={()=>setView(null)}><ArrowLeft size={15}/> All reports</button>
-   {selected.id==='monthly'&&admin&&<Link className="btn-inline" to="/occupancy-coverage">Physical occupancy report</Link>}
+   {selected.id==='monthly'&&may('reports.physical_occupancy')&&<Link className="btn-inline" to="/occupancy-coverage">Physical occupancy report</Link>}
   </div>
   <Heading title={selected.title} description={selected.description}/>
   {!selected.ready&&<Panel title="Report not yet available"><p className="text-sm text-[var(--muted)]">This report is not implemented yet. No report figures are displayed until its data and reporting rules are available.</p></Panel>}
   {selected.id==='finance'&&(admin&&hotelId?<PaymentsBalancesReport key={hotelId} hotelId={hotelId}/>:<NightAuditReconciliationPanel key={hotelId}/>)}
-  {admin&&hotelId&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&selected.id==='room-types'&&<RoomTypePerformance key={hotelId} hotelId={hotelId}/>}
+  {hotelId&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
+  {hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId} canExport={canExport} canAnalytics={may('reports.channels')}/>}
+  {hotelId&&selected.id==='room-types'&&<RoomTypePerformance key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {hotelId&&selected.id==='booking-analytics'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
+  {hotelId&&(selected.id==='complimentary'||selected.id==='website-conversion')&&<DatedReport key={hotelId+selected.id} hotelId={hotelId} kind={selected.id}/>}
  </>;
 }
 
@@ -134,7 +156,7 @@ function occupancyValue(row:OccupancyNight,key:OccupancySort):string|number|null
   default:return row[key];
  }
 }
-function MonthlyPerformance({hotelId}:{hotelId:string}){
+function MonthlyPerformance({hotelId,canExport}:{hotelId:string;canExport:boolean}){
  const today=hotelToday();
  const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
  const {from,to}=range;
@@ -169,7 +191,7 @@ function MonthlyPerformance({hotelId}:{hotelId:string}){
  const axisMax=Math.max(100,Math.ceil(Math.max(0,...nights.map(n=>occupancyRatio(n.sold*100,n.capacity)??0))/100)*100);
  const labelEvery=Math.max(1,Math.ceil(nights.length/15));
  const download=()=>{
-  if(!data)return;
+  if(!canExport||!data)return;
   const rows:(string|number)[][]=[
    ['Occupancy & rates - operational booking report'],['Hotel',data.hotelId],['Currency',data.currency],['From',from,'To',to],
    ['Current inventory and active accommodation charges; not audited revenue or physical occupancy.'],
@@ -198,8 +220,8 @@ function MonthlyPerformance({hotelId}:{hotelId:string}){
    </div>
    <div className="ml-auto flex gap-2">
     <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
-    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={download}><Download size={16}/></button>
-    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>
+    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!canExport||!data} onClick={download}><Download size={16}/></button>
+    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!canExport||!data} onClick={()=>window.print()}><Printer size={16}/></button>
    </div>
   </div>
   {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 nights.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
@@ -298,7 +320,7 @@ function sourceRevenueValue(row:SourceRevenueRow,key:SourceRevenueSort,total:num
   default:return row[key];
  }
 }
-function RevenueBySource({hotelId}:{hotelId:string}){
+function RevenueBySource({hotelId,canExport,canAnalytics}:{hotelId:string;canExport:boolean;canAnalytics:boolean}){
  const today=hotelToday();
  const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
  const [basis,setBasis]=useState<'stay'|'booking'>('stay');
@@ -339,7 +361,7 @@ function RevenueBySource({hotelId}:{hotelId:string}){
   return money(value);
  };
  const exportCsv=()=>{
-  if(!data)return;
+  if(!canExport||!data)return;
   const safeText=(value:string)=>/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value;
   const records:(string|number)[][]=[
    ['Revenue by source - operational charges'],['Hotel',data.hotelId],['Currency',data.currency],
@@ -379,7 +401,7 @@ function RevenueBySource({hotelId}:{hotelId:string}){
    </div>
    <div className="ml-auto flex gap-2">
     <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
-    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
+    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!canExport||!data} onClick={exportCsv}><Download size={16}/></button>
    </div>
   </div>
   {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
@@ -416,9 +438,9 @@ function RevenueBySource({hotelId}:{hotelId:string}){
    <p className="text-xs leading-relaxed text-[var(--muted)]">Operational accommodation and recorded incidental charges, not recognized accounting revenue or cash receipts. Stay date clips room nights to the selected range and uses the recorded charge date for extras (delivery dates are not captured). Booking date uses the creation cohort and its eligible stay nights and extras. Cancelled and no-show bookings are excluded. Multi-room bookings count once overall; mixed-source groups can appear under multiple sources. ADR uses room revenue divided by unit nights; share uses total revenue across sources. General adjustments and refunds are not classified as extras.</p>
   </>}
   <div>
-   <button type="button" className="btn-inline" aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}>{advanced?'Hide':'Show'} booking channel analytics</button>
+   <button type="button" className="btn-inline" disabled={!canAnalytics} aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}>{advanced?'Hide':'Show'} booking channel analytics</button>
   </div>
-  {advanced&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
+  {canAnalytics&&advanced&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
  </div>;
 }
 
@@ -445,7 +467,7 @@ function roomTypeValue(row:RoomTypePerformanceRow,key:RoomTypeSort,total:number|
   default:return row[key];
  }
 }
-function RoomTypePerformance({hotelId}:{hotelId:string}){
+function RoomTypePerformance({hotelId,canExport}:{hotelId:string;canExport:boolean}){
  const today=hotelToday();
  const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
  const [basis,setBasis]=useState<'stay'|'booking'>('stay');
@@ -489,7 +511,7 @@ function RoomTypePerformance({hotelId}:{hotelId:string}){
   return money(value);
  };
  const exportCsv=()=>{
-  if(!data)return;
+  if(!canExport||!data)return;
   const safe=(value:string)=>/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value;
   const records:(string|number)[][]=[
    ['Room type performance - operational charges'],['Hotel',data.hotelId],['Currency',data.currency],
@@ -529,8 +551,8 @@ function RoomTypePerformance({hotelId}:{hotelId:string}){
    </div>
    <div className="ml-auto flex gap-2">
     <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
-    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
-    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>
+    <button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!canExport||!data} onClick={exportCsv}><Download size={16}/></button>
+    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!canExport||!data} onClick={()=>window.print()}><Printer size={16}/></button>
    </div>
   </div>
   {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
@@ -802,7 +824,7 @@ const movementReportSchema=z.object({data:z.object({
 const movementTabs=[['arrivals','Arrivals'],['departures','Departures'],['inHouse','In-house']] as const;
 type MovementTab=(typeof movementTabs)[number][0];
 
-function FrontDeskActivityReport({hotelId}:{hotelId:string}){
+function FrontDeskActivityReport({hotelId,canExport}:{hotelId:string;canExport:boolean}){
  const today=hotelToday(),tomorrow=addDays(today,1);
  const [date,setDate]=useState(initialToday);
  const [tab,setTab]=useState<MovementTab>('arrivals');
@@ -822,7 +844,7 @@ function FrontDeskActivityReport({hotelId}:{hotelId:string}){
   .some(value=>value?.toLocaleLowerCase().includes(term)));
  const tabLabel=movementTabs.find(([key])=>key===tab)?.[1]??'Arrivals';
  const exportCsv=()=>{
-  if(!data)return;
+  if(!canExport||!data)return;
   const safe=(value:string|number|null)=>typeof value==='string'&&/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value??'';
   const records:(string|number)[][]=[
    ['Arrivals & departures'],['Hotel',hotelId],['Date',date],['View',tabLabel],
@@ -844,8 +866,8 @@ function FrontDeskActivityReport({hotelId}:{hotelId:string}){
    <div className="report-date-inputs"><label><span className="sr-only">Activity date</span><input aria-label="Activity date" type="date" value={date} onChange={event=>setDate(event.target.value)}/></label></div>
    <div className="ml-auto flex gap-2">
     <button type="button" className="icon-btn" aria-label="Refresh report" title="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
-    <button type="button" className="icon-btn" aria-label="Export selected list" title="Export selected list" disabled={!data} onClick={exportCsv}><Download size={16}/></button>
-    <button type="button" className="icon-btn" aria-label="Print report" title="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Export selected list" title="Export selected list" disabled={!canExport||!data} onClick={exportCsv}><Download size={16}/></button>
+    <button type="button" className="icon-btn" aria-label="Print report" title="Print report" disabled={!canExport||!data} onClick={()=>window.print()}><Printer size={16}/></button>
    </div>
   </div>
   {!valid?<p role="alert" className="report-error">Choose a valid activity date.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}

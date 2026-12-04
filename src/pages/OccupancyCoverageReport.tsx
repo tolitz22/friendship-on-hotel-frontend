@@ -31,7 +31,7 @@ function statusFor(row:CoverageRow):{label:string;tone:'attention'|'danger'|'suc
 }
 export function OccupancyCoverageReport(){
  const {user,hotelId}=useHotelAuth();
- const manager=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const manager=!!hotelId&&!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('reports.physical_occupancy')===true));
  const [page,setPage]=useState(1);
  const [filter,setFilter]=useState<CoverageFilter>('all');
  const [date,setDate]=useState('');

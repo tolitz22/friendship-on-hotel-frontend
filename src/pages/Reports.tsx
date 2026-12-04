@@ -6,7 +6,7 @@ import type {ReactNode} from 'react';
 import {BookingChannelAnalyticsPanel} from '../components/BookingChannelAnalyticsPanel';
 import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliationPanel';
 import {useMemo,useState} from 'react';
-import {Activity,BedDouble,CalendarDays,ClipboardCheck,Download,Wallet,Wrench} from 'lucide-react';
+import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,ShoppingBag,Wallet,Wrench} from 'lucide-react';
 import {useReports} from '../api/queries';
 import {useLiveManifest, type ManifestKind} from '../api/liveFrontDesk';
 import {nightAuditReconciliationOptions} from '../api/nightAuditReconciliation';
@@ -42,30 +42,59 @@ export function Reports(){
 }
 
 const reportViews=[
- ['finance','Financial reconciliation'],['operations','Front desk activity'],
- ['monthly','Monthly Performance'],['forecast','Next 14 Days'],['channels','Booking channels'],
+ {id:'monthly',title:'Occupancy & rates',description:'Occupancy, ADR and RevPAR by business date.',icon:ChartLine,ready:true},
+ {id:'channels',title:'Revenue by source',description:'Revenue and booking performance by direct and other booking channels.',icon:GitFork,ready:true},
+ {id:'operations',title:'Arrivals & departures',description:'Expected arrivals, due departures and in-house bookings.',icon:ArrowLeftRight,ready:true},
+ {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:false},
+ {id:'finance',title:'Payments & balances',description:'Daily financial reconciliation, ledger movements and payment checks.',icon:Wallet,ready:true},
+ {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:false},
+ {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:false},
+ {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
+ {id:'guest-list',title:'Guest list',description:'Guest registration details and stay information.',icon:ContactRound,ready:false},
+ {id:'forecast',title:'Next 14 days',description:'Upcoming occupancy, arrivals, departures and remaining room availability.',icon:CalendarDays,ready:true},
 ] as const;
+
+type ReportView=(typeof reportViews)[number]['id'];
 
 function LiveReports(){
  const {hotelId,user}=useHotelAuth();
- const [view,setView]=useState<(typeof reportViews)[number][0]>('finance');
- const admin=user?.hotels.some(hotel=>hotel.id===hotelId&&hotel.role==='admin');
+ const [view,setView]=useState<ReportView|null>(null);
+ // Preserve the existing live-report access boundary; the report directory
+ // must not expose administrative report data to additional staff roles.
+ const admin=!!user?.hotels.some(hotel=>hotel.id===hotelId&&hotel.role==='admin');
+ const available=reportViews.filter(report=>admin||report.id==='finance');
+ const selected=available.find(report=>report.id===view);
+
+ if(!selected)return <>
+  <Heading title="Reports" description="Choose a report to review your hotel's performance and operations."/>
+  <section aria-label="Available reports" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+   {available.map(report=>{
+    const Icon=report.icon;
+    return <button type="button" key={report.id} onClick={()=>setView(report.id)}
+     aria-label={'View '+report.title+' report'}
+     className="group relative isolate flex min-h-[196px] min-w-0 flex-col items-start overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-left text-[var(--text)] transition-colors hover:border-[var(--accent)] sm:p-6">
+     <span className="mb-4 grid size-11 shrink-0 place-items-center rounded-lg bg-[var(--canvas)] text-[var(--muted)] group-hover:text-[var(--accent)]"><Icon size={21} aria-hidden="true"/></span>
+     <h3 className="relative z-10 mb-2 text-base font-semibold">{report.title}</h3>
+     <p className="relative z-10 mb-5 max-w-[95%] text-sm leading-relaxed text-[var(--muted)]">{report.description}</p>
+     <span className="relative z-10 mt-auto inline-flex items-center gap-2 text-sm font-medium text-[var(--muted)] group-hover:text-[var(--accent)]">{report.ready?'View report':'Coming soon'} <ArrowRight size={15} aria-hidden="true"/></span>
+     <Icon size={110} strokeWidth={1.15} aria-hidden="true" className="pointer-events-none absolute -bottom-6 -right-5 text-[var(--muted)] opacity-[0.055]"/>
+    </button>;
+   })}
+  </section>
+ </>;
 
  return <>
-  <Heading title="Reports" description="Review daily hotel operations and financial reconciliation."/>
-  {admin&&<section className="report-controls" aria-label="Report views">
-   <div className="view-switch" role="group" aria-label="Report view">
-    {reportViews.map(([id,label])=><button key={id} type="button"
-      className={view===id?'selected':undefined} aria-pressed={view===id}
-      onClick={()=>setView(id)}>{label}</button>)}
-   </div>
-   <Link className="btn-inline" to="/occupancy-coverage">Occupancy report</Link>
-  </section>}
-  {(!admin||view==='finance')&&<NightAuditReconciliationPanel/>}
-  {admin&&view==='operations'&&<FrontDeskActivityReport key={hotelId}/>}
-  {admin&&hotelId&&view==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&view==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
-  {admin&&hotelId&&view==='channels'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
+  <div className="mb-4 flex flex-wrap items-center gap-3">
+   <button type="button" className="btn-inline inline-flex items-center gap-2" onClick={()=>setView(null)}><ArrowLeft size={15}/> All reports</button>
+   {selected.id==='monthly'&&admin&&<Link className="btn-inline" to="/occupancy-coverage">Physical occupancy report</Link>}
+  </div>
+  <Heading title={selected.title} description={selected.description}/>
+  {!selected.ready&&<Panel title="Report not yet available"><p className="text-sm text-[var(--muted)]">This report is not implemented yet. No report figures are displayed until its data and reporting rules are available.</p></Panel>}
+  {selected.id==='finance'&&<NightAuditReconciliationPanel key={hotelId}/>}
+  {admin&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId}/>}
+  {admin&&hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
+  {admin&&hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
+  {admin&&hotelId&&selected.id==='channels'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
  </>;
 }
 

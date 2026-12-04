@@ -48,7 +48,6 @@ export function LiveBookingsWorkspace({rows,pagination,isPending,isError,error,i
     <button type="button" className={'btn-inline cb-filter-toggle'+(showFilters||filtersActive?' cb-filter-active':'')} aria-expanded={showFilters} aria-controls="booking-date-filters" aria-label="Booking filters" title="Filters" onClick={()=>setShowFilters(v=>!v)}><SlidersHorizontal size={17}/><span>Filters</span></button>
     <button type="button" className="btn-inline" title="Refresh bookings" aria-label="Refresh bookings" disabled={isFetching} onClick={()=>{onRefresh();Object.values(countQueries).forEach(q=>void q.refetch());}}><RefreshCw size={16}/></button>
     <Link to="/room-calendar" search={{date:today}} className="btn-inline" title="Room calendar" aria-label="Room calendar"><CalendarDays size={17}/><span>Calendar</span></Link>
-    {canOperate&&<button type="button" className="btn-primary" onClick={onNew}><Plus size={16}/> New booking</button>}
    </div>
    <div className="cb-tabs" role="group" aria-label="Quick booking filters">
     {tabs.map(t=><button key={t.id} type="button" aria-pressed={active===t.id} className={active===t.id?'selected':''} onClick={()=>{onFilter(t.filter);onDates({...defaultBookingDates,source:dates.source,field:t.field,from:t.today?today:'',to:t.today?today:''});}}>{t.label}<small aria-label={countQueries[t.id].isSuccess?`${countQueries[t.id].data?.meta.total??0} bookings`:'Count unavailable'}>{search.trim()===countSearch&&countQueries[t.id].isSuccess?countQueries[t.id].data?.meta.total:'—'}</small></button>)}

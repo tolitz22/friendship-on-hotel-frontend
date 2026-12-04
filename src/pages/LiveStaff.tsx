@@ -16,6 +16,13 @@ const roleName:Record<StaffRole,string>={front_desk:'Front Desk',housekeeping:'H
 type StaffChange={userId:string;name:string;previousRole:StaffRole;previousActive:boolean;role:StaffRole;isActive:boolean};
 type PermissionEdit={userId:string;name:string;role:StaffRole;original:string[];selected:string[];custom?:{id:string;revision:number}};
 const permissionNeeds:Record<string,string[]>={
+ 'rates.calendar':['rates.read','availability.read'],
+ 'rates.base_update':['rates.calendar'],
+ 'rates.daily_update':['rates.calendar'],
+ 'rates.seasonal_manage':['rates.calendar'],
+ 'rates.restrictions_manage':['rates.calendar'],
+ 'inventory.block':['inventory.blocks.read','rooms.read','reservation.read'],
+ 'inventory.release':['inventory.blocks.read','rooms.read','reservation.read'],
  'finance.collect':['finance.read'],
  'finance.incidental':['finance.read'],
  'cashier.open':['cashier.read'],
@@ -169,7 +176,8 @@ export function LiveStaff(){
  async function savePermissions(){
   if(!permissionEdit||!admin||saving||!hotelId)return;
   const current=permissionEdit;
-  const template=roleProfiles.data?.data.roles.find(item=>item.key===current.role)?.editablePermissions??[];
+  const profile=roleProfiles.data?.data.roles.find(item=>item.key===current.role);
+  const template=(current.custom?profile?.customEditablePermissions:undefined)??profile?.editablePermissions??[];
   const selected=template.filter(key=>current.selected.includes(key));
   setSaving('permissions-'+current.userId);setError('');
   try{
@@ -560,7 +568,8 @@ export function LiveStaff(){
     {roleProfiles.isPending&&<p role="status">Loading role permissions…</p>}
     {roleProfiles.isError&&<p role="alert">Role permissions unavailable. Close and refresh this page.</p>}
     {roleProfiles.data&&(()=>{
-     const allowed=roleProfiles.data.data.roles.find(item=>item.key===permissionEdit.role)?.editablePermissions??[];
+     const profile=roleProfiles.data.data.roles.find(item=>item.key===permissionEdit.role);
+     const allowed=(permissionEdit.custom?profile?.customEditablePermissions:undefined)??profile?.editablePermissions??[];
      const labels=new Map(roleProfiles.data.data.capabilities.map(item=>[item.key,item]));
      const term=permissionSearch.trim().toLowerCase();
      const selectedCount=allowed.filter(key=>permissionEdit.selected.includes(key)).length;

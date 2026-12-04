@@ -50,8 +50,8 @@ const stateIcon=(tone:ReturnType<typeof roomTone>)=>({
  attention:ClipboardCheck,blocked:ShieldAlert,unknown:Info,
 })[tone];
 
-function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFocus,onBlockChanged,photoHash,inline=false}:{
- room:RackRoom;hotelId:string;today:string;canInspect:boolean;onEditRoom?: (room:LiveRoom)=>void;
+function RackDrawer({room,hotelId,today,canInspect,canBlock=false,canRelease=false,onEditRoom,onClose,restoreFocus,onBlockChanged,photoHash,inline=false}:{
+ room:RackRoom;hotelId:string;today:string;canInspect:boolean;canBlock?:boolean;canRelease?:boolean;onEditRoom?: (room:LiveRoom)=>void;
  onClose:()=>void;restoreFocus:()=>void;onBlockChanged:()=>void;photoHash?:string|null;inline?:boolean;
 }){
  const dialog=useRef<HTMLElement|null>(null);
@@ -90,7 +90,7 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
   <Link className="rack-detail-primary" to="/maintenance" search={{order:room.activeMaintenanceOrderId}}>{next}<ArrowRight size={16}/></Link>:
   next==='Open housekeeping task'&&room.openHousekeepingTaskId?
   <Link className="rack-detail-primary" to="/housekeeping" search={{task:room.openHousekeepingTaskId}}>{next}<ArrowRight size={16}/></Link>:
-  next==='Review inventory block'&&onEditRoom?
+  next==='Review inventory block'&&(onEditRoom||canBlock||canRelease)?
   <button type="button" className="rack-detail-primary" onClick={()=>openView('manage')}>{next}<ArrowRight size={16}/></button>:
   next==='Review inventory block'?
   <Link className="rack-detail-primary" to="/room-calendar" search={{date:undefined,room:room.roomNumber}}>{next}<ArrowRight size={16}/></Link>:
@@ -108,7 +108,7 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
    <div className="rack-detail-nav" role="group" aria-label="Room details sections">
     <button type="button" aria-pressed={view==='overview'} onClick={()=>openView('overview')}>Overview</button>
     <button type="button" aria-pressed={view==='readiness'} onClick={()=>openView('readiness')}>Readiness</button>
-    {onEditRoom&&<button type="button" aria-pressed={view==='manage'} onClick={()=>openView('manage')}>Manage</button>}
+    {(onEditRoom||canBlock||canRelease)&&<button type="button" aria-pressed={view==='manage'} onClick={()=>openView('manage')}>Manage</button>}
    </div>
    <div className="rack-drawer-scroll" ref={scroll}>
     <div className="rack-detail-view" hidden={view!=='overview'}>
@@ -144,9 +144,9 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
       {room.reviewedAt&&<div><dt>Historical review</dt><dd>{readableDateTime(room.reviewedAt)}</dd></div>}
      </dl></details>
     </div>}
-    {onEditRoom&&openedManage&&<div className="rack-detail-view" hidden={view!=='manage'}>
-     <RoomInventoryBlockManager hotelId={hotelId} roomId={room.roomId} roomNumber={room.roomNumber} today={today} onChanged={onBlockChanged}/>
-     <button type="button" className="rack-manage-room" onClick={()=>{onClose();onEditRoom(liveRoom);}}><Settings2 size={16}/> Edit room details</button>
+    {(onEditRoom||canBlock||canRelease)&&openedManage&&<div className="rack-detail-view" hidden={view!=='manage'}>
+     <RoomInventoryBlockManager hotelId={hotelId} roomId={room.roomId} roomNumber={room.roomNumber} today={today} canBlock={!!onEditRoom||canBlock} canRelease={!!onEditRoom||canRelease} onChanged={onBlockChanged}/>
+     {onEditRoom&&<button type="button" className="rack-manage-room" onClick={()=>{onClose();onEditRoom(liveRoom);}}><Settings2 size={16}/> Edit room details</button>}
     </div>}
     <details className="rack-disclosure rack-detail-help"><summary>About room statuses</summary><p>PMS vacancy is not a booking-availability result. A completed inspection does not guarantee identity, occupancy, future inventory or settlement. Check-in readiness is enforced only if the hotel policy enables it.</p></details>
    </div>
@@ -157,8 +157,8 @@ function RackDrawer({room,hotelId,today,canInspect,onEditRoom,onClose,restoreFoc
  }}>{panel}</div>,document.body);
 }
 
-export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:string;
- focusRoomNumber?:string;onEditRoom?:(room:LiveRoom)=>void;
+export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom,canBlock=false,canRelease=false}:{hotelId:string;
+ focusRoomNumber?:string;canBlock?:boolean;canRelease?:boolean;onEditRoom?:(room:LiveRoom)=>void;
 }){
  const [page,setPage]=useState(1);
  const [perPage,setPerPage]=useState(100);
@@ -210,7 +210,7 @@ export function RoomRackDashboard({hotelId,focusRoomNumber,onEditRoom}:{hotelId:
  const inline=wide&&!!selected&&!!summary;
  const selectedRoom=selected?(data?.rooms.find(current=>current.roomId===selected.roomId)??selected):null;
  const selectedPhotoHash=roomTypes.data?.data.find(type=>type.hotelId===hotelId&&type.id===selectedRoom?.roomTypeId)?.photoHash;
- const detail=selectedRoom&&<RackDrawer key={hotelId+'-'+selectedRoom.roomId} room={selectedRoom} photoHash={selectedPhotoHash} hotelId={hotelId} today={data?.hotelDate??new Date().toISOString().slice(0,10)} canInspect={data?.allowedActions.completeInspection??false} onEditRoom={onEditRoom} onClose={close} restoreFocus={restore} onBlockChanged={()=>{void rack.refetch();}} inline={inline}/>;
+ const detail=selectedRoom&&<RackDrawer key={hotelId+'-'+selectedRoom.roomId} room={selectedRoom} photoHash={selectedPhotoHash} hotelId={hotelId} today={data?.hotelDate??new Date().toISOString().slice(0,10)} canInspect={data?.allowedActions.completeInspection??false} canBlock={canBlock} canRelease={canRelease} onEditRoom={onEditRoom} onClose={close} restoreFocus={restore} onBlockChanged={()=>{void rack.refetch();}} inline={inline}/>;
  return <section className="rack-dashboard rack-redesign" aria-label="Live hotel room rack">
   <div className="rack-heading">
    <div><h2>Room status</h2><p>Occupancy, readiness and arrivals at a glance.</p></div>

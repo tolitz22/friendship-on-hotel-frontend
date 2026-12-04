@@ -13,7 +13,7 @@ const allAdvanced:WorkspacePath[]=['/reservation-demand','/reservation-policy','
 const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}>={
  admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},
  front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts'],
-  management:['/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
+  management:['/rate-calendar','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
  housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification'],
   management:['/my-expense-claims','/change-password'],advanced:[],label:'Housekeeping'},
  maintenance:{daily:['/','/messages','/maintenance','/rooms','/housekeeping'],
@@ -39,6 +39,7 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  const workspace=navigationForRole(role);
  if(![...workspace.daily,...workspace.management,...workspace.advanced].some(allowed=>allowed===normalized))
   return false;
+ if(normalized==='/rate-calendar'&&role!=='admin')return role==='front_desk'&&permissions?.includes('rates.calendar')===true&&permissions.includes('rates.read')&&permissions.includes('availability.read');
  if(normalized==='/my-expense-claims')return permissions?.includes('reimbursement.read_own')===true;
  if(role==='admin'||!permissions)return true;
  const requirement:Partial<Record<WorkspacePath,string>>={

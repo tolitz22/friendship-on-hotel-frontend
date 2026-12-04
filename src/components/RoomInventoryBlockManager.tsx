@@ -8,8 +8,8 @@ import {addDays} from '../features/reservations/calendarDate';
 import {readableDate} from '../lib/format';
 
 type Notice={kind:'success'|'error';message:string};
-export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onChanged}:{
- hotelId:string;roomId:string;roomNumber:string;today:string;onChanged:()=>void;
+export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onChanged,canBlock=true,canRelease=true}:{
+ hotelId:string;roomId:string;roomNumber:string;today:string;onChanged:()=>void;canBlock?:boolean;canRelease?:boolean;
 }){
  const client=useQueryClient();
  const blocks=useLiveRoomBlocks(roomId,true);
@@ -37,7 +37,7 @@ export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onCha
  const consistent=()=>readSession().hotelId===hotelId;
  async function create(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
-  if(busy||!consistent()||until<=from||from<today||reason.trim().length<3)return;
+  if(!canBlock||busy||!consistent()||until<=from||from<today||reason.trim().length<3)return;
   setBusy(true);setNotice(null);
   try{
    await requestJson(hotelPath('/inventory-blocks'),{
@@ -51,7 +51,7 @@ export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onCha
   }finally{setBusy(false);}
  }
  async function release(){
-  if(busy||!consistent()||!selected)return;
+  if(!canRelease||busy||!consistent()||!selected)return;
   setBusy(true);setNotice(null);
   try{
    await requestJson(hotelPath('/inventory-blocks/'+selected.id+'/release'),{method:'POST'});
@@ -78,15 +78,15 @@ export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onCha
       <div><strong>{block.reason}</strong>
        <small>{readableDate(block.checkIn)} – {readableDate(addDays(block.checkOut,-1))}</small>
        <small>{block.checkIn<=today?'Blocked now':'Scheduled block'}</small></div>
-      <button type="button" className="btn-inline" disabled={busy}
-       onClick={()=>{setReleaseId(block.id);setMode('release');setNotice(null);}}>Release</button>
+      {canRelease&&<button type="button" className="btn-inline" disabled={busy}
+       onClick={()=>{setReleaseId(block.id);setMode('release');setNotice(null);}}>Release</button>}
      </div>)}
     </div>}
-   {mode==='view'&&<button type="button" className="btn-inline room-block-create"
+   {canBlock&&mode==='view'&&<button type="button" className="btn-inline room-block-create"
     onClick={()=>{setMode('create');setNotice(null);}}>
     <LockKeyhole size={16}/> Block room for maintenance
    </button>}
-   {mode==='create'&&<form className="room-block-form" onSubmit={event=>void create(event)}>
+   {canBlock&&mode==='create'&&<form className="room-block-form" onSubmit={event=>void create(event)}>
     <strong>Schedule a room block</strong>
     <p>Bookings and room assignment will be prevented for these nights. The end date is the first night the room may return to inventory.</p>
     <label>First blocked night
@@ -111,7 +111,7 @@ export function RoomInventoryBlockManager({hotelId,roomId,roomNumber,today,onCha
       {busy?'Blocking…':'Confirm room block'}</button>
     </div>
    </form>}
-   {mode==='release'&&selected&&<div className="room-block-release">
+   {canRelease&&mode==='release'&&selected&&<div className="room-block-release">
     <strong><AlertTriangle size={17}/> Return room to inventory?</strong>
     <p>Release “{selected.reason}” for {readableDate(selected.checkIn)} through {readableDate(addDays(selected.checkOut,-1))}.</p>
     <p>Only proceed after confirming repairs and physical safety. Releasing an inventory block does not complete housekeeping or inspection.</p>

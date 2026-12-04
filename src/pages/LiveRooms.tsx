@@ -23,7 +23,10 @@ export function LiveRooms(){
  const {user,hotelId}=useHotelAuth();
  const role=user?.hotels.find(h=>h.id===hotelId)?.role;
  const admin=role==='admin';
+ const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
  const canSeeStay=admin||role==='front_desk';
+ const canBlock=admin||permissions?.includes('inventory.block')===true;
+ const canRelease=admin||permissions?.includes('inventory.release')===true;
  const readinessQueue=useRef<HTMLDetailsElement>(null);
  const openReadinessQueue=()=>{const target=readinessQueue.current;if(target){target.open=true;target.scrollIntoView({block:'start'});target.querySelector('summary')?.focus({preventScroll:true});}};
  const [showCreate,setShowCreate]=useState(false);
@@ -58,7 +61,7 @@ export function LiveRooms(){
   </div>
   {canSeeStay&&hotelId&&<RoomRackDashboard key={hotelId} hotelId={hotelId}
    focusRoomNumber={inspect?undefined:linkedRoomNumber}
-   onEditRoom={admin?room=>setEditingRoom(room):undefined}/>}
+   canBlock={canBlock} canRelease={canRelease} onEditRoom={admin?room=>setEditingRoom(room):undefined}/>}
   {canSeeStay?<details ref={readinessQueue} className="workflow-disclosure rack-readiness-queue">
    <summary><ClipboardCheck size={17} aria-hidden="true"/> Readiness & arrivals · prioritized staff actions</summary>
    <p className="desk-muted">Room availability, housekeeping completion and physical inspection are separate checks. The queue shows a snapshot, not guaranteed eligibility to check in.</p>

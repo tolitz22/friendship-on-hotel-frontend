@@ -10,6 +10,8 @@ import {Heading,Panel} from '../components/ui';
 import {QueryFeedback} from '../components/QueryFeedback';
 import {useLiveAvailability,useLiveRatePlans,useLiveRoomTypes} from '../api/liveReservations';
 import {getJson,requestJson} from '../api/http';
+import {SeasonalRateManager} from '../components/SeasonalRateManager';
+import {RateBookingPolicyManager} from '../components/RateBookingPolicyManager';
 import './RateCalendar.css';
 
 type Night={date:string;amountMinor:number;source:string;ruleId:string|null};
@@ -21,9 +23,12 @@ const shift=(month:string,n:number)=>{const d=new Date(monthStart(month)+'T00:00
 export function RateCalendar(){
  const {hotelId,user}=useHotelAuth();
  const admin=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
- return admin&&hotelId?<CalendarWorkspace key={hotelId} hotelId={hotelId}/>:<Heading title="Availability & Rate Calendar" description="Select an authorized hotel manager account to manage availability and rates."/>;
+ const permissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
+ const may=(key:string)=>admin||permissions?.includes(key)===true;
+ const allowed=may('rates.calendar')&&may('rates.read')&&may('availability.read');
+ return allowed&&hotelId?<><CalendarWorkspace key={hotelId} hotelId={hotelId} admin={admin} canUpdate={may('rates.daily_update')}/>{!admin&&(may('rates.base_update')||may('rates.seasonal_manage'))&&<SeasonalRateManager hotelId={hotelId} canBase={may('rates.base_update')} canSeasonal={may('rates.seasonal_manage')} canDaily={may('rates.daily_update')}/>} {!admin&&may('rates.restrictions_manage')&&<RateBookingPolicyManager hotelId={hotelId}/>}</>:<Heading title="Availability & Rate Calendar" description="Select an authorized hotel manager account to manage availability and rates."/>;
 }
-function CalendarWorkspace({hotelId}:{hotelId:string}){
+function CalendarWorkspace({hotelId,admin,canUpdate}:{hotelId:string;admin:boolean;canUpdate:boolean}){
  const plans=useLiveRatePlans(),types=useLiveRoomTypes(),client=useQueryClient();
  const property=useLiveProperty();
  const today=hotelToday(new Date(),property.data?.data.timeZone??'Asia/Manila');
@@ -63,21 +68,21 @@ function CalendarWorkspace({hotelId}:{hotelId:string}){
  const proposedTotal=amountValid?Math.round(Number(amount)*100)*selected.length:null;
  const money=(n:number)=>new Intl.NumberFormat('en-PH',{style:'currency',currency:plan?.currency??'PHP',minimumFractionDigits:0,maximumFractionDigits:2}).format(n/100);
  const save=useMutation({mutationFn:()=>requestJson<{data:{nightsUpdated:number}}>(path+'/bulk-overrides',{method:'POST',body:{name:name.trim(),startsOn:start,endsOn:end,nightlyMinor:Math.round(Number(amount)*100),replaceExisting:replace,expectedRuleIds:conflicts.map(n=>n.ruleId)}}),onSuccess:async r=>{setNotice(r.data.nightsUpdated+' nightly overrides saved. Existing bookings are unchanged.');setEditorOpen(false);setStart('');setEnd('');setAnchor(null);setName('');setAmount('');setReplace(false);await Promise.all([client.invalidateQueries({queryKey:['rate-calendar',hotelId,planId]}),client.invalidateQueries({queryKey:['seasonal-rules',hotelId,planId]})]);}});
- const valid=!!plan&&selectionValid&&!!name.trim()&&/^\d+(\.\d{1,2})?$/.test(amount)&&Number(amount)<=1000000000&&(!conflicts.length||replace)&&conflicts.every(n=>n.ruleId);
+ const valid=canUpdate&&!!plan&&selectionValid&&!!name.trim()&&/^\d+(\.\d{1,2})?$/.test(amount)&&Number(amount)<=1000000000&&(!conflicts.length||replace)&&conflicts.every(n=>n.ruleId);
  function reset(){setEditorOpen(false);setAnchor(null);setStart('');setEnd('');setName('');setAmount('');setReplace(false);setNotice('');save.reset();}
  function changeMonth(m:string){reset();setMonth(m);}
- function selectNight(date:string){if(date<today)return;setNotice('');setReplace(false);save.reset();if(anchor===null){setStart(date);setEnd(date);setAnchor(date);}else{setStart(date<anchor?date:anchor);setEnd(date<anchor?anchor:date);setAnchor(null);}}
+ function selectNight(date:string){if(!canUpdate||date<today)return;setNotice('');setReplace(false);save.reset();if(anchor===null){setStart(date);setEnd(date);setAnchor(date);}else{setStart(date<anchor?date:anchor);setEnd(date<anchor?anchor:date);setAnchor(null);}}
  function submit(e:FormEvent){e.preventDefault();if(valid&&!save.isPending&&start>=hotelToday(new Date(),property.data?.data.timeZone??'Asia/Manila'))save.mutate();}
  const pad=(new Date(from+'T00:00:00Z').getUTCDay()+6)%7;
  return <div className="rc-page">
-  <Heading title="Availability & Rate Calendar" description="See available rooms and manage nightly prices in one place." action={<Link to="/settings" className="btn-inline"><SlidersHorizontal size={16}/> Rate rules & policies</Link>}/>
+  <Heading title="Availability & Rate Calendar" description="See available rooms and manage nightly prices in one place." action={admin?<Link to="/settings" className="btn-inline"><SlidersHorizontal size={16}/> Rate rules & policies</Link>:undefined}/>
   <div className="rc-preview-notice"><Info size={17}/><div><strong>Pricing preview</strong><span>Rate changes are saved but do not affect live booking charges yet.</span></div></div>
   <QueryFeedback loading={plans.isPending||types.isPending} error={plans.error??types.error}/>
   <section className="rc-controls panel" aria-label="Calendar controls">
    <label className="wizard-label">Room type & rate plan<select className="wizard-input" value={planId} disabled={save.isPending} onChange={e=>{reset();setPlanId(e.target.value);}}><option value="">Select rate plan</option>{activePlans.map(p=><option key={p.id} value={p.id}>{displayRatePlanOption(p,types.data?.data??[],plans.data?.data??[])}</option>)}</select></label>
    <div className="rc-month"><button className="btn-inline rc-icon" type="button" disabled={save.isPending} onClick={()=>changeMonth(shift(month,-1))} aria-label="Previous month"><ChevronLeft size={18}/></button><strong>{new Date(from+'T00:00:00Z').toLocaleDateString('en-PH',{month:'long',year:'numeric',timeZone:'UTC'})}</strong><button className="btn-inline rc-icon" type="button" disabled={save.isPending} onClick={()=>changeMonth(shift(month,1))} aria-label="Next month"><ChevronRight size={18}/></button><button className="btn-inline" type="button" disabled={save.isPending} onClick={()=>changeMonth(today.slice(0,7))}>Today</button><button className="btn-inline rc-icon" type="button" disabled={!plan||save.isPending||calendar.isFetching||availability.isFetching} aria-label="Refresh rates and availability" onClick={()=>{setReplace(false);void calendar.refetch();if(to>today)void availability.refetch();}}><RefreshCw size={16}/></button></div>
   </section>
-  {plans.isSuccess&&!activePlans.length&&<Panel title="No active rate plans"><p>Configure a room rate plan before managing nightly prices.</p><Link to="/settings" className="btn-inline">Hotel settings</Link></Panel>}
+  {plans.isSuccess&&!activePlans.length&&<Panel title="No active rate plans"><p>Configure a room rate plan before managing nightly prices.</p>{admin&&<Link to="/settings" className="btn-inline">Hotel settings</Link>}</Panel>}
   {plan&&<>
    {calendar.isSuccess&&nights.length>0&&<div className="rc-metrics">
     <div><span>Base rate</span><strong>{money(plan.nightlyMinor)}</strong><small>Per night</small></div>
@@ -89,15 +94,15 @@ function CalendarWorkspace({hotelId}:{hotelId:string}){
    {to>today&&<QueryFeedback loading={availability.isPending} error={availability.error} onRetry={()=>void availability.refetch()}/>}
    {to>today&&availability.isSuccess&&!inventoryComplete&&<p role="alert" className="auth-error">Availability data is incomplete. Room counts are hidden until a complete response is available.</p>}
    <div className={'rc-workspace'+(editorOpen?' rc-editor-open':'')}>
-    <Panel title="Availability & nightly rates" action={<div className="rc-panel-actions">{selected.length>0&&<button type="button" className="btn-inline rc-clear" disabled={save.isPending} onClick={reset}><X size={15}/> Clear</button>}<button type="button" className="btn-primary rc-update-cta" disabled={save.isPending||(!editorOpen&&!selectionValid)} aria-expanded={editorOpen} onClick={()=>{setAnchor(null);setEditorOpen(v=>!v);}}><Pencil size={16}/>{editorOpen?'Hide editor':selected.length?'Update '+selected.length+' night'+(selected.length===1?'':'s'):'Update rates'}</button></div>}>
+    <Panel title="Availability & nightly rates" action={<div className="rc-panel-actions">{selected.length>0&&<button type="button" className="btn-inline rc-clear" disabled={save.isPending} onClick={reset}><X size={15}/> Clear</button>}{canUpdate&&<button type="button" className="btn-primary rc-update-cta" disabled={save.isPending||(!editorOpen&&!selectionValid)} aria-expanded={editorOpen} onClick={()=>{setAnchor(null);setEditorOpen(v=>!v);}}><Pencil size={16}/>{editorOpen?'Hide editor':selected.length?'Update '+selected.length+' night'+(selected.length===1?'':'s'):'Update rates'}</button>}</div>}>
      <QueryFeedback loading={calendar.isPending} error={calendar.error}/>
      <div className="rc-legend"><span className="rc-availability rc-available">Available</span><span className="rc-availability rc-sold">Sold out</span><span className="rc-availability rc-over">Overcommitted</span><span className="rc-availability rc-unknown"><LockKeyhole size={13}/> Past dates</span></div>
      <div className="rc-legend rc-rate-legend">{Object.entries(sourceLabels).map(([k,v])=><span key={k} className={'rc-tag rc-'+k}>{v}</span>)}</div>
      <p className="rc-hint"><MousePointer2 size={14}/> {to<=today?'Past dates are read-only. Choose the current or a future month to edit rates.':anchor?'Select another date to extend the range, or update the selected night.':selected.length?selected.length+' night'+(selected.length===1?'':'s')+' selected. Select Update rates to continue.':'Select today or a future date to update rates.'}</p>
-     <div className="rc-scroll"><div className="rc-grid">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><div className="rc-day-heading" key={d}>{d}</div>)}{Array.from({length:pad},(_,i)=><div className="rc-empty-day" key={'empty-'+i}/>)}{nights.map(n=>{const stock=n.date>=today&&inventoryReady?inventoryByDate.get(n.date):undefined;const state=!stock?'unknown':stock.overcommitted?'over':stock.remaining===0?'sold':'available';const stockLabel=n.date<today?'Past date':!stock?'Availability unknown':stock.overcommitted?'Overcommitted':stock.remaining===0?'Sold out':stock.remaining+' available';return <button key={n.date} type="button" disabled={n.date<today||save.isPending||calendar.isFetching} aria-pressed={n.date>=today&&!!start&&!!end&&n.date>=start&&n.date<=end} aria-label={n.date+' '+money(n.amountMinor)+' '+(sourceLabels[n.source]??n.source)+' '+stockLabel} className={'rc-night rc-source-'+n.source+(start&&end&&n.date>=start&&n.date<=end?' rc-selected':'')+(n.date===today?' rc-today':'')+(n.date<today?' rc-past':'')} onClick={()=>selectNight(n.date)}><span className="rc-day-number">{Number(n.date.slice(-2))}{n.date===today&&<i aria-label="Today"/>}{n.date<today&&<LockKeyhole size={12} aria-hidden="true"/>}</span><strong>{money(n.amountMinor)}</strong><small className={'rc-tag rc-'+n.source}>{sourceLabels[n.source]??n.source}</small><span className={'rc-availability rc-'+state}>{stockLabel}</span></button>})}</div></div>
+     <div className="rc-scroll"><div className="rc-grid">{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=><div className="rc-day-heading" key={d}>{d}</div>)}{Array.from({length:pad},(_,i)=><div className="rc-empty-day" key={'empty-'+i}/>)}{nights.map(n=>{const stock=n.date>=today&&inventoryReady?inventoryByDate.get(n.date):undefined;const state=!stock?'unknown':stock.overcommitted?'over':stock.remaining===0?'sold':'available';const stockLabel=n.date<today?'Past date':!stock?'Availability unknown':stock.overcommitted?'Overcommitted':stock.remaining===0?'Sold out':stock.remaining+' available';return <button key={n.date} type="button" disabled={!canUpdate||n.date<today||save.isPending||calendar.isFetching} aria-pressed={n.date>=today&&!!start&&!!end&&n.date>=start&&n.date<=end} aria-label={n.date+' '+money(n.amountMinor)+' '+(sourceLabels[n.source]??n.source)+' '+stockLabel} className={'rc-night rc-source-'+n.source+(start&&end&&n.date>=start&&n.date<=end?' rc-selected':'')+(n.date===today?' rc-today':'')+(n.date<today?' rc-past':'')} onClick={()=>selectNight(n.date)}><span className="rc-day-number">{Number(n.date.slice(-2))}{n.date===today&&<i aria-label="Today"/>}{n.date<today&&<LockKeyhole size={12} aria-hidden="true"/>}</span><strong>{money(n.amountMinor)}</strong><small className={'rc-tag rc-'+n.source}>{sourceLabels[n.source]??n.source}</small><span className={'rc-availability rc-'+state}>{stockLabel}</span></button>})}</div></div>
      <p className="rc-hint rc-bottom-hint">Availability is remaining room-type inventory, not housekeeping readiness or historical occupancy. Counts are advisory and may change before booking.</p>
     </Panel>
-    {editorOpen&&<Panel title="Update rates" action={<button type="button" className="btn-inline" disabled={save.isPending} onClick={reset}>Clear &amp; close</button>}>
+    {canUpdate&&editorOpen&&<Panel title="Update rates" action={<button type="button" className="btn-inline" disabled={save.isPending} onClick={reset}>Clear &amp; close</button>}>
      {!selected.length&&!start&&!end&&<div className="rc-selection-empty"><CalendarDays size={28}/><strong>Choose dates to update</strong><span>Select one or more consecutive nights on the calendar, or enter dates below.</span></div>}
      <form onSubmit={submit}>
       <fieldset disabled={save.isPending} className="rc-fields">

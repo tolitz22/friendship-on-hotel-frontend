@@ -15,7 +15,7 @@ export function hotelOnboardingError(failure:unknown):string{
    const messages=['name','adminName','adminEmail','password','password_confirmation']
     .flatMap(field=>Array.isArray(failure.fieldErrors?.[field])?failure.fieldErrors![field]:[])
     .filter(message=>typeof message==='string'&&message.trim()!=='');
-   return [...new Set(messages)].join(' ')||'Check the hotel name, manager details and password requirements.';
+   return [...new Set(messages)].join(' ')||'Check the hotel name, owner details and password requirements.';
   }
   if(failure.status===429)return 'Too many onboarding attempts. Wait before trying again.';
   if(failure.status===403)return 'Your account is not authorized to onboard hotels.';

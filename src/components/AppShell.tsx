@@ -302,7 +302,7 @@ export function AppShell(){
      {adminLive&&<details className="admin-profile" ref={adminProfile} onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}}><summary><UserAvatar src={avatarSrc} name={user?.name??'Manager'} className="admin-profile-avatar"/><span>{user?.name??'Manager'}</span><ChevronDown size={15}/></summary><div className="admin-profile-menu"><button type="button" onClick={openAvatar}><UserRound size={16}/> My profile</button><Link to="/change-password" onClick={()=>{if(adminProfile.current)adminProfile.current.open=false;}}><ShieldCheck size={16}/> Account security</Link><button type="button" onClick={()=>{toggle();if(adminProfile.current)adminProfile.current.open=false;}}>{theme==='light'?<Moon size={16}/>:<Sun size={16}/>} {theme==='light'?'Dark mode':'Light mode'}</button><button type="button" disabled={pending} onClick={()=>void signOut()}><LogOut size={16}/> Sign out</button></div></details>}
     </div>
    </header>
-   {dataMode==='api'&&!settingsWorkspace&&!(adminLive&&pathname==='/')&&<div className="workflow-shortcuts" aria-label="Related actions">
+   {dataMode==='api'&&!settingsWorkspace&&pathname.replace(/\/+$/,'')!=='/staff'&&!(adminLive&&pathname==='/')&&<div className="workflow-shortcuts" aria-label="Related actions">
     <span>RELATED</span>
     {pathname==='/group-reservations'?<>
      {(role==='admin'||role==='front_desk')&&canViewWorkspacePath(role,'/reservations',effectivePermissions)&&<Link to="/reservations">Bookings <ArrowRight size={13}/></Link>}

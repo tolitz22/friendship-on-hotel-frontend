@@ -1,0 +1,70 @@
+/* Staff directory only: compact hierarchy and role actions. */
+.staff-directory-heading.heading { margin-bottom: 10px; }
+.staff-directory-heading.heading h2 { margin: 0; }
+.staff-directory-tabs.staff-page-tabs { gap: 18px; margin-bottom: 18px; overflow: visible; }
+.staff-directory-tabs.staff-page-tabs button { position: relative; padding: 10px 8px; border-radius: 4px 4px 0 0; font-size: 13px; }
+.staff-directory-tabs.staff-page-tabs button:focus-visible { outline: 2px solid color-mix(in srgb,var(--muted) 55%,transparent); outline-offset: -2px; }
+.staff-roles-page { display: grid; gap: 14px; min-width: 0; }
+.staff-roles-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.staff-roles-toolbar h3 { font-size: 16px; font-weight: 650; margin: 0 0 4px; }
+.staff-roles-toolbar p,.staff-manager-suggestion p { font-size: 12px; color: var(--muted); margin: 0; line-height: 1.5; }
+.staff-create-role { flex-shrink: 0; min-height: 38px; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.staff-retired-toggle { justify-self: start; background: transparent; color: var(--muted); border: 0; padding: 4px 0; font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.staff-roles-card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.staff-roles-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; text-align: left; font-size: 13px; }
+.staff-roles-table th { font-size: 12px; font-weight: 600; padding: 11px 16px; background: var(--canvas); }
+.staff-roles-table th:first-child { width: 30%; border-top-left-radius: 9px; }
+.staff-roles-table th:nth-child(3) { width: 76px; }
+.staff-roles-table th:last-child { width: 58px; border-top-right-radius: 9px; }
+.staff-roles-table td { padding: 11px 16px; vertical-align: middle; color: var(--text); border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.staff-roles-table tbody tr:last-child td { border-bottom: 0; }
+.staff-roles-table tbody tr:last-child td:first-child { border-bottom-left-radius: 9px; }
+.staff-roles-table tbody tr:last-child td:last-child { border-bottom-right-radius: 9px; }
+.staff-roles-table tbody tr:hover { background: color-mix(in srgb,var(--canvas) 55%,var(--surface)); }
+.staff-role-identity { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.staff-role-identity strong { font-weight: 650; }
+.staff-role-tag { display: inline-flex; padding: 2px 6px; border: 1px solid var(--border); border-radius: 4px; font-size: 10px; line-height: 1.4; font-weight: 550; color: var(--muted); background: var(--canvas); white-space: nowrap; }
+.staff-role-base { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); }
+.staff-role-permission { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); line-height: 1.5; }
+.staff-role-more { font-size: 11px; color: var(--muted); background: var(--canvas); border: 1px solid var(--border); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+.staff-full-access { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.staff-roles-table .staff-role-count { text-align: center; font-variant-numeric: tabular-nums; }
+.staff-role-count-label { display: none; }
+.staff-roles-table .staff-role-action-cell { text-align: right; padding-left: 4px; }
+.staff-role-protected { display: inline-grid; width: 32px; height: 32px; place-items: center; color: var(--muted); }
+.staff-role-actions { display: inline-block; position: relative; }
+.staff-role-actions summary { display: grid; place-items: center; list-style: none; cursor: pointer; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); }
+.staff-role-actions summary::-webkit-details-marker { display: none; }
+.staff-role-actions summary:hover,.staff-role-actions[open] summary { color: var(--text); background: var(--canvas); border-color: var(--border); }
+.staff-role-actions summary[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+.staff-role-actions summary:focus-visible { outline: 2px solid var(--muted); outline-offset: 1px; }
+.staff-role-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 6; width: 170px; display: grid; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 22px #0002; text-align: left; }
+.staff-role-actions:not([open]) .staff-role-menu { display: none; }
+.staff-role-menu button { width: 100%; text-align: left; padding: 9px 10px; background: transparent; color: var(--text); border: 0; border-radius: 5px; font-size: 12px; }
+.staff-role-menu button:hover:not(:disabled) { background: var(--canvas); }
+.staff-role-menu button.is-danger { color: #b42318; }
+:root[data-theme="dark"] .staff-role-menu button.is-danger { color: #fca5a5; }
+.staff-role-retired .staff-role-identity strong { color: var(--muted); }
+.staff-manager-suggestion { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 8px; background: var(--surface); }
+.staff-manager-suggestion strong { font-size: 13px; font-weight: 650; }
+.staff-manager-suggestion p { margin-top: 3px; }
+.staff-manager-suggestion button { white-space: nowrap; flex-shrink: 0; }
+@media(max-width: 640px) {
+ .staff-roles-toolbar { align-items: flex-start; gap: 10px; }
+ .staff-roles-toolbar h3 { font-size: 15px; }
+ .staff-roles-toolbar p { max-width: 240px; }
+ .staff-create-role { min-height: 42px; }
+ .staff-roles-table { display: block; }
+ .staff-roles-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+ .staff-roles-table tbody { display: block; }
+ .staff-roles-table tr { display: grid; grid-template-columns: minmax(0,1fr) auto 38px; gap: 5px 8px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+ .staff-roles-table tbody tr:last-child { border-bottom: 0; }
+ .staff-roles-table td { display: block; padding: 0; border: 0; min-width: 0; }
+ .staff-roles-table td:first-child { grid-column: 1; grid-row: 1; }
+ .staff-roles-table td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
+ .staff-roles-table td:nth-child(3) { grid-column: 2; grid-row: 1; font-size: 12px; white-space: nowrap; }
+ .staff-roles-table td:nth-child(4) { grid-column: 3; grid-row: 1; padding: 0; }
+ .staff-role-count-label { display: inline; color: var(--muted); }
+ .staff-role-actions summary,.staff-role-protected { width: 38px; height: 38px; }
+ .staff-manager-suggestion { align-items: flex-start; flex-direction: column; }
+}

@@ -61,7 +61,7 @@ function TransactionEntry({hotel,onClose,onSaved,onExpense}:{hotel:string;onClos
 }
 export function Transactions(){
  const {hotelId,user}=useHotelAuth();
- const allowed=user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
+ const allowed=user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||(h.permissions?.includes('finance.transactions')&&h.permissions.includes('finance.read'))));
  const client=useQueryClient();
  const [search,setSearch]=useState('');
  const [term,setTerm]=useState('');

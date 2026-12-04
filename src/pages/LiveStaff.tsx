@@ -1,7 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Plus,ShieldCheck,History,Mail,RefreshCcw,ShieldAlert,X,ChevronRight,UserPlus,UserRoundCog,MoreHorizontal} from 'lucide-react';
-import {attachHotelStaff,getHotelStaffHistory,listHotelStaff,updateHotelStaff,inviteNewStaff,listStaffInvitations,revokeStaffInvitation,type StaffRole,getHotelRolePermissions,createHotelStaffAccount,listHotelCustomRoles,createHotelCustomRole,updateHotelCustomRole,assignHotelCustomRole,deleteHotelCustomRole,getHotelRoleHistory,updateHotelRoleDefault,type HotelCustomRole,type CustomRoleBase,type RolePermissionProfile} from '../api/liveStaff';
+import {attachHotelStaff,getHotelStaffHistory,listHotelStaff,updateHotelStaff,inviteNewStaff,listStaffInvitations,revokeStaffInvitation,type StaffRole,getHotelRolePermissions,createHotelStaffAccount,listHotelCustomRoles,createHotelCustomRole,updateHotelCustomRole,assignHotelCustomRole,deleteHotelCustomRole,getHotelRoleHistory,updateHotelRoleDefault,retireHotelRoleDefault,restoreHotelRoleDefault,getHotelDefaultRoleHistory,type HotelCustomRole,type CustomRoleBase,type RolePermissionProfile} from '../api/liveStaff';
 import {ApiError} from '../api/http';
 import {fetchSubscriptionCapacity,capacityBlocked} from '../api/subscriptionCapacity';
 import {SubscriptionCapacityMeter} from '../components/SubscriptionCapacityMeter';
@@ -24,6 +24,8 @@ const permissionNeeds:Record<string,string[]>={
  'inventory.block':['inventory.blocks.read','rooms.read','reservation.read'],
  'inventory.release':['inventory.blocks.read','rooms.read','reservation.read'],
  'finance.collect':['finance.read'],
+ 'finance.transactions':['finance.read'],
+ 'reimbursement.submit':['reimbursement.read_own'],
  'finance.incidental':['finance.read'],
  'cashier.open':['cashier.read'],
  'cashier.close':['cashier.read'],
@@ -42,7 +44,7 @@ const permissionNeeds:Record<string,string[]>={
  'housekeeping.assigned':['housekeeping.read'],
  'maintenance.assigned':['maintenance.read'],
  'guest.create':['guest.read'],
- 'reimbursement.submit':['reimbursement.read_own'],
+ 
  'booking.create':['guest.read','reservation.read','availability.read'],
  'booking.assign_room':['reservation.read'],
  'booking.check_in':['reservation.read'],
@@ -110,18 +112,31 @@ export function LiveStaff(){
  const [permissionEdit,setPermissionEdit]=useState<PermissionEdit|null>(null);
  const [permissionSearch,setPermissionSearch]=useState('');
  const [deleteRole,setDeleteRole]=useState<HotelCustomRole|null>(null);
+ const [defaultLifecycle,setDefaultLifecycle]=useState<RolePermissionProfile|null>(null);
+ const [showRetired,setShowRetired]=useState(false);
+ const [defaultAuditPage,setDefaultAuditPage]=useState(1);
  const [roleAuditPage,setRoleAuditPage]=useState(1);
  const [customRoleChoice,setCustomRoleChoice]=useState('');
  const roleHistory=useQuery({queryKey:['hotel-role-history',hotelId,roleAuditPage],queryFn:()=>getHotelRoleHistory(roleAuditPage),enabled:admin&&historyOpen});
+ const defaultHistory=useQuery({queryKey:['hotel-default-role-history',hotelId,defaultAuditPage],queryFn:()=>getHotelDefaultRoleHistory(defaultAuditPage),enabled:admin&&historyOpen&&roleProfiles.data?.data.roles.some(item=>item.retired!==undefined)===true});
  const history=useQuery({queryKey:['hotel-staff-history',hotelId],queryFn:getHotelStaffHistory,enabled:admin&&historyOpen});
  const profile=roleProfiles.data?.data.roles.find(item=>item.key===viewRole);
+ const assignableRoles=roles.filter(role=>!roleProfiles.data?.data.roles.find(item=>item.key===role)?.retired);
+ const operationalRoles=assignableRoles.filter(role=>role!=='admin');
+ const roleOptionsReady=roleProfiles.isSuccess&&operationalRoles.length>0;
+ useEffect(()=>{
+  const first=operationalRoles[0]??'admin';
+  if(!assignableRoles.includes(manualRole)){setManualRole(first);setManualManagerAcknowledged(false);}
+  if(!assignableRoles.includes(inviteRole)){setInviteRole(first);setInviteManagerAcknowledged(false);}
+  if(!assignableRoles.includes(role)){setRole(first);setAttachManagerAcknowledged(false);}
+ },[roleProfiles.data,manualRole,inviteRole,role]);
  const permissionLabels=new Map((roleProfiles.data?.data.capabilities??[]).map(item=>[item.key,item.label]));
  const permissionSummary=(keys:string[])=>keys.length?keys.slice(0,3).map(key=>permissionLabels.get(key)??key).join(', ')+(keys.length>3?' +'+(keys.length-3)+' more':''):'No permissions';
  useEffect(()=>{
   setEmail('');setInviteEmail('');setInviteName('');setError('');setNotice('');
   setManualName('');setManualEmail('');setManualRole('front_desk');
   setManualPassword('');setManualPasswordConfirm('');setManualManagerAcknowledged(false);setShowManualPassword(false);
-  setHistoryOpen(false);setViewRole(null);setRoleActions(null);setDeleteRole(null);setRoleAuditPage(1);setSection('team');setStaffSearch('');setStaffFilter('all');setProposed(null);setPermissionEdit(null);
+  setHistoryOpen(false);setViewRole(null);setRoleActions(null);setDeleteRole(null);setDefaultLifecycle(null);setShowRetired(false);setDefaultAuditPage(1);setRoleAuditPage(1);setSection('team');setStaffSearch('');setStaffFilter('all');setProposed(null);setPermissionEdit(null);
   setAddOpen(false);setAddMethod('manual');setSelectedStaffId(null);
   setInviteManagerAcknowledged(false);setAttachManagerAcknowledged(false);
  },[hotelId]);
@@ -163,10 +178,22 @@ export function LiveStaff(){
  };
  const beginCustomRole=(existing?:HotelCustomRole,duplicate=false,manager=false)=>{
   setError('');setNotice('');setPermissionSearch('');
-  setPermissionEdit({userId:'',name:duplicate?((existing?.name??'').slice(0,70)+' copy'):existing?.name??(manager?'Manager':''),role:existing?.baseRole??'front_desk',
+  setPermissionEdit({userId:'',name:duplicate?((existing?.name??'').slice(0,70)+' copy'):existing?.name??(manager?'Manager':''),role:existing?.baseRole??operationalRoles[0]??'front_desk',
    original:existing?.permissions??[],selected:existing?.permissions??[],
    custom:{id:duplicate?'':existing?.id??'',revision:duplicate?0:existing?.revision??0}});
  };
+ async function changeDefaultLifecycle(){
+  if(!defaultLifecycle||defaultLifecycle.key==='admin'||defaultLifecycle.defaultRevision===undefined||saving||!hotelId)return;
+  setSaving('default-lifecycle');setError('');setNotice('');
+  try{
+   const action=defaultLifecycle.retired?restoreHotelRoleDefault:retireHotelRoleDefault;
+   await action(defaultLifecycle.key,defaultLifecycle.defaultRevision);
+   setDefaultLifecycle(null);
+   setNotice(defaultLifecycle.label+(defaultLifecycle.retired?' restored.':' deleted. History retained.'));
+   await Promise.all([client.invalidateQueries({queryKey:['hotel-staff-role-profiles',hotelId]}),client.invalidateQueries({queryKey:['hotel-default-role-history',hotelId]})]);
+  }catch(cause){setError(cause instanceof Error?cause.message:'Unable to change role.');void client.invalidateQueries({queryKey:['hotel-staff-role-profiles',hotelId]});}
+  finally{setSaving(null);}
+ }
  async function removeRole(){
   if(!deleteRole||saving||!hotelId)return;
   setSaving('delete-role');setError('');setNotice('');
@@ -202,7 +229,7 @@ export function LiveStaff(){
   try{
    if(current.defaultRole){
     await updateHotelRoleDefault(current.role as CustomRoleBase,{permissions:selected,expectedRevision:current.defaultRole.revision});
-    await client.invalidateQueries({queryKey:['hotel-staff-role-profiles',hotelId]});
+    await Promise.all([client.invalidateQueries({queryKey:['hotel-staff-role-profiles',hotelId]}),client.invalidateQueries({queryKey:['hotel-default-role-history',hotelId]})]);
    }else if(current.custom){
     if(current.custom.id)await updateHotelCustomRole(current.custom.id,{name:current.name.trim(),permissions:selected,expectedRevision:current.custom.revision});
     else await createHotelCustomRole({name:current.name.trim(),baseRole:current.role as CustomRoleBase,permissions:selected});
@@ -341,22 +368,27 @@ export function LiveStaff(){
   {section==='roles'&&<div style={{display:'grid',gap:16,minWidth:0}}>
    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:12}}>
     <p className="guest-info" style={{margin:0}}>Roles decide what staff members can do. Owner and Admin access is protected.</p>
-    <button type="button" className="btn-primary" disabled={!roleProfiles.isSuccess||!customRoles.isSuccess||saving!==null}
+    <button type="button" className="btn-primary" disabled={!roleOptionsReady||!customRoles.isSuccess||saving!==null}
      onClick={()=>beginCustomRole()}><Plus size={16}/> Create role</button>
    </div>
+   {roleProfiles.data?.data.roles.some(item=>item.retired)&&<button type="button" className="btn-inline" style={{justifySelf:'start'}} onClick={()=>setShowRetired(value=>!value)}>{showRetired?'Hide deleted roles':'Show deleted roles'}</button>}
    <QueryFeedback loading={roleProfiles.isPending} error={roleProfiles.error} onRetry={()=>void roleProfiles.refetch()}/>
    <QueryFeedback loading={customRoles.isPending} error={customRoles.error} onRetry={()=>void customRoles.refetch()}/>
    {(roleProfiles.data||customRoles.data)&&<div className="table-scroll staff-list-scroll"><table className="staff-directory-table" style={{width:'100%',minWidth:0}}>
     <thead><tr><th style={{width:'27%'}}>Role</th><th>Permissions</th><th>Staff</th><th><span className="staff-sr-only">Actions</span></th></tr></thead>
     <tbody>
      <tr><td><strong>Owner</strong> <small className="staff-role-pill">Built-in</small></td><td>Full hotel access</td><td>{staff.isSuccess?staff.data.data.filter(member=>member.isOwner).length:'—'}</td><td><small>Protected</small></td></tr>
-     {(roleProfiles.data?.data.roles??[]).map(item=><tr key={'built-in-'+item.key}>
-      <td><strong>{item.key==='admin'?'Admin':item.label}</strong> <small className="staff-role-pill">{item.key==='admin'?'Built-in':'Default'}</small></td>
+     {(roleProfiles.data?.data.roles??[]).filter(item=>!item.retired||showRetired).map(item=><tr key={'built-in-'+item.key}>
+      <td><strong>{item.key==='admin'?'Admin':item.label}</strong> <small className="staff-role-pill">{item.key==='admin'?'Built-in':item.retired?'Deleted':'Default'}</small></td>
       <td style={{whiteSpace:'normal',overflowWrap:'anywhere'}}><span title={item.permissions.map(key=>permissionLabels.get(key)??key).join(', ')}>{item.key==='admin'?'Full hotel access':permissionSummary(item.permissions)}</span></td>
       <td>{staff.isSuccess?staff.data.data.filter(member=>member.role===item.key&&!member.customRoleId&&!member.isOwner).length:'—'}</td>
-      <td>{item.key!=='admin'&&item.defaultRevision!==undefined?<button type="button" className="btn-inline" disabled={saving!==null} aria-label={'Edit '+item.label+' permissions'} onClick={()=>beginDefaultRole(item)}>Edit</button>:<button type="button" className="btn-inline" aria-label={'View '+item.label+' permissions'} onClick={()=>setViewRole(item.key)}>View</button>}</td>
+      <td>{item.key!=='admin'&&item.defaultRevision!==undefined?<div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+       {!item.retired&&<button type="button" className="btn-inline" disabled={saving!==null} aria-label={'Edit '+item.label+' permissions'} onClick={()=>beginDefaultRole(item)}>Edit</button>}
+       {item.retired!==undefined&&<button type="button" className="btn-inline" disabled={saving!==null||(!item.retired&&((item.baseStaffCount??item.activeStaff)>0))}
+        title={!item.retired&&(item.baseStaffCount??item.activeStaff)>0?'Reassign all staff first':undefined} onClick={()=>{setError('');setDefaultLifecycle(item);}}>{item.retired?'Restore':'Delete'}</button>}
+      </div>:<button type="button" className="btn-inline" aria-label={'View '+item.label+' permissions'} onClick={()=>setViewRole(item.key)}>View</button>}</td>
      </tr>)}
-     {customRoles.isSuccess&&roleProfiles.isSuccess&&roleProfiles.data.data.roles.some(item=>item.defaultRevision!==undefined)&&!customRoles.data.data.some(item=>item.name.trim().toLowerCase()==='manager')&&<tr>
+     {roleOptionsReady&&customRoles.isSuccess&&roleProfiles.isSuccess&&roleProfiles.data.data.roles.some(item=>item.defaultRevision!==undefined)&&!customRoles.data.data.some(item=>item.name.trim().toLowerCase()==='manager')&&<tr>
       <td><strong>Manager</strong></td><td className="guest-info">Create a configurable manager role</td><td>—</td>
       <td><button type="button" className="btn-inline" disabled={saving!==null} onClick={()=>beginCustomRole(undefined,false,true)}>Create</button></td>
      </tr>}
@@ -370,6 +402,7 @@ export function LiveStaff(){
    </table></div>}
    {staff.isError&&<p className="guest-info">Staff counts unavailable. <button type="button" className="btn-inline" onClick={()=>void staff.refetch()}>Retry</button></p>}
   </div>}
+  {defaultLifecycle&&<div className="guest-modal-backdrop" role="presentation"><section className="guest-modal" role="dialog" aria-modal="true" aria-labelledby="default-lifecycle-title"><h3 id="default-lifecycle-title">{defaultLifecycle.retired?'Restore':'Delete'} {defaultLifecycle.label}?</h3><p>{defaultLifecycle.retired?'Restore the saved permissions and make this role available for assignment.':'Only unused roles can be deleted. Pending invitations must be revoked. Permissions and audit history are retained so you can restore the role later.'}</p>{error&&<p className="auth-error" role="alert">{error}</p>}<div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={!!saving} onClick={()=>setDefaultLifecycle(null)}>Cancel</button><button type="button" className="btn-primary" disabled={!!saving} onClick={()=>void changeDefaultLifecycle()}>{defaultLifecycle.retired?'Restore role':'Delete role'}</button></div></section></div>}
   {viewRole&&profile&&<div className="guest-modal-backdrop" role="presentation">
    <section className="guest-modal" style={{width:'min(680px, 94vw)',maxWidth:'94vw'}} role="dialog" aria-modal="true" aria-labelledby="built-in-role-title">
     <div className="catalog-modal-heading"><h3 id="built-in-role-title">{profile.label} permissions</h3><button type="button" className="icon-btn" aria-label="Close role details" onClick={()=>setViewRole(null)}><X size={18}/></button></div>
@@ -420,7 +453,7 @@ export function LiveStaff(){
      disabled={saving!==null} value={manualEmail} onChange={e=>setManualEmail(e.target.value)}/></label>
     <label>Hotel role<select value={manualRole} disabled={saving!==null}
      onChange={e=>{setManualRole(e.target.value as StaffRole);setManualManagerAcknowledged(false);}}>
-     {roles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
+     {assignableRoles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
     </select></label>
     <label>Initial password<input required type={showManualPassword?'text':'password'} minLength={12}
      maxLength={128} autoComplete="new-password" disabled={saving!==null}
@@ -445,7 +478,7 @@ export function LiveStaff(){
     <label>Full name<input required minLength={2} maxLength={120} value={inviteName} onChange={e=>setInviteName(e.target.value)}/></label>
     <label>Email<input required type="email" maxLength={255} value={inviteEmail} onChange={e=>setInviteEmail(e.target.value)}/></label>
     <label>Hotel role<select value={inviteRole} onChange={e=>{setInviteRole(e.target.value as StaffRole);setInviteManagerAcknowledged(false);}}>
-     {roles.map(r=><option value={r} key={r}>{roleName[r]}</option>)}
+     {assignableRoles.map(r=><option value={r} key={r}>{roleName[r]}</option>)}
     </select></label>
     {inviteRole==='admin'&&<label className="guest-info">
      <input type="checkbox" checked={inviteManagerAcknowledged}
@@ -461,7 +494,7 @@ export function LiveStaff(){
    <form className="staff-add-form" onSubmit={e=>void attach(e)}>
     <label>Email address<input type="email" required maxLength={255} value={email} onChange={e=>setEmail(e.target.value)} placeholder="staff@example.com"/></label>
     <label>Hotel role<select value={role} onChange={e=>{setRole(e.target.value as StaffRole);setAttachManagerAcknowledged(false);}}>
-     {roles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
+     {assignableRoles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
     </select></label>
     {role==='admin'&&<label className="guest-info">
      <input type="checkbox" checked={attachManagerAcknowledged}
@@ -541,6 +574,11 @@ export function LiveStaff(){
     <details><summary>Permission changes</summary><p>Added: {event.after?.permissions.filter(key=>!event.before?.permissions.includes(key)).join(', ')||'None'}</p><p>Removed: {event.before?.permissions.filter(key=>!event.after?.permissions.includes(key)).join(', ')||'None'}</p></details></article>)}
    <div className="bk-pager"><button type="button" className="btn-inline" disabled={roleAuditPage<=1} onClick={()=>setRoleAuditPage(p=>p-1)}>Previous</button><span>Page {roleAuditPage} / {roleHistory.data?.meta.totalPages??1}</span><button type="button" className="btn-inline" disabled={roleAuditPage>=(roleHistory.data?.meta.totalPages??1)} onClick={()=>setRoleAuditPage(p=>p+1)}>Next</button></div>
   </Panel>}
+  {section==='audit'&&historyOpen&&defaultHistory.isEnabled&&<Panel title="Default role audit history">
+   <QueryFeedback loading={defaultHistory.isPending} error={defaultHistory.error} empty={defaultHistory.data?.data.length===0}/>
+   {defaultHistory.data?.data.map(event=><article key={event.id} className="staff-audit-entry"><strong>{roleName[event.baseRole]} · {event.action}</strong><p>{event.actorName??'Administrator'} · {event.createdAt} · Revision {event.revision}</p><details><summary>Permission changes</summary>{event.before===null?<p>Earlier permission snapshot unavailable.</p>:<><p>Added: {event.after.filter(key=>!event.before?.includes(key)).map(key=>permissionLabels.get(key)??key).join(', ')||'None'}</p><p>Removed: {event.before.filter(key=>!event.after.includes(key)).map(key=>permissionLabels.get(key)??key).join(', ')||'None'}</p></>}</details></article>)}
+   <div className="bk-pager"><button type="button" className="btn-inline" disabled={defaultAuditPage<=1} onClick={()=>setDefaultAuditPage(p=>p-1)}>Previous</button><span>Page {defaultAuditPage} / {defaultHistory.data?.meta.totalPages??1}</span><button type="button" className="btn-inline" disabled={defaultAuditPage>=(defaultHistory.data?.meta.totalPages??1)} onClick={()=>setDefaultAuditPage(p=>p+1)}>Next</button></div>
+  </Panel>}
   {deleteRole&&<div className="guest-modal-backdrop" role="presentation"><section className="guest-modal" role="dialog" aria-modal="true" aria-label="Delete custom role"><h3>Delete {deleteRole.name}?</h3><p>Only unused roles can be deleted. This does not delete staff or historical records.</p>{error&&<p role="alert" className="auth-error">{error}</p>}<div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={!!saving} onClick={()=>setDeleteRole(null)}>Cancel</button><button type="button" className="btn-primary" disabled={!!saving} onClick={()=>void removeRole()}>Delete role</button></div></section></div>}
   {selectedStaff&&<div className="guest-modal-backdrop" role="presentation">
    <section className="guest-modal staff-manage-dialog" role="dialog" aria-modal="true" aria-labelledby="staff-manage-title">
@@ -562,7 +600,7 @@ export function LiveStaff(){
       <select value={selectedStaff.role} aria-label={'Role for '+selectedStaff.name}
        disabled={saving!==null||selectedStaff.userId===user?.id||!!selectedStaff.customRoleId||!!selectedStaff.isOwner}
        onChange={event=>proposeChange(selectedStaff,{role:event.target.value as StaffRole})}>
-       {roles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
+       {assignableRoles.map(r=><option key={r} value={r}>{roleName[r]}</option>)}
       </select>
      </label>
      <small>{roleProfiles.data?.data.roles.find(r=>r.key===selectedStaff.role)?.description}</small>
@@ -608,7 +646,7 @@ export function LiveStaff(){
     {permissionEdit.custom?<div className="staff-add-form">
      <label>Role name<input value={permissionEdit.name} maxLength={80} disabled={saving!==null} onChange={event=>setPermissionEdit(current=>current?{...current,name:event.target.value}:null)}/></label>
      <label>Base role<select value={permissionEdit.role} disabled={saving!==null||!!permissionEdit.custom.id} onChange={event=>setPermissionEdit(current=>current?{...current,role:event.target.value as StaffRole,selected:[]}:null)}>
-      {roles.filter(role=>role!=='admin').map(role=><option key={role} value={role}>{roleName[role]}</option>)}
+      {roles.filter(role=>role!=='admin'&&(!!permissionEdit.custom?.id||operationalRoles.includes(role))).map(role=><option key={role} value={role}>{roleName[role]}</option>)}
      </select></label>
      <p className="guest-info">Changes apply to every employee assigned this role. Read-only reports and dashboard access can be combined across base roles. Operational writes remain restricted to their supported base role.</p>
     </div>:permissionEdit.defaultRole?<p className="guest-info">Changes apply to staff using this default role. Individual restrictions remain in effect; staff assigned a separate custom role are unaffected.</p>:<><p><strong>{permissionEdit.name}</strong> · {roleName[permissionEdit.role]}</p>

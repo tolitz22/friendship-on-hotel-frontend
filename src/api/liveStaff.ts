@@ -38,7 +38,7 @@ export const revokeStaffInvitation=(id:string)=>
  requestJson<{message:string}>(hotelPath('/staff/invitations/'+encodeURIComponent(id)+'/revoke'),{method:'PATCH'});
 
 export interface RolePermissionProfile{
- key:StaffRole;label:string;description:string;permissions:string[];editablePermissions:string[];customEditablePermissions?:string[];defaultEditablePermissions?:string[];defaultRevision?:number;activeStaff:number;
+ key:StaffRole;label:string;description:string;permissions:string[];editablePermissions:string[];customEditablePermissions?:string[];defaultEditablePermissions?:string[];defaultRevision?:number;retired?:boolean;baseStaffCount?:number;activeStaff:number;
 }
 export interface HotelRolePermissions{
  roles:RolePermissionProfile[];
@@ -69,3 +69,10 @@ export const getHotelRoleHistory=(page=1)=>getJson<{data:RoleAuditEvent[];meta:{
 
 export const updateHotelRoleDefault=(baseRole:CustomRoleBase,body:{permissions:string[];expectedRevision:number})=>
  requestJson<{data:{permissions:string[];revision:number}}>(hotelPath('/staff/role-defaults/'+encodeURIComponent(baseRole)),{method:'PATCH',body});
+
+export const retireHotelRoleDefault=(baseRole:CustomRoleBase,expectedRevision:number)=>
+ requestJson<{data:{permissions:string[];revision:number;retired:boolean}}>(hotelPath('/staff/role-defaults/'+encodeURIComponent(baseRole)),{method:'DELETE',body:{expectedRevision}});
+export const restoreHotelRoleDefault=(baseRole:CustomRoleBase,expectedRevision:number)=>
+ requestJson<{data:{permissions:string[];revision:number;retired:boolean}}>(hotelPath('/staff/role-defaults/'+encodeURIComponent(baseRole)+'/restore'),{method:'POST',body:{expectedRevision}});
+export interface DefaultRoleEvent {id:string;baseRole:CustomRoleBase;revision:number;actorName:string|null;createdAt:string;action:'updated'|'retired'|'restored';before:string[]|null;after:string[]}
+export const getHotelDefaultRoleHistory=(page=1)=>getJson<{data:DefaultRoleEvent[];meta:{page:number;totalPages:number;total:number}}>(hotelPath('/staff/role-defaults/history'),{page});

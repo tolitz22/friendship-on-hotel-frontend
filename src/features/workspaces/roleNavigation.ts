@@ -13,7 +13,7 @@ const allDaily:WorkspacePath[]=['/','/front-desk','/reservations','/group-reserv
 const allManagement:WorkspacePath[]=['/transactions','/rate-calendar','/expenses','/night-audit','/tax-policies','/tax-reports','/folio-night-accounting','/reports','/operational-exceptions','/manager-approvals','/settings','/staff','/change-password'];
 const allAdvanced:WorkspacePath[]=['/reservation-demand','/reservation-policy','/reservation-simulation'];
 const roleNav:Record<HotelRole,{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}>={
- admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Manager'},
+ admin:{daily:[...allDaily,'/messages'],management:allManagement,advanced:allAdvanced,label:'Admin'},
  front_desk:{daily:['/','/messages','/front-desk','/reservations','/room-calendar','/rooms','/guests','/billing','/cashier-shifts','/occupancy-coverage'],
   management:['/rate-calendar','/reports','/tax-reports','/settings','/my-expense-claims','/change-password'],advanced:[],label:'Reception'},
  housekeeping:{daily:['/','/messages','/housekeeping','/rooms','/maintenance','/lost-found','/occupancy-verification','/occupancy-coverage'],
@@ -25,8 +25,8 @@ export function selectedRole(hotels:StaffHotel[]|undefined,hotelId:string|null):
  const role=hotels?.find(hotel=>hotel.id===hotelId)?.role;
  return role==='admin'||role==='front_desk'||role==='housekeeping'||role==='maintenance'?role:null;
 }
-export function navigationForRole(role:HotelRole|null):{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}{
- if(role){const nav=roleNav[role];return {...nav,daily:cashierShiftsEnabled?nav.daily:nav.daily.filter(path=>path!=='/cashier-shifts')};}
+export function navigationForRole(role:HotelRole|null,permissions?:readonly string[]):{daily:WorkspacePath[];management:WorkspacePath[];advanced:WorkspacePath[];label:string}{
+ if(role){const nav=roleNav[role];const management=[...nav.management];if(role==='front_desk'){if(permissions?.includes('finance.transactions')&&permissions.includes('finance.read'))management.push('/transactions');if(permissions?.includes('settings.audit'))management.push('/operational-exceptions');}return {...nav,management,daily:cashierShiftsEnabled?nav.daily:nav.daily.filter(path=>path!=='/cashier-shifts')};}
  return {daily:['/' as WorkspacePath],management:['/change-password' as WorkspacePath],advanced:[],label:'Staff'};
 }
 /**
@@ -38,7 +38,7 @@ export function canViewWorkspacePath(role:HotelRole|null,pathname:string,permiss
  if(pathname==='/change-password')return true;
  const path=pathname.replace(/\/+$/,'')||'/';
  const normalized=/^\/expenses\/[^/]+$/.test(path)?'/expenses':/^\/guests\/[^/]+\/stays$/.test(path)?'/guests':path;
- const workspace=navigationForRole(role);
+ const workspace=navigationForRole(role,permissions);
  if(![...workspace.daily,...workspace.management,...workspace.advanced].some(allowed=>allowed===normalized))
   return false;
  if(normalized==='/settings')return hasSettingsAccess(role==='admin',permissions);

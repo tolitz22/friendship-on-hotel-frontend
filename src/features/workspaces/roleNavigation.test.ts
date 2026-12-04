@@ -168,3 +168,14 @@ it('allows selected reporting workspaces across non-admin bases without granting
   expect(canViewWorkspacePath(role,'/tax-reports',['reports.tax'])).toBe(true);
  }
 });
+
+it('allows explicitly granted manager read pages without opening administrator pages',()=>{
+ const permissions=['finance.read','finance.transactions','settings.audit'];
+ expect(canViewWorkspacePath('front_desk','/transactions',permissions)).toBe(true);
+ expect(canViewWorkspacePath('front_desk','/operational-exceptions',permissions)).toBe(true);
+ expect(navigationForRole('front_desk',permissions).management).toContain('/transactions');
+ expect(canViewWorkspacePath('front_desk','/staff',permissions)).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/manager-approvals',permissions)).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/transactions',['finance.transactions'])).toBe(false);
+ expect(canViewWorkspacePath('front_desk','/operational-exceptions',[])).toBe(false);
+});

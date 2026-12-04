@@ -104,7 +104,7 @@ export function AppShell(){
  const current=pathname.startsWith('/guests/')?'Customer stays':pathname.startsWith('/expenses/')?'Expense voucher':all.find(item=>item.to===pathname)?.label??'Overview';
  const role=selectedRole(user?.hotels,hotelId);
  const effectivePermissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
- const workspace=navigationForRole(role);
+ const workspace=navigationForRole(role,effectivePermissions);
  const admin=role==='admin';
  const adminLive=dataMode==='api'&&admin;
  useEffect(()=>{setBookingSearch('');if(adminProfile.current)adminProfile.current.open=false;},[hotelId,pathname]);

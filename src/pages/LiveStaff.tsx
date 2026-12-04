@@ -308,7 +308,7 @@ export function LiveStaff(){
  }
  if(!admin)return <><Heading title="Hotel staff" description="Administrator access required"/><p className="notice">Only active hotel administrators can manage staff memberships.</p></>;
  return <>
-  <Heading title="Staff"/>
+  <div className="heading"><div><h2>Staff</h2></div></div>
   <nav className="staff-page-tabs" aria-label="Staff management sections">
    <button type="button" aria-pressed={section!=='roles'} className={section!=='roles'?'active':''}
     onClick={()=>{setSection('team');setError('');setNotice('');}}>People</button>

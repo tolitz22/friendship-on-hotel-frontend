@@ -49,7 +49,7 @@ const reportViews=[
  {id:'operations',title:'Arrivals & departures',description:'Who checks in, who checks out, and which rooms turn over.',icon:ArrowLeftRight,ready:true},
  {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:true},
  {id:'finance',title:'Payments & balances',description:'Money in and out of your accounts, and what each reservation still owes.',icon:Wallet,ready:true},
- {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:false},
+ {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:true},
  {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:false},
  {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
  {id:'guest-list',title:'Guest list',description:'Guest registration details and stay information.',icon:ContactRound,ready:false},
@@ -115,6 +115,7 @@ function LiveReports(){
   {hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
   {hotelId&&selected.id==='channels'&&<RevenueBySource key={hotelId} hotelId={hotelId} canExport={canExport} canAnalytics={may('reports.channels')}/>}
   {hotelId&&selected.id==='room-types'&&<RoomTypePerformance key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {admin&&hotelId&&selected.id==='cancellations'&&<CancellationsReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {hotelId&&selected.id==='booking-analytics'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
   {hotelId&&(selected.id==='complimentary'||selected.id==='website-conversion')&&<DatedReport key={hotelId+selected.id} hotelId={hotelId} kind={selected.id}/>}
  </>;
@@ -876,6 +877,119 @@ function ReservationBalancesReport({hotelId}:{hotelId:string}){
     <div className="flex gap-2"><button type="button" className="btn-inline" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><button type="button" className="btn-inline" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
    </div>
    <p className="text-xs leading-relaxed text-[var(--muted)]">Current provisional balances of whole reservations, not historical as-of balances. Room charges may include tax; separate tax and channel amounts are unavailable. Extras are classified incidental charges; other debits and credits appear as adjustments. Paid is recorded payments net of verified refunds; pending payments are excluded. Positive room balances are summed without automatically applying another room's credit. Advance payments are accommodation receipts on confirmed bookings, not verified security deposits. Search filters the table and export, not summary cards.</p>
+  </>}
+ </div>;
+}
+
+const cancellationSchema=z.object({data:z.object({
+ hotelId:z.string(),currency:z.string().regex(/^[A-Z]{3}$/),from:z.iso.date(),to:z.iso.date(),basis:z.enum(['arrival','booking']),
+ scope:z.literal('recorded_policy_outcomes_not_realized_revenue_loss'),
+ summary:z.object({bookings:z.number().int().nonnegative(),cancelled:z.number().int().nonnegative(),noShows:z.number().int().nonnegative(),
+  mixed:z.number().int().nonnegative(),affectedNights:z.number().int().nonnegative(),unresolved:z.number().int().nonnegative(),
+  lostMinor:z.number().int().nullable(),knownLostMinor:z.number().int()}),
+ rows:z.array(z.object({bookingId:z.string(),reference:z.string(),guestName:z.string().nullable(),checkIn:z.iso.date(),checkOut:z.iso.date(),
+  nights:z.number().int().nonnegative(),source:z.string(),status:z.enum(['cancelled','no_show','mixed']),bookedDate:z.iso.date().nullable(),
+  cancelledDate:z.iso.date().nullable(),bookingValueMinor:z.number().int().nullable(),feeMinor:z.number().int().nullable(),
+  lostMinor:z.number().int().nullable(),keptMinor:z.number().int().nullable(),policyOutcome:z.string()})),
+})});
+const cancellationColumns=[['reference','Booking'],['guestName','Guest'],['checkIn','Stay'],['nights','Nights'],['source','Source'],
+ ['status','Status'],['bookedDate','Booked'],['cancelledDate','Cancelled / no-show'],['lostMinor','Estimated loss'],['keptMinor','Kept'],['feeMinor','Policy fee']] as const;
+type CancellationSort=(typeof cancellationColumns)[number][0];
+function CancellationsReport({hotelId,canExport}:{hotelId:string;canExport:boolean}){
+ const today=hotelToday();
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [basis,setBasis]=useState<'arrival'|'booking'>('arrival');
+ const [sort,setSort]=useState<{key:CancellationSort;descending:boolean}>({key:'checkIn',descending:false});
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({queryKey:['live','cancellations-report',hotelId,basis,from,to],enabled:valid,retry:false,queryFn:async()=>{
+  const {data}=cancellationSchema.parse(await getJson<unknown>(hotelPath('/reports/cancellations'),{from,to,basis}));
+  if(data.hotelId!==hotelId||data.from!==from||data.to!==to||data.basis!==basis)throw new Error('Report does not match selected property or dates.');
+  return data;
+ }});
+ const data=valid&&!report.isError?report.data:undefined;
+ const summary=data?.summary;
+ const money=(amount:number|null)=>amount===null?'—':formatBillingMoney(amount,data?.currency??'PHP');
+ const ordered=[...(data?.rows??[])].sort((a,b)=>{
+  const av=a[sort.key],bv=b[sort.key];
+  if(av===null||bv===null)return av===bv?0:av===null?1:-1;
+  const comparison=typeof av==='string'?av.localeCompare(String(bv)):Number(av)-Number(bv);
+  return sort.descending?-comparison:comparison;
+ });
+ const cancellationRate=summary?occupancyRatio(summary.cancelled*100,summary.bookings):null;
+ const download=()=>{
+  if(!data||!canExport)return;
+  saveReportCsv('cancellations-'+basis+'-'+from+'-'+to+'.csv',[
+   ['Cancellations and no-shows - recorded policy outcomes'],['Hotel',hotelId],['Currency',data.currency],['From',from,'To',to],
+   ['Basis',basis==='arrival'?'Check-in date':'Booking date'],['Unresolved accounts',data.summary.unresolved],
+   ['Estimated loss is booked room value less documented fee; resale is not assessed.'],
+   [...cancellationColumns.map(([,label])=>label),'Check-out','Booking value','Policy outcome'],
+   ...ordered.map(row=>[
+    ...cancellationColumns.map(([key])=>{const value=row[key];return value===null?'Unavailable':typeof value==='number'?(key==='nights'?value:(value/100).toFixed(2)):csvSafe(value);}),
+    row.checkOut,row.bookingValueMinor===null?'Unavailable':(row.bookingValueMinor/100).toFixed(2),csvSafe(row.policyOutcome),
+   ]),
+  ]);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+    <span className="sr-only">Date basis</span><select aria-label="Date basis" value={basis} className="bg-[var(--surface)] text-[var(--text)]" onChange={event=>setBasis(event.target.value==='booking'?'booking':'arrival')}>
+     <option value="arrival">Check-in date</option><option value="booking">Booking date</option>
+    </select>
+   </label>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{const dates=occupancyRange(preset,today),selected=from===dates.from&&to===dates.to;
+     return <button key={preset} type="button" aria-pressed={selected} onClick={()=>setRange(dates)}
+      className={'rounded-md px-3 py-2 text-xs font-medium '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
+   </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>setRange(previous=>({...previous,from:event.target.value}))}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>setRange(previous=>({...previous,to:event.target.value}))}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    {canExport&&<><button type="button" className="icon-btn" title="Export CSV" aria-label="Export CSV" disabled={!data} onClick={download}><Download size={16}/></button>
+    <button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button></>}
+   </div>
+  </div>
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&summary&&<>
+   <section aria-label="Cancellations and no-shows summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'Cancellation rate',value:cancellationRate===null?'—':cancellationRate.toFixed(1)+'%',detail:'Of '+summary.bookings+' eligible bookings in the range'},
+     {title:'Cancelled',value:String(summary.cancelled),detail:'Cancelled reservations'},
+     {title:'No-shows',value:String(summary.noShows),detail:'Did not arrive'},
+     {title:'Estimated lost revenue',value:money(summary.lostMinor),detail:summary.affectedNights+' affected room nights · net of documented fees'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p><p className="my-2 break-words text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   {(summary.unresolved>0||summary.mixed>0)&&<p role="status" className="text-xs leading-relaxed text-[var(--muted)]">
+    {summary.unresolved>0&&<span>{summary.unresolved} booking(s) have unresolved or missing policy outcomes. Known estimated loss: {money(summary.knownLostMinor)}; the overall total is unavailable. </span>}
+    {summary.mixed>0&&<span>{summary.mixed} linked booking(s) have mixed statuses and are listed separately from fully cancelled or no-show bookings.</span>}
+   </p>}
+   <section className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]" aria-label="Cancellation and no-show breakdown">
+    <div className="table-scroll"><table className="min-w-[1100px]">
+     <thead><tr>{cancellationColumns.map(([key,label])=><th scope="col" key={key} aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(key.endsWith('Minor')||key==='nights'?'justify-end':'justify-start')}
+       onClick={()=>setSort(previous=>({key,descending:previous.key===key?!previous.descending:key.endsWith('Minor')}))}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{ordered.length===0?<tr><td colSpan={11} className="py-8 text-center text-[var(--muted)]">No cancellations or no-shows in this date range.</td></tr>:ordered.map(row=><tr key={row.bookingId}>
+      <td><Link className="text-[var(--accent)]" to="/reservations" search={{booking:row.bookingId}}>{row.reference}</Link></td>
+      <td>{row.guestName??'—'}</td><td className="whitespace-nowrap">{dateLabel(row.checkIn)} – {dateLabel(row.checkOut)}</td>
+      <td className="text-right tabular-nums">{row.nights}</td><td>{sourceName(row.source)}</td>
+      <td><span className="inline-flex rounded-md bg-red-500/10 px-2 py-1 text-xs font-medium text-red-500">{row.status==='mixed'?'Mixed status':statusLabel(row.status)}</span></td>
+      <td>{row.bookedDate?dateLabel(row.bookedDate):'—'}</td><td>{row.cancelledDate?dateLabel(row.cancelledDate):'—'}</td>
+      <td className="text-right tabular-nums">{money(row.lostMinor)}<span className="cell-note">Booked: {money(row.bookingValueMinor)}</span></td>
+      <td className="text-right tabular-nums">{money(row.keptMinor)}</td>
+      <td className="text-right tabular-nums">{money(row.feeMinor)}<span className="cell-note whitespace-normal">{row.policyOutcome}</span></td>
+     </tr>)}</tbody>
+    </table></div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Estimated lost revenue is the booked accommodation charge less the documented effective cancellation or no-show fee, on the same gross charge basis. Kept means funds allocated to a validated fee, not simply an advance receipt. Unresolved policies, missing pricing or unconfirmed financial outcomes are shown as unavailable. This does not estimate rooms resold to other guests, actual net accounting revenue or profit. Counts consolidate linked rooms within the selected date cohort; affected nights are room nights. Current booking statuses and recorded fee outcomes are used, not today's policy settings applied retroactively.</p>
   </>}
  </div>;
 }

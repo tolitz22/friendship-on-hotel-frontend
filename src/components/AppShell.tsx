@@ -101,8 +101,6 @@ export function AppShell(){
  const pathname=useRouterState({select:s=>s.location.pathname});
  const search=useRouterState({select:s=>s.location.searchStr});
  const settingsWorkspace=dataMode==='api'&&pathname.replace(/\/+$/,'')==='/settings';
- const [settingsRailExpanded,setSettingsRailExpanded]=useState(false);
- useEffect(()=>{if(!settingsWorkspace)setSettingsRailExpanded(false);},[settingsWorkspace]);
  const current=pathname.startsWith('/guests/')?'Customer stays':pathname.startsWith('/expenses/')?'Expense voucher':all.find(item=>item.to===pathname)?.label??'Overview';
  const role=selectedRole(user?.hotels,hotelId);
  const effectivePermissions=user?.hotels.find(h=>h.id===hotelId)?.permissions;
@@ -220,7 +218,7 @@ export function AppShell(){
    <Icon size={18} aria-hidden="true"/><span>{dataMode==='api'&&role==='housekeeping'?(to==='/'?'My dashboard':to==='/housekeeping'?'My tasks':to==='/rooms'?'Room status':label):label}{to==='/messages'&&unreadMessages>0?' ('+unreadMessages+')':''}</span>
   </Link>);
 
- return <div className={'app-layout'+(housekeepingMobile?' housekeeping-shell':receptionMobile?' reception-shell':adminLive?' admin-shell':'')+(settingsWorkspace?' settings-shell'+(!settingsRailExpanded?' settings-shell-compact':''):'')}>
+ return <div className={'app-layout'+(housekeepingMobile?' housekeeping-shell':receptionMobile?' reception-shell':adminLive?' admin-shell':'')+(settingsWorkspace?' settings-shell settings-shell-compact':'')}>
   {open&&<div className="mobile-overlay" aria-hidden="true" onClick={closeNavigation}/>}
   <aside id="workspace-sidebar" className={'sidebar'+(open?' sidebar-open':'')}
    role={open?'dialog':undefined} aria-modal={open||undefined}
@@ -229,7 +227,6 @@ export function AppShell(){
     <div><strong>FRIENDSHIP</strong><span>ON HOTEL · PMS</span></div>
     <button ref={closeButton} type="button" className="close-mobile" aria-label="Close menu" onClick={closeNavigation}><X size={20}/></button>
    </div>
-   {settingsWorkspace&&<button type="button" className="settings-rail-toggle" title={settingsRailExpanded?'Collapse main navigation':'Expand main navigation'} aria-label={settingsRailExpanded?'Collapse main navigation':'Expand main navigation'} aria-expanded={settingsRailExpanded} aria-controls="settings-full-navigation" onClick={()=>setSettingsRailExpanded(v=>!v)}><Menu size={19}/></button>}
    {settingsWorkspace&&<nav className="settings-icon-rail" aria-label="Main navigation">
     {renderNav(primaryDaily,'daily')}
     {renderNav(administration.filter(item=>item.to==='/settings'),'management')}

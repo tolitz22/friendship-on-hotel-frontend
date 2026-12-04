@@ -1,7 +1,5 @@
-.settings-icon-rail,.settings-rail-toggle{display:none}
+.settings-icon-rail{display:none}
 @media(min-width:761px){
- .settings-shell .settings-rail-toggle{display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;align-self:center;border:0;border-radius:8px;background:transparent;color:#c9cbd0;cursor:pointer;margin-bottom:8px}
- .settings-shell .settings-rail-toggle:hover{background:#ffffff12}
  .settings-shell-compact>.sidebar{width:68px;padding:12px 8px;align-items:center}
  .settings-shell-compact>.sidebar>.brand{padding:6px 0 16px;justify-content:center}
  .settings-shell-compact>.sidebar>.brand>div,.settings-shell-compact>.sidebar>.sidebar-footer>div:not(.avatar){display:none}

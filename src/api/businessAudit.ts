@@ -12,7 +12,7 @@ const schema=z.object({
   id:z.string().regex(/^[1-9][0-9]*:[1-9][0-9]*$/),category:categorySchema,source:z.string(),
   subjectId:positiveId,actorId:positiveId.nullable(),action:z.string(),createdAt:z.string(),
  }))}),
- meta:z.object({readOnly:z.literal(true),days:z.number().int().min(1).max(90),categories:z.array(categorySchema),nextCursor:z.string().nullable()}),
+ meta:z.object({readOnly:z.literal(true),days:z.number().int().min(1).max(90),categories:z.array(categorySchema),nextCursor:z.string().nullable(),unavailableSources:z.array(z.object({category:categorySchema,source:z.string()})).default([])}),
 });
 export function parseBusinessAudit(value:unknown,hotelId:string,category:AuditCategory|'all',days:number){
  const result=schema.parse(value);

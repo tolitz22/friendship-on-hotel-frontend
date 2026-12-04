@@ -4,6 +4,7 @@ import {Clock3,RefreshCw,ArrowRight,Search,ChevronDown} from 'lucide-react';
 import {auditCategories,useBusinessAudit,type AuditCategory} from '../api/businessAudit';
 import {readableDateTime,statusLabel} from '../lib/format';
 import {QueryFeedback} from './QueryFeedback';
+import {ApiError} from '../api/http';
 
 const labels:Record<AuditCategory,string>={bookings:'Bookings',housekeeping:'Housekeeping',maintenance:'Maintenance',staff:'Staff access',catalog:'Catalog',payments:'Payments & folios',cashier:'Cashier shifts',expenses:'Expenses',finance:'Financial operations'};
 
@@ -16,6 +17,7 @@ export function BusinessAuditTimeline({hotelId}:{hotelId:string}){
  const keyword=search.trim().toLocaleLowerCase();
  const matching=items.filter(item=>!keyword||[labels[item.category],item.action,statusLabel(item.action),item.subjectId,'Record #'+item.subjectId,item.actorId??'',item.actorId?'User #'+item.actorId:'Actor not recorded',readableDateTime(item.createdAt),item.source,item.id].some(value=>String(value).toLocaleLowerCase().includes(keyword)));
  const filtered=category!=='all'||days!==30||!!search;
+ const failedRequest=query.error instanceof ApiError&&query.error.status>=500?query.error:null;
  function clearFilters(){setCategory('all');setDays(30);setSearch('');}
  return <section className="ops-history space-y-4" aria-label="Audit logs">
   <div className="flex flex-wrap items-center justify-between gap-3">
@@ -31,6 +33,11 @@ export function BusinessAuditTimeline({hotelId}:{hotelId:string}){
    {filtered&&<button type="button" className="rr-secondary-action justify-center" onClick={clearFilters}>Clear filters</button>}
   </div>
   <QueryFeedback loading={query.isPending} error={query.error} onRetry={()=>void query.refetch()}/>
+  {failedRequest&&<div className="px-1 text-xs opacity-75" role="status">
+   Audit history could not be retrieved from the server (HTTP {failedRequest.status}).
+   {failedRequest.requestId&&<> Support reference: <code className="select-all break-all">{failedRequest.requestId}</code>.</>}
+   {query.data&&<> Previously loaded logs are shown below and may be out of date.</>}
+  </div>}
   {query.data&&<>
    <div className="flex flex-wrap items-center justify-between gap-2 text-xs opacity-75" aria-live="polite">
     <span>{matching.length} {keyword?'matching of '+items.length+' loaded':'loaded'} {items.length===1?'log':'logs'}</span><span>Newest activity first</span>

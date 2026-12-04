@@ -51,7 +51,7 @@ const reportViews=[
  {id:'finance',title:'Payments & balances',description:'Money in and out of your accounts, and what each reservation still owes.',icon:Wallet,ready:true},
  {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:true},
  {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:true},
- {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
+ {id:'guest-statistics',title:'Guest statistics',description:'Registered guests and guest nights by nationality.',icon:FileBarChart,ready:true},
  {id:'guest-list',title:'Guest list',description:'Guest registration details and stay information.',icon:ContactRound,ready:false},
  {id:'booking-analytics',title:'Booking channel analytics',description:'Channel performance and booking value.',icon:GitFork,ready:true},
  {id:'website-conversion',title:'Website conversion',description:'Direct website booking activity.',icon:Activity,ready:true},
@@ -117,6 +117,7 @@ function LiveReports(){
   {hotelId&&selected.id==='room-types'&&<RoomTypePerformance key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {admin&&hotelId&&selected.id==='cancellations'&&<CancellationsReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {admin&&hotelId&&selected.id==='extra-sales'&&<ExtraSalesReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
+  {admin&&hotelId&&selected.id==='guest-statistics'&&<GuestStatisticsReport key={hotelId} hotelId={hotelId} canExport={canExport}/>}
   {hotelId&&selected.id==='booking-analytics'&&<BookingChannelAnalyticsPanel key={hotelId} hotelId={hotelId}/>}
   {hotelId&&(selected.id==='complimentary'||selected.id==='website-conversion')&&<DatedReport key={hotelId+selected.id} hotelId={hotelId} kind={selected.id}/>}
  </>;
@@ -1111,6 +1112,143 @@ function ExtraSalesReport({hotelId,canExport}:{hotelId:string;canExport:boolean}
     </div>
    </section>
    <p className="text-xs leading-relaxed text-[var(--muted)]">Gross recorded incidental debit charges, including charges on bookings that subsequently changed status. Generic credits and refunds cannot be allocated to individual extras by the current system. Not verified cash receipts, delivered quantities, or net accounting revenue. Room numbers and booking statuses are current records. Currencies are kept separate.</p>
+  </>}
+ </div>;
+}
+
+const guestCountSchema=z.number().int().nonnegative();
+const guestStatsSchema=z.object({data:z.object({
+ hotelId:z.string(),from:z.iso.date(),to:z.iso.date(),basis:z.enum(['stay','booking']),
+ scope:z.literal('registered_primary_guest_stays_current_records'),
+ summary:z.object({guests:guestCountSchema,guestNights:guestCountSchema,forecastGuestNights:guestCountSchema,
+  nationalities:guestCountSchema,stays:guestCountSchema,missingGuestRooms:guestCountSchema,cityTaxMinor:z.null()}),
+ nationalities:z.array(z.object({nationality:z.string().nullable(),guests:guestCountSchema,guestNights:guestCountSchema})),
+ rows:z.array(z.object({bookingId:z.string(),reference:z.string(),guestName:z.string().nullable(),
+  checkIn:z.iso.date(),checkOut:z.iso.date(),nights:guestCountSchema,guests:guestCountSchema,guestNights:guestCountSchema,
+  forecastGuestNights:guestCountSchema,nationalities:z.array(z.string()),missingGuestRooms:guestCountSchema,
+  status:z.string(),cityTaxMinor:z.null()})),
+})});
+const nationalityColumns=[['nationality','Nationality'],['guests','Total registered guests'],['guestNights','Guest nights'],['share','Share']] as const;
+type NationalitySort=(typeof nationalityColumns)[number][0];
+const guestStayColumns=[['reference','Booking'],['guestName','Guest'],['checkIn','Stay'],['nights','Stay nights'],['guests','Guests'],
+ ['guestNights','Guest nights'],['nationalities','Nationality'],['cityTaxMinor','City tax']] as const;
+type GuestStaySort=(typeof guestStayColumns)[number][0];
+function GuestStatisticsReport({hotelId,canExport}:{hotelId:string;canExport:boolean}){
+ const today=hotelToday();
+ const [basis,setBasis]=useState<'stay'|'booking'>('stay');
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [countrySort,setCountrySort]=useState<{key:NationalitySort;descending:boolean}>({key:'guests',descending:true});
+ const [staySort,setStaySort]=useState<{key:GuestStaySort;descending:boolean}>({key:'checkIn',descending:false});
+ const [page,setPage]=useState(1);
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const report=useQuery({queryKey:['live','guest-statistics-report',hotelId,basis,from,to],enabled:valid,retry:false,queryFn:async()=>{
+  const {data}=guestStatsSchema.parse(await getJson<unknown>(hotelPath('/reports/guest-statistics'),{from,to,basis}));
+  if(data.hotelId!==hotelId||data.from!==from||data.to!==to||data.basis!==basis)throw new Error('Report does not match selected property or dates.');
+  return data;
+ }});
+ const data=valid&&!report.isError?report.data:undefined;
+ const summary=data?.summary;
+ const percentage=(guests:number)=>summary&&summary.guests>0?guests*100/summary.guests:null;
+ const formatShare=(guests:number)=>{const share=percentage(guests);return share===null?'—':share.toFixed(1)+'%';};
+ const compare=(a:string|number|null,b:string|number|null,descending:boolean)=>{
+  if(a===null||b===null)return a===b?0:a===null?1:-1;
+  const result=typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b));
+  return descending?-result:result;
+ };
+ const countryValue=(row:z.infer<typeof guestStatsSchema>['data']['nationalities'][number],key:NationalitySort)=>
+  key==='share'?percentage(row.guests):key==='nationality'?(row.nationality??'Not recorded'):row[key];
+ const countries=[...(data?.nationalities??[])].sort((a,b)=>compare(countryValue(a,countrySort.key),countryValue(b,countrySort.key),countrySort.descending));
+ const stayValue=(row:z.infer<typeof guestStatsSchema>['data']['rows'][number],key:GuestStaySort)=>
+  key==='nationalities'?row.nationalities.join(', '):row[key];
+ const stays=[...(data?.rows??[])].sort((a,b)=>compare(stayValue(a,staySort.key),stayValue(b,staySort.key),staySort.descending));
+ const pages=Math.max(1,Math.ceil(stays.length/50)),currentPage=Math.min(page,pages);
+ const changeRange=(next:{from:string;to:string})=>{setRange(next);setPage(1);};
+ const download=(kind:'nationality'|'stays')=>{
+  if(!data||!canExport)return;
+  const header:(string|number)[][]=[['Guest statistics - registered guest records'],['Hotel',hotelId],['From',from,'To',to],['Basis',basis],
+   ['Registered guest stays, not total occupants; nationality is not country of residence. City tax unavailable.'],[]];
+  const rows:(string|number)[][]=kind==='nationality'?
+   [['Nationality','Registered guest stays','Guest nights','Share %'],...countries.map(row=>[csvSafe(row.nationality??'Not recorded'),row.guests,row.guestNights,percentage(row.guests)?.toFixed(2)??'Unavailable'])]:
+   [['Booking','Guest','Check-in','Check-out','Stay nights','Registered guests','Guest nights','Forecast guest nights','Nationality','City tax','Missing guest rooms','Status'],
+    ...stays.map(row=>[row.reference,row.guestName,row.checkIn,row.checkOut,row.nights,row.guests,row.guestNights,row.forecastGuestNights,row.nationalities.join(', '),'Unavailable',row.missingGuestRooms,row.status].map(csvSafe))];
+  saveReportCsv('guest-statistics-'+kind+'-'+from+'-'+to+'.csv',[...header,...rows]);
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-xs">
+    <span className="sr-only">Date basis</span><select aria-label="Date basis" value={basis} className="bg-[var(--surface)] text-[var(--text)]" onChange={event=>{setBasis(event.target.value==='booking'?'booking':'stay');setPage(1);}}>
+     <option value="stay">Stay date</option><option value="booking">Booking date</option>
+    </select>
+   </label>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{const dates=occupancyRange(preset,today),selected=from===dates.from&&to===dates.to;
+     return <button type="button" key={preset} aria-pressed={selected} onClick={()=>changeRange(dates)}
+      className={'rounded-md px-3 py-2 text-xs font-medium '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
+   </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>changeRange({...range,from:event.target.value})}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>changeRange({...range,to:event.target.value})}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    {canExport&&<button type="button" className="icon-btn" title="Print report" aria-label="Print report" disabled={!data} onClick={()=>window.print()}><Printer size={16}/></button>}
+   </div>
+  </div>
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive date range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&summary&&<>
+   <section aria-label="Guest statistics summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px sm:grid-cols-2 xl:grid-cols-4">
+    {[
+     {title:'City tax',value:'—',detail:'Separate city tax not recorded'},
+     {title:'Guest nights',value:summary.guestNights.toLocaleString('en-PH'),detail:basis==='stay'?'Registered guest nights inside range':'Eligible nights of selected bookings'},
+     {title:'Registered guests',value:summary.guests.toLocaleString('en-PH'),detail:'Guest records per booking stay'},
+     {title:'Nationalities',value:summary.nationalities.toLocaleString('en-PH'),detail:'Distinct recorded nationality labels'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p><p className="my-2 text-2xl font-semibold tabular-nums">{metric.value}</p>
+     <p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   {(summary.forecastGuestNights>0||summary.missingGuestRooms>0)&&<p role="status" className="text-xs leading-relaxed text-[var(--muted)]">
+    {summary.forecastGuestNights>0&&<span>{summary.forecastGuestNights} forecast guest nights included. </span>}
+    {summary.missingGuestRooms>0&&<span>{summary.missingGuestRooms} eligible room reservations lack a linked guest; their guest counts are unavailable.</span>}
+   </p>}
+   <section className="grid gap-2" aria-label="Guest register by nationality">
+    <div className="flex items-center justify-between"><h3 className="text-sm font-medium text-[var(--muted)]">Guest register by nationality</h3>
+     {canExport&&<button type="button" className="icon-btn print:hidden" aria-label="Export nationality CSV" title="Export nationality CSV" onClick={()=>download('nationality')}><Download size={16}/></button>}
+    </div>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[500px]">
+     <thead><tr>{nationalityColumns.map(([key,label])=><th scope="col" key={key} aria-sort={countrySort.key===key?(countrySort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(key==='nationality'?'justify-start':'justify-end')} onClick={()=>setCountrySort(previous=>({key,descending:previous.key===key?!previous.descending:key!=='nationality'}))}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{countries.length===0?<tr><td colSpan={4} className="py-8 text-center text-[var(--muted)]">No registered guests in this range.</td></tr>:countries.map(row=><tr key={row.nationality===null?'unknown':'nationality:'+row.nationality}>
+      <td>{row.nationality??'Not recorded'}</td><td className="text-right tabular-nums">{row.guests}</td><td className="text-right tabular-nums">{row.guestNights}</td><td className="text-right tabular-nums">{formatShare(row.guests)}</td>
+     </tr>)}</tbody>
+    </table></div></div>
+   </section>
+   <section className="grid gap-2" aria-label="Stays in this range">
+    <div className="flex items-center justify-between"><h3 className="text-sm font-medium text-[var(--muted)]">Stays in this range</h3>
+     {canExport&&<button type="button" className="icon-btn print:hidden" aria-label="Export stays CSV" title="Export stays CSV" onClick={()=>download('stays')}><Download size={16}/></button>}
+    </div>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[900px]">
+     <thead><tr>{guestStayColumns.map(([key,label])=><th scope="col" key={key} aria-sort={staySort.key===key?(staySort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(['nights','guests','guestNights','cityTaxMinor'].includes(key)?'justify-end':'justify-start')} onClick={()=>{setStaySort(previous=>({key,descending:previous.key===key?!previous.descending:false}));setPage(1);}}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{stays.length===0?<tr><td colSpan={8} className="py-8 text-center text-[var(--muted)]">No eligible stays in this range.</td></tr>:stays.slice((currentPage-1)*50,currentPage*50).map(row=><tr key={row.bookingId}>
+      <td><Link className="text-[var(--accent)]" to="/reservations" search={{booking:row.bookingId}}>{row.reference}</Link></td>
+      <td>{row.guestName??'—'}<span className="cell-note">{statusLabel(row.status)}</span></td>
+      <td className="whitespace-nowrap">{dateLabel(row.checkIn)} – {dateLabel(row.checkOut)}</td>
+      <td className="text-right tabular-nums">{row.nights}</td><td className="text-right tabular-nums">{row.guests}{row.missingGuestRooms>0?' known':''}</td>
+      <td className="text-right tabular-nums">{row.guestNights}{row.forecastGuestNights>0&&<span className="cell-note">{row.forecastGuestNights} forecast</span>}</td>
+      <td>{row.nationalities.join(', ')||'Not recorded'}</td><td className="text-right">—</td>
+     </tr>)}</tbody>
+    </table></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"><span>{stays.length} stays · Page {currentPage} of {pages}</span>
+     <div className="flex gap-2 print:hidden"><button type="button" className="btn-inline" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)}>Previous</button><button type="button" className="btn-inline" disabled={currentPage>=pages} onClick={()=>setPage(currentPage+1)}>Next</button></div>
+    </div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">Guest counts are registered primary guest records per booking, deduplicated across linked rooms. Guest nights count each registered guest once per night within a booking. Repeat bookings count separately. Additional occupants, adults and children are not reliably captured. Nationality is the current recorded label, not country of residence. Missing nationality is shown as Not recorded. Today and future eligible nights are forecasts. Cancelled and no-show bookings are excluded. City tax is unavailable; VAT is not a substitute. CSV contains all matching rows; print shows the current table page.</p>
   </>}
  </div>;
 }

@@ -8,6 +8,7 @@ import {NightAuditReconciliationPanel} from '../components/NightAuditReconciliat
 import {useMemo,useState} from 'react';
 import {Activity,ArrowLeft,ArrowLeftRight,ArrowRight,ArrowUpDown,BedDouble,CalendarDays,CalendarX,ChartLine,ClipboardCheck,ContactRound,Download,FileBarChart,GitFork,Printer,RefreshCw,Search,ShoppingBag,Wallet,Wrench} from 'lucide-react';
 import {useReports} from '../api/queries';
+import {formatBillingMoney,useConsolidatedBillingAccounts} from '../api/billing';
 import {getJson} from '../api/http';
 import {hotelPath} from '../api/session';
 import {useHotelAuth} from '../components/AuthProvider';
@@ -44,7 +45,7 @@ const reportViews=[
  {id:'channels',title:'Revenue by source',description:'What each booking source and direct channel brings in.',icon:GitFork,ready:true},
  {id:'operations',title:'Arrivals & departures',description:'Who checks in, who checks out, and which rooms turn over.',icon:ArrowLeftRight,ready:true},
  {id:'room-types',title:'Room type performance',description:'Room nights sold and revenue by room type.',icon:BedDouble,ready:true},
- {id:'finance',title:'Payments & balances',description:'Daily financial reconciliation, ledger movements and payment checks.',icon:Wallet,ready:true},
+ {id:'finance',title:'Payments & balances',description:'Money in and out of your accounts, and what each reservation still owes.',icon:Wallet,ready:true},
  {id:'cancellations',title:'Cancellations & no-shows',description:'Cancelled bookings, missed arrivals and their financial impact.',icon:CalendarX,ready:false},
  {id:'extra-sales',title:'Extra sales',description:'Additional services and incidental charges sold at the front desk.',icon:ShoppingBag,ready:false},
  {id:'guest-statistics',title:'Guest statistics',description:'Guest counts and room nights by country and other guest attributes.',icon:FileBarChart,ready:false},
@@ -88,7 +89,7 @@ function LiveReports(){
   </div>
   <Heading title={selected.title} description={selected.description}/>
   {!selected.ready&&<Panel title="Report not yet available"><p className="text-sm text-[var(--muted)]">This report is not implemented yet. No report figures are displayed until its data and reporting rules are available.</p></Panel>}
-  {selected.id==='finance'&&<NightAuditReconciliationPanel key={hotelId}/>}
+  {selected.id==='finance'&&(admin&&hotelId?<PaymentsBalancesReport key={hotelId} hotelId={hotelId}/>:<NightAuditReconciliationPanel key={hotelId}/>)}
   {admin&&hotelId&&selected.id==='operations'&&<FrontDeskActivityReport key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='monthly'&&<MonthlyPerformance key={hotelId} hotelId={hotelId}/>}
   {admin&&hotelId&&selected.id==='forecast'&&<BookingForecast key={hotelId} hotelId={hotelId}/>}
@@ -565,6 +566,180 @@ function RoomTypePerformance({hotelId}:{hotelId:string}){
    </section>
    <p className="text-xs leading-relaxed text-[var(--muted)]">Room nights are attributed to the booked room type. Past nights use checked-in and checked-out bookings; today and future nights use confirmed and checked-in bookings. Available means total sellable room nights, not unsold inventory, based on current rooms and active blocks. Historical inventory is not reconstructed. Complimentary nights count toward occupancy. Room revenue is active nightly accommodation charges, not recognized accounting revenue or cash receipts. ADR and RevPAR use weighted totals; share is the proportion of total room charges.</p>
   </>}
+ </div>;
+}
+
+const cashReportSchema=z.object({
+ data:z.array(z.object({
+  id:z.string(),source:z.enum(['payment','expense','refund']),sourceId:z.string(),occurredAt:z.string(),
+  account:z.string(),bookingId:z.string().nullable(),bookingReference:z.string().nullable(),
+  guestName:z.string().nullable(),description:z.string().nullable(),amountMinor:z.number().int().nonnegative(),
+  direction:z.enum(['in','out']),status:z.string(),
+ })),
+ meta:z.object({hotelId:z.string(),currency:z.literal('PHP'),timezone:z.string(),page:z.number().int(),totalPages:z.number().int(),total:z.number().int()}),
+ summary:z.object({incomingMinor:z.number().int(),outgoingMinor:z.number().int(),netMinor:z.number().int(),pendingMinor:z.number().int()}),
+ accounts:z.array(z.object({account:z.string(),transactions:z.number().int().nonnegative(),incomingMinor:z.number().int(),outgoingMinor:z.number().int(),netMinor:z.number().int()})),
+});
+type CashReport=z.infer<typeof cashReportSchema>;
+const cashColumns=[['date','Date'],['booking','Reservation'],['guest','Guest'],['type','Type'],['account','Account'],['amount','Amount']] as const;
+type CashSort=(typeof cashColumns)[number][0];
+const cashLabels:Record<string,string>={cash:'Cash',cashier_drawer:'Cash drawer',hotel_bank:'Hotel bank',hotel_card:'Hotel card',bank_transfer:'Bank transfer',paymongo:'PayMongo',refund:'Refund (account unspecified)',payment:'Booking payment',expense:'Expense',staff_confirmed:'Recorded receipt',pending_review:'Pending evidence',verified:'Verified refund',paid:'Paid',voided:'Voided',rejected:'Rejected'};
+const cashLabel=(value:string)=>cashLabels[value]??value.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+const cashMoney=(minor:number)=>formatBillingMoney(minor,'PHP');
+const csvSafe=(value:string|number|null)=>typeof value==='string'&&/^[=+\-@\t\r\n]/.test(value.trimStart())?"'"+value:value??'';
+function saveReportCsv(name:string,records:(string|number)[][]){
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+records.map(row=>row.map(csvEscape).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const anchor=document.createElement('a');anchor.href=url;anchor.download=name;anchor.click();URL.revokeObjectURL(url);
+}
+function PaymentsBalancesReport({hotelId}:{hotelId:string}){
+ const [tab,setTab]=useState<'cash'|'balances'>('cash');
+ const [advanced,setAdvanced]=useState(false);
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex gap-5 border-b border-[var(--border)]" role="group" aria-label="Payments and balances views">
+   {([['cash','Cash & transactions'],['balances','Reservation balances']] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}
+    className={'border-b-2 px-1 pb-3 text-sm font-medium '+(tab===key?'border-[var(--accent)] text-[var(--accent)]':'border-transparent text-[var(--muted)]')}>{label}</button>)}
+  </div>
+  {tab==='cash'?<CashTransactionsReport hotelId={hotelId}/>:<ReservationBalancesReport/>}
+  <div><button type="button" className="btn-inline" aria-expanded={advanced} onClick={()=>setAdvanced(value=>!value)}>{advanced?'Hide':'Show'} financial reconciliation</button></div>
+  {advanced&&<NightAuditReconciliationPanel key={hotelId}/>}
+ </div>;
+}
+function CashTransactionsReport({hotelId}:{hotelId:string}){
+ const today=hotelToday();
+ const [range,setRange]=useState(()=>occupancyRange('Last 30 days',today));
+ const [sort,setSort]=useState<{key:CashSort;descending:boolean}>({key:'date',descending:false});
+ const [page,setPage]=useState(1);
+ const [exporting,setExporting]=useState(false);
+ const [exportError,setExportError]=useState('');
+ const {from,to}=range;
+ const valid=z.iso.date().safeParse(from).success&&z.iso.date().safeParse(to).success&&from<=to&&to<=addDays(from,92);
+ const fetchPage=async(target:number,perPage:number):Promise<CashReport>=>{
+  const result=cashReportSchema.parse(await getJson<unknown>(hotelPath('/transactions'),{from,to,page:target,per_page:perPage,sort:sort.key,order:sort.descending?'desc':'asc'}));
+  if(result.meta.hotelId!==hotelId||result.meta.page!==target)throw new Error('Transaction report does not match selected property or page.');
+  return result;
+ };
+ const report=useQuery({queryKey:['live','cash-transactions-report',hotelId,from,to,sort.key,sort.descending,page],enabled:valid,retry:false,queryFn:()=>fetchPage(page,50)});
+ const data=valid&&!report.isError?report.data:undefined;
+ const summary=data?.summary;
+ const transactionCount=data?.accounts.reduce((sum,account)=>sum+account.transactions,0)??0;
+ const changeRange=(next:{from:string;to:string})=>{setRange(next);setPage(1);setExportError('');};
+ const formatDate=(value:string)=>new Intl.DateTimeFormat('en-PH',{dateStyle:'medium',timeStyle:'short',timeZone:data?.meta.timezone??'Asia/Manila'}).format(new Date(value));
+ const download=async()=>{
+  if(!data||exporting)return;
+  setExporting(true);setExportError('');
+  try{
+   const first=await fetchPage(1,100);
+   if(first.meta.total>5000)throw new Error('Select a narrower date range to export up to 5,000 records.');
+   const rows=[...first.data];
+   for(let p=2;p<=first.meta.totalPages;p++){
+    const next=await fetchPage(p,100);
+    if(next.meta.total!==first.meta.total)throw new Error('Transactions changed during export. Refresh and try again.');
+    rows.push(...next.data);
+   }
+   if(rows.length!==first.meta.total||new Set(rows.map(row=>row.id)).size!==rows.length)throw new Error('Transaction list changed during export. Refresh and try again.');
+   saveReportCsv('cash-transactions-'+from+'-'+to+'.csv',[
+    ['Cash & transactions - recorded PHP movements'],['Hotel',hotelId],['From',from,'To',to],
+    ['Money in',first.summary.incomingMinor/100],['Money out',first.summary.outgoingMinor/100],['Net cash flow',first.summary.netMinor/100],
+    ['Pending evidence excluded from totals',first.summary.pendingMinor/100],
+    [],['Account','Transactions','Money in','Money out','Net'],
+    ...first.accounts.map(a=>[csvSafe(cashLabel(a.account)),a.transactions,a.incomingMinor/100,a.outgoingMinor/100,a.netMinor/100]),
+    [],['Date','Reservation','Guest','Type','Account','Amount','Status','Included in totals'],
+    ...rows.map(row=>[row.occurredAt,row.bookingReference,row.guestName,cashLabel(row.source),cashLabel(row.account),
+     (row.direction==='out'?-row.amountMinor:row.amountMinor)/100,cashLabel(row.status),
+     row.direction==='out'||row.status==='staff_confirmed'?'Yes':'No'].map(csvSafe)),
+   ]);
+  }catch(error){setExportError(error instanceof Error?error.message:'Could not export transactions.');}
+  finally{setExporting(false);}
+ };
+ return <div className="grid min-w-0 gap-5">
+  <div className="flex flex-wrap items-center gap-2 print:hidden">
+   <span className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-xs">Transaction date</span>
+   <div className="flex flex-wrap items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-1" role="group" aria-label="Date presets">
+    {occupancyPresets.map(preset=>{const dates=occupancyRange(preset,today),selected=from===dates.from&&to===dates.to;
+     return <button type="button" key={preset} aria-pressed={selected} onClick={()=>changeRange(dates)} className={'rounded-md px-3 py-2 text-xs font-medium '+(selected?'bg-[var(--accent)] text-black':'text-[var(--muted)] hover:bg-[var(--canvas)]')}>{preset}</button>;
+    })}
+   </div>
+   <div className="report-date-inputs">
+    <label><span className="sr-only">From</span><input aria-label="From" type="date" value={from} onChange={event=>changeRange({...range,from:event.target.value})}/></label>
+    <span className="self-center text-[var(--muted)]">–</span>
+    <label><span className="sr-only">To</span><input aria-label="To" type="date" value={to} onChange={event=>changeRange({...range,to:event.target.value})}/></label>
+   </div>
+   <div className="ml-auto flex gap-2">
+    <button type="button" className="icon-btn" title="Refresh report" aria-label="Refresh report" disabled={!valid||report.isFetching} onClick={()=>void report.refetch()}><RefreshCw size={16}/></button>
+    <button type="button" className="icon-btn" title="Export report CSV" aria-label="Export report CSV" disabled={!data||exporting} onClick={()=>void download()}><Download size={16}/></button>
+   </div>
+  </div>
+  {exporting&&<p role="status" className="text-xs text-[var(--muted)]">Preparing CSV…</p>}
+  {exportError&&<p role="alert" className="report-error">{exportError}</p>}
+  {!valid?<p role="alert" className="report-error">Choose a valid inclusive range of up to 93 days.</p>:<QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>}
+  {data&&summary&&<>
+   <section aria-label="Cash movement summary" className="grid grid-cols-1 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--border)] gap-px md:grid-cols-3">
+    {[
+     {title:'Money in',value:cashMoney(summary.incomingMinor),detail:'Recorded guest receipts'},
+     {title:'Money out',value:cashMoney(summary.outgoingMinor),detail:'Recorded expenses and verified refunds'},
+     {title:'Net cash flow',value:cashMoney(summary.netMinor),detail:'Money in less money out, over '+transactionCount+' included records'},
+    ].map(metric=><div key={metric.title} className="min-w-0 bg-[var(--surface)] p-5">
+     <p className="text-xs text-[var(--muted)]">{metric.title}</p><p className="my-2 break-words text-2xl font-semibold tabular-nums">{metric.value}</p><p className="text-xs text-[var(--muted)]">{metric.detail}</p>
+    </div>)}
+   </section>
+   {summary.pendingMinor>0&&<p role="status" className="text-xs text-[var(--muted)]">Pending evidence: {cashMoney(summary.pendingMinor)} (excluded from money in).</p>}
+   <section className="grid gap-2" aria-label="By account">
+    <h3 className="text-sm font-medium text-[var(--muted)]">By account</h3>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[550px]">
+     <thead><tr><th>Account</th><th className="text-right">Transactions</th><th className="text-right">Money in</th><th className="text-right">Money out</th><th className="text-right">Net</th></tr></thead>
+     <tbody>{data.accounts.length===0?<tr><td colSpan={5} className="py-8 text-center text-[var(--muted)]">No included movements in this period.</td></tr>:data.accounts.map(account=><tr key={account.account}>
+      <th scope="row" className="!bg-transparent !font-medium !text-[var(--text)]">{cashLabel(account.account)}</th>
+      <td className="text-right tabular-nums">{account.transactions}</td><td className="text-right tabular-nums">{cashMoney(account.incomingMinor)}</td><td className="text-right tabular-nums">{cashMoney(account.outgoingMinor)}</td><td className="text-right tabular-nums">{cashMoney(account.netMinor)}</td>
+     </tr>)}</tbody>
+    </table></div></div>
+   </section>
+   <section className="grid gap-2" aria-label="Transactions">
+    <h3 className="text-sm font-medium text-[var(--muted)]">Transactions</h3>
+    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[850px]">
+     <thead><tr>{cashColumns.map(([key,label])=><th key={key} scope="col" aria-sort={sort.key===key?(sort.descending?'descending':'ascending'):'none'}>
+      <button type="button" className={'flex w-full items-center gap-1 '+(key==='amount'?'justify-end':'justify-start')} onClick={()=>{setSort(previous=>({key,descending:previous.key===key?!previous.descending:key==='amount'}));setPage(1);}}>{label}<ArrowUpDown size={12}/></button>
+     </th>)}</tr></thead>
+     <tbody>{data.data.length===0?<tr><td colSpan={6} className="py-8 text-center text-[var(--muted)]">No transactions in this date range.</td></tr>:data.data.map(row=>{
+      const included=row.direction==='out'||row.status==='staff_confirmed';
+      return <tr key={row.id}>
+       <td>{formatDate(row.occurredAt)}</td>
+       <td>{row.bookingId?<Link className="text-[var(--accent)]" to="/reservations" search={{booking:row.bookingId}}>{row.bookingReference??row.bookingId}</Link>:'—'}</td>
+       <td>{row.guestName??'—'}</td><td>{cashLabel(row.source)}<span className="cell-note">{cashLabel(row.status)}{row.description?' · '+row.description:''}</span></td>
+       <td>{cashLabel(row.account)}</td><td className={'text-right tabular-nums '+(!included?'text-[var(--muted)]':'')}>{included?(row.direction==='out'?'−':'+')+cashMoney(row.amountMinor):cashMoney(row.amountMinor)}{!included&&<span className="cell-note">Excluded</span>}</td>
+      </tr>;
+     })}</tbody>
+    </table></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]">
+     <span>{data.meta.total} records · Page {page} of {Math.max(1,data.meta.totalPages)}</span>
+     <div className="flex gap-2"><button type="button" className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><button type="button" className="btn-inline" disabled={page>=data.meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+    </div>
+   </section>
+   <p className="text-xs leading-relaxed text-[var(--muted)]">PHP recorded movements only. Unpaid charges, pending, rejected and voided payment evidence are not included in money in. Staff-confirmed receipts are not independently verified funds. Refund account is unspecified by this read model. Supplier settlements and other cash movements are not included; this is not a complete general ledger or account balance.</p>
+  </>}
+ </div>;
+}
+function ReservationBalancesReport(){
+ const [page,setPage]=useState(1);
+ const [search,setSearch]=useState('');
+ const report=useConsolidatedBillingAccounts(page,search.trim());
+ const data=!report.isError?report.data:undefined;
+ return <div className="grid gap-3">
+  <label className="search-box"><Search size={16}/><input aria-label="Search reservation balances" placeholder="Search guest or booking" maxLength={120} value={search} onChange={event=>{setSearch(event.target.value);setPage(1);}}/></label>
+  <QueryFeedback loading={report.isPending} error={report.error} onRetry={()=>void report.refetch()}/>
+  {data&&<>
+   <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]"><div className="table-scroll"><table className="min-w-[780px]">
+    <thead><tr><th>Reservation</th><th>Guest</th><th>Stay</th><th>Status</th><th className="text-right">Charges</th><th className="text-right">Recorded payments</th><th className="text-right">Outstanding</th></tr></thead>
+    <tbody>{data.data.length===0?<tr><td colSpan={7} className="py-8 text-center text-[var(--muted)]">No matching reservation accounts.</td></tr>:data.data.map(row=><tr key={row.bookingId}>
+     <td><Link className="text-[var(--accent)]" to="/billing" search={{booking:row.bookingId}}>{row.reference}</Link><span className="cell-note">{row.roomCount} room(s)</span></td>
+     <td>{row.guestName??'—'}</td><td>{row.checkIn} – {row.checkOut}</td><td>{statusLabel(row.status)}</td>
+     {(['netRecordedChargesMinor','staffConfirmedPaymentsMinor','outstandingMinor'] as const).map(key=><td key={key} className="text-right tabular-nums">{!row.complete||!row.currencies.length?'—':row.currencies.map(c=><div key={c.currency}>{formatBillingMoney(c[key],c.currency)}</div>)}</td>)}
+    </tr>)}</tbody>
+   </table></div></div>
+   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted)]"><span>{data.meta.total} reservation accounts · Page {page} of {Math.max(1,data.meta.totalPages)}</span>
+    <div className="flex gap-2"><button type="button" className="btn-inline" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous</button><button type="button" className="btn-inline" disabled={page>=data.meta.totalPages} onClick={()=>setPage(p=>p+1)}>Next</button></div>
+   </div>
+  </>}
+  <p className="text-xs leading-relaxed text-[var(--muted)]">Current provisional booking balances, not a historical balance snapshot or final amount collectible. Pending payments are not deducted. Open the booking billing details for settlement and refund information.</p>
  </div>;
 }
 

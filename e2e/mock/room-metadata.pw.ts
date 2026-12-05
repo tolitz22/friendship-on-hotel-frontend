@@ -63,7 +63,10 @@ test('creates room with metadata and validates custom bed names',async({page})=>
 test('edit room loads saved metadata and color clearing preserves beds',async({page})=>{
  const writes=await setup(page);
  await page.locator('.rack-tile').first().click();
- const drawer=page.getByRole('dialog',{name:'Room 101 details'});
+ // Wide desktop uses an inline region; smaller screens use a modal drawer.
+ const inline=await page.evaluate(()=>window.matchMedia('(min-width: 1440px)').matches);
+ const drawer=page.getByRole(inline?'region':'dialog',{name:'Room 101 details',exact:true});
+ await expect(drawer).toBeVisible();
  await drawer.getByRole('button',{name:'Manage',exact:true}).click();
  await drawer.getByRole('button',{name:'Edit room details'}).click();
  const dialog=page.getByRole('dialog',{name:'Edit room',exact:true});

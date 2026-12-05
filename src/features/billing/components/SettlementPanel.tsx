@@ -22,7 +22,7 @@ import {NoShowFinancialReview} from '../../../components/NoShowFinancialReview';
 import {parseBillingAmount} from '../../../api/billing';
 import {isGuestBillSettled} from '../reviewedPaymentSettlement';
 import {canResumeCheckoutAfterCash} from '../checkoutContinuation';
-import {readableDate,readableDateTime,statusLabel} from '../../../lib/format';
+import {readableDate,readableDateTime} from '../../../lib/format';
 import './settlement-print.css';
 
 export function SettlementPanel({bookingId,requestedAction,requestedPayment}:{bookingId:string;requestedAction?:'signoff'|'no-show'|'checkout';requestedPayment?:string}){

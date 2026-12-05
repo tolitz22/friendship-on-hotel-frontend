@@ -53,7 +53,8 @@ const dayText=(day:string,options:Intl.DateTimeFormatOptions)=>
 export function LiveRoomCalendar(){
  const {hotelId,user}=useHotelAuth();
  const membership=user?.hotels.find(h=>h.id===hotelId);
- const canMoveDates=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin');
+ const canMoveToPast=membership?.isOwner===true||membership?.role==='admin';
+ const canMoveDates=!!hotelId&&!user?.impersonation&&(canMoveToPast||['booking.extend','booking.assign_room','calendar.read','reservation.read'].every(permission=>membership?.permissions?.includes(permission)===true));
  const moving=useRef<{id:string;roomId:string;checkIn:string;checkOut:string;hotelId:string}|null>(null);
  const [move,setMove]=useState<{hotelId:string;id:string;roomId:string;fromRoomId:string;roomOnly:boolean;pricingMode?:AmendmentPricingMode;checkIn:string;checkOut:string;review:AmendmentPreview|null}|null>(null);
  const [moveBusy,setMoveBusy]=useState(false);
@@ -166,6 +167,7 @@ export function LiveRoomCalendar(){
  async function reviewMove(roomId:string,day:string){
   const origin=moving.current;moving.current=null;
   if(!origin||!canMoveDates||!hotelId||origin.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
+  if(day<today&&!canMoveToPast){setMoveError('Only hotel owners and administrators may move a reservation to a past date.');return;}
   if(origin.roomId===roomId&&origin.checkIn===day)return;
   const source=data?.rooms.find(r=>r.id===origin.roomId),target=data?.rooms.find(r=>r.id===roomId);
   if(!source||!target||source.roomTypeId!==target.roomTypeId){setMoveError('Choose a room in the same room category.');return;}
@@ -179,7 +181,7 @@ export function LiveRoomCalendar(){
   finally{moveLock.current=false;setMoveBusy(false);}
  }
  async function changeMovePricing(pricingMode:AmendmentPricingMode){
-  if(!move||move.roomOnly||move.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
+  if(!move||!canMoveDates||(move.checkIn<today&&!canMoveToPast)||move.roomOnly||move.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
   const pending={...move,pricingMode,review:null};
   moveLock.current=true;setMoveBusy(true);setMoveError('');setMove(pending);
   try{const review=await previewStayAmendment(pending.hotelId,pending.id,pending.checkIn,pending.checkOut,pending.roomId,pricingMode);if(readSession().hotelId===pending.hotelId)setMove({...pending,review});}
@@ -187,7 +189,7 @@ export function LiveRoomCalendar(){
   finally{moveLock.current=false;setMoveBusy(false);}
  }
  async function confirmMove(){
-  if(!move||(!move.roomOnly&&(!move.review||!canSavePricedAmendment(move.review)))||!canMoveDates||move.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
+  if(!move||(!move.roomOnly&&(!move.review||!canSavePricedAmendment(move.review)))||!canMoveDates||(move.checkIn<today&&!canMoveToPast)||move.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
   moveLock.current=true;setMoveBusy(true);setMoveError('');
   try{if(move.roomOnly){parseAssignment(await requestJson<unknown>(hotelPath('/bookings/'+encodeURIComponent(move.id)+'/assign-room'),{method:'PATCH',body:{roomId:move.roomId}}),{id:move.id},move.roomId);}else if(move.review){await savePricedAmendment(move.hotelId,move.id,move.checkIn,move.checkOut,move.review,move.roomId,move.pricingMode??'reprice');}if(readSession().hotelId===move.hotelId)setMove(null);}
   catch(error){setMove(null);setMoveError(error instanceof Error?error.message:'Move not confirmed. Refresh the calendar before retrying.');}
@@ -205,7 +207,7 @@ export function LiveRoomCalendar(){
   :dayText(dates.start,{month:'long',year:'numeric'});
  return <>
   {moveError&&(!move||move.hotelId!==hotelId)&&<p role="alert" className="lrc-modal-warning">{moveError} <button type="button" className="btn-inline" onClick={()=>setMoveError('')}>Dismiss</button></p>}
-  {move&&move.hotelId===hotelId&&createPortal(<div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,display:'grid',placeItems:'center',background:'rgba(0,0,0,.45)'}}><section role="dialog" aria-modal="true" aria-label="Move booking" className="lrc-modal" style={{background:'var(--surface)',color:'var(--text)',padding:24,borderRadius:12,width:'min(420px, calc(100% - 32px))'}}><h2>Move booking?</h2><p>Room {data?.rooms.find(r=>r.id===move.fromRoomId)?.number??move.fromRoomId} → Room {data?.rooms.find(r=>r.id===move.roomId)?.number??move.roomId}</p>{move.roomOnly&&<p>Room assignment only. Stay dates and room charges remain unchanged.</p>}<p>{move.checkIn} – {move.checkOut}</p>{moveBusy&&<p role="status">Checking booking…</p>}{!move.roomOnly&&<label>Room pricing<select className="wizard-input" value={move.pricingMode??'reprice'} disabled={moveBusy} onChange={event=>void changeMovePricing(event.target.value==='keep_original'?'keep_original':'reprice')}><option value="reprice">Apply new rate</option><option value="keep_original" disabled={!move.review?.keepOriginalAvailable&&(move.pricingMode??'reprice')!=='keep_original'}>Keep original price</option></select></label>}{move.review&&<><p>Original dates: {move.review.oldCheckIn} – {move.review.oldCheckOut}</p><p>Original room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.originalRoomSubtotalMinor/100)}</p><p>New room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.proposedRoomSubtotalMinor/100)}</p>{!canSavePricedAmendment(move.review)&&<p role="alert">This change requires a separate financial correction or is not enabled.</p>}</>}{moveError&&<p role="alert">{moveError}</p>}<div className="lrc-booking-actions"><button type="button" className="btn-inline" disabled={moveBusy} onClick={()=>{setMove(null);setMoveError('');}}>Cancel</button><button type="button" className="btn-primary" disabled={moveBusy||(!move.roomOnly&&(!move.review||!canSavePricedAmendment(move.review)))} onClick={()=>void confirmMove()}>Confirm move</button></div></section></div>,document.body)}
+  {move&&move.hotelId===hotelId&&createPortal(<div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,display:'grid',placeItems:'center',background:'rgba(0,0,0,.45)'}}><section role="dialog" aria-modal="true" aria-label="Move booking" className="lrc-modal" style={{background:'var(--surface)',color:'var(--text)',padding:24,borderRadius:12,width:'min(420px, calc(100% - 32px))'}}><h2>Move booking?</h2><p>Room {data?.rooms.find(r=>r.id===move.fromRoomId)?.number??move.fromRoomId} → Room {data?.rooms.find(r=>r.id===move.roomId)?.number??move.roomId}</p>{move.roomOnly&&<p>Room assignment only. Stay dates and room charges remain unchanged.</p>}<p>{move.checkIn} – {move.checkOut}</p>{moveBusy&&<p role="status">Checking booking…</p>}{!move.roomOnly&&<label>Room pricing<select className="wizard-input" value={move.pricingMode??'reprice'} disabled={moveBusy} onChange={event=>void changeMovePricing(event.target.value==='keep_original'?'keep_original':'reprice')}><option value="reprice">Apply new rate</option><option value="keep_original" disabled={!move.review?.keepOriginalAvailable&&(move.pricingMode??'reprice')!=='keep_original'}>Keep original price</option></select></label>}{move.review&&<><p>Original dates: {move.review.oldCheckIn} – {move.review.oldCheckOut}</p><p>Original room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.originalRoomSubtotalMinor/100)}</p><p>New room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.proposedRoomSubtotalMinor/100)}</p>{!canSavePricedAmendment(move.review)&&<p role="alert">This change requires a separate financial correction or is not enabled.</p>}</>}{moveError&&<p role="alert">{moveError}</p>}<div className="lrc-booking-actions"><button type="button" className="btn-inline" disabled={moveBusy} onClick={()=>{setMove(null);setMoveError('');}}>Cancel</button><button type="button" className="btn-primary" disabled={moveBusy||!canMoveDates||(move.checkIn<today&&!canMoveToPast)||(!move.roomOnly&&(!move.review||!canSavePricedAmendment(move.review)))} onClick={()=>void confirmMove()}>Confirm move</button></div></section></div>,document.body)}
   <div className="lrc-page-heading"><Heading title="Calendar" description="View and manage room bookings across nights."/></div>
   {!contextMatches&&<div className="gb-workflow-notice" role="alert">
    The saved link belongs to a different property. Select the original hotel to view its group bookings.

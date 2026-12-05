@@ -476,18 +476,19 @@ export function LiveRoomCalendar(){
          }}
          onPointerEnter={event=>{
           const origin=dragOrigin.current;
-          if(event.pointerType==='mouse'&&(event.buttons&1)&&origin?.roomId===room.id&&day>=origin.day){
-           setDragPreview({roomId:room.id,start:origin.day,end:day});
+          if(event.pointerType==='mouse'&&(event.buttons&1)&&origin?.roomId===room.id&&day>=today){
+           setDragPreview({roomId:room.id,start:day<origin.day?day:origin.day,end:day>origin.day?day:origin.day});
           }
          }}
          onPointerUp={event=>{
           const origin=dragOrigin.current;
           dragOrigin.current=null;
-          const through=dragPreview?.roomId===room.id?dragPreview.end:day;
           setDragPreview(null);
-          if(origin?.roomId===room.id&&through>origin.day){
+          if(origin?.roomId===room.id&&day!==origin.day&&day>=today){
            suppressNextClick.current=true;lastTriggerRef.current=event.currentTarget;
-           openCell(room,origin.day,addDays(through,1));
+           const start=day<origin.day?day:origin.day;
+           const end=day>origin.day?day:origin.day;
+           openCell(room,start,addDays(end,1));
           }
          }}
          onPointerCancel={()=>{dragOrigin.current=null;setDragPreview(null);}}

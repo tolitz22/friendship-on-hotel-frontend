@@ -25,6 +25,7 @@ import {HotelChooser} from './HotelChooser';
 import {ChangePassword} from '../pages/StaffPassword';
 import {selectedRole,navigationForRole,canViewWorkspacePath,restrictedRouteRedirect} from '../features/workspaces/roleNavigation';
 
+const staffMessagingVisible:boolean=false;
 const daily=[
  {to:'/messages' as const,label:'Messages',icon:MessageCircle},
  {to:'/' as const,label:'Overview',icon:LayoutDashboard},
@@ -120,8 +121,8 @@ export function AppShell(){
  const avatarSrc=avatar.data?.data;
  const openAvatar=()=>{if(!user)return;setOpen(false);if(adminProfile.current)adminProfile.current.open=false;setAvatarOwner(user.id);};
  useEffect(()=>setAvatarOwner(null),[user?.id]);
- const mobileTabs=(receptionMobile?[{to:'/' as const,label:'Overview',icon:Home},{to:'/front-desk' as const,label:'Front desk',icon:Hotel},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]:[{to:'/' as const,label:'Home',icon:Home},{to:'/housekeeping' as const,label:'Tasks',icon:ClipboardCheck},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]).filter(item=>canViewWorkspacePath(role,item.to,effectivePermissions));
- const canMessage=dataMode==='api'&&!user?.impersonation&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
+ const mobileTabs=(receptionMobile?[{to:'/' as const,label:'Overview',icon:Home},{to:'/front-desk' as const,label:'Front desk',icon:Hotel},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]:[{to:'/' as const,label:'Home',icon:Home},{to:'/housekeeping' as const,label:'Tasks',icon:ClipboardCheck},{to:'/rooms' as const,label:'Rooms',icon:BedDouble},{to:'/messages' as const,label:'Messages',icon:MessageCircle}]).filter(item=>(staffMessagingVisible||item.to!=='/messages')&&canViewWorkspacePath(role,item.to,effectivePermissions));
+ const canMessage=staffMessagingVisible&&dataMode==='api'&&!user?.impersonation&&!!user&&!!hotelId&&!user.mustChangePassword&&canViewWorkspacePath(role,'/messages',effectivePermissions);
  const showMessageShortcut=canMessage&&pathname!=='/messages'&&!open;
  const messageScope=hotelId+':'+user?.id;
  const previousUnread=useRef<{scope:string;count:number}|null>(null);
@@ -206,7 +207,7 @@ export function AppShell(){
  if(dataMode==='api'&&!hotelId)return <HotelChooser/>;
 
  const renderNav=(items:readonly NavItem[],section:'daily'|'management'|'advanced')=>items
-  .filter(item=>item.to!=='/')
+  .filter(item=>item.to!=='/'&&(staffMessagingVisible||item.to!=='/messages'))
   .filter(item=>dataMode==='api'||!['/change-password','/staff','/expenses','/my-expense-claims','/messages','/lost-found'].includes(item.to))
   .filter(item=>dataMode!=='api'||(
    canViewWorkspacePath(role,item.to,effectivePermissions)&&(

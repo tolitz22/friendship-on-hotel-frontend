@@ -24,7 +24,7 @@ import {LiveReservationOperations} from './LiveReservationOperations';
 import './LiveRoomCalendar.css';
 
 type Mode='day'|'week'|'month';
-type Selection={room:RoomCalendarData['rooms'][number];day:string;bookingId?:string};
+type Selection={room:RoomCalendarData['rooms'][number];day:string;bookingId?:string;deskAction?:'extend'};
 type RackEntry={
  id:string;roomId:string;checkIn:string;checkOut:string;
  kind:'booking'|'block';reference:string;status?:string|null;
@@ -55,6 +55,7 @@ export function LiveRoomCalendar(){
  const membership=user?.hotels.find(h=>h.id===hotelId);
  const canBlock=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin'||membership?.permissions?.includes('inventory.block')===true);
  const canRelease=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin'||membership?.permissions?.includes('inventory.release')===true);
+ const canExtend=!!hotelId&&!user?.impersonation&&(membership?.role==='admin'||(membership?.role==='front_desk'&&(!membership.permissions||membership.permissions.includes('booking.extend'))));
  const canMoveToPast=membership?.isOwner===true||membership?.role==='admin';
  const canMoveDates=!!hotelId&&!user?.impersonation&&(canMoveToPast||['booking.extend','booking.assign_room','calendar.read','reservation.read'].every(permission=>membership?.permissions?.includes(permission)===true));
  const [draggingBooking,setDraggingBooking]=useState<{id:string;roomId:string}|null>(null);
@@ -129,8 +130,8 @@ export function LiveRoomCalendar(){
  const lastTriggerRef=useRef<HTMLButtonElement|null>(null);
 
  const dates=useMemo(()=>period(anchor,mode),[anchor,mode]);
- const openCell=(room:Selection['room'],day:string,end?:string,bookingId?:string)=>{
-  setSelected({room,day,bookingId});setDeparture(end??addDays(day,1));
+ const openCell=(room:Selection['room'],day:string,end?:string,bookingId?:string,deskAction?:'extend')=>{
+  setSelected({room,day,bookingId,deskAction});setDeparture(end??addDays(day,1));
  };
  const roomTypes=useLiveRoomTypes();
  const calendar=useRoomCalendar({start:dates.start,end:dates.end,page,floor,roomTypeId,search,
@@ -295,6 +296,7 @@ export function LiveRoomCalendar(){
    {menuVacant&&<button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day);}}>Choose booking dates</button>}
    {menuVacant&&canBlock&&<button type="button" className="btn-inline" onClick={()=>{if(!hotelId||blockLock.current)return;lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);setBlockError('');setBlockAction({hotelId,roomId:contextMenu.room.id,roomNumber:contextMenu.room.number,checkIn:contextMenu.day,checkOut:addDays(contextMenu.day,1),reason:''});}}>Block room</button>}
    {menuBooking&&contextMenu.allowMove&&canMoveDates&&menuBooking.status==='confirmed'&&<button type="button" className="btn-inline" onClick={()=>{const trigger=contextTrigger.current;if(!trigger)return;closeContextMenu(false);openManualMove(menuBooking,trigger);}}>Move booking</button>}
+   {menuBooking&&canExtend&&menuBooking.status==='checked_in'&&<button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day,undefined,menuBooking.id,'extend');}}>Extend stay</button>}
    {menuBlock&&canRelease&&<button type="button" className="btn-inline" onClick={()=>{if(!hotelId||blockLock.current)return;lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);setBlockError('');setBlockAction({hotelId,roomId:contextMenu.room.id,roomNumber:contextMenu.room.number,checkIn:menuBlock.checkIn,checkOut:menuBlock.checkOut,blockId:menuBlock.id,reason:menuBlock.reason??''});}}>Release block</button>}
    <button type="button" className="btn-inline" onClick={()=>closeContextMenu()}>Close</button>
   </div>,document.body)}
@@ -441,6 +443,7 @@ export function LiveRoomCalendar(){
        {b.groupName&&<small>Group: {b.groupName} · {b.groupReference}</small>}
        <small>{dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small>
        <button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id);}}>View booking <ArrowUpRight size={14}/></button>
+       {canExtend&&b.status==='checked_in'&&<button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id,'extend');}}>Extend stay</button>}
        {canMoveDates&&b.status==='confirmed'&&<button type="button" className="btn-inline" onClick={event=>openManualMove(b,event.currentTarget)}>Move booking</button>}
       </div>)}
       {blocks.map(b=><div key={b.id} className="lrc-day-record lrc-day-block"><strong>{b.reason}</strong><small>Maintenance block · {dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small></div>)}
@@ -579,7 +582,7 @@ export function LiveRoomCalendar(){
   </section>
    {selected?.bookingId&&<BookingDetailsDialog key={hotelId+'-'+selected.bookingId} loading={!reservation.data} onClose={()=>{setSelected(null);void calendar.refetch();}}>
     <QueryFeedback loading={reservation.isPending} error={reservation.error} onRetry={()=>void reservation.refetch()}/>
-    {reservation.data&&<LiveReservationOperations key={hotelId+'-'+reservation.data.id} record={reservation.data} preferredRoomId={selected.room.id} preferredRoomNumber={selected.room.number} onClose={()=>{setSelected(null);void calendar.refetch();}}/>}
+    {reservation.data&&<LiveReservationOperations key={hotelId+'-'+reservation.data.id} record={reservation.data} preferredRoomId={selected.room.id} preferredRoomNumber={selected.room.number} deskAction={selected.deskAction} onClose={()=>{setSelected(null);void calendar.refetch();}}/>}
    </BookingDetailsDialog>}
    {selected&&!selected.bookingId&&createPortal(
     <div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,background:'rgba(8,12,22,.76)',display:'flex',alignItems:'stretch',justifyContent:'flex-end',padding:0,backdropFilter:'blur(3px)'}}
@@ -626,6 +629,7 @@ export function LiveRoomCalendar(){
            hotel:hotelId??undefined,checkIn:booking.checkIn,checkOut:booking.checkOut}} className="lrc-modal-action" onClick={()=>setSelected(null)}>
            View folio <ArrowUpRight size={15}/>
           </Link>
+          {canExtend&&booking.status==='checked_in'&&<button type="button" className="lrc-modal-action" onClick={()=>openCell(selected.room,selected.day,undefined,booking.id,'extend')}>Extend stay <ArrowUpRight size={15}/></button>}
           {booking.groupId&&<Link to="/group-reservations" search={{group:booking.groupId,
            hotel:hotelId??undefined}} className="lrc-modal-action" onClick={()=>setSelected(null)}>
            Open group <ArrowUpRight size={15}/>

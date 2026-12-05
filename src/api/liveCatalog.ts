@@ -32,7 +32,7 @@ export const getLiveRooms=(filters:LiveRoomFilters={})=>getJson<CollectionRespon
  hotelPath('/rooms'),{page:filters.page,per_page:filters.perPage,floor:filters.floor,search:filters.search});
 export const getLiveCatalogSummary=()=>getJson<LiveCatalogSummaryResponse>(hotelPath('/catalog-summary'));
 
-export interface CreateRoomTypeInput{name:string;maxOccupancy:number;photo?:string|null;}
+export interface CreateRoomTypeInput{name:string;maxOccupancy:number;baseNightlyMinor?:number;photo?:string|null;}
 export interface CreateRoomInput extends RoomMetadata{roomTypeId:string;number:string;floor:number|null;}
 export const createLiveRoomType=(body:CreateRoomTypeInput)=>requestJson<ItemResponse<LiveRoomType>>(
  hotelPath('/room-types'),{method:'POST',body});

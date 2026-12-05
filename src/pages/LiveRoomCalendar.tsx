@@ -4,7 +4,7 @@ import type {CSSProperties} from 'react';
 import {createPortal} from 'react-dom';
 import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
-import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle,Lock,Unlock} from 'lucide-react';
 import {useRoomCalendar,type RoomCalendarData} from '../api/liveRoomCalendar';
 import {previewStayAmendment,savePricedAmendment,canSavePricedAmendment,type AmendmentPreview,type AmendmentPricingMode,previewGroupMove,saveGroupMove,canSaveGroupMove,type GroupMoveReview} from '../api/stayAmendmentPreview';
 import {readSession,hotelPath} from '../api/session';
@@ -53,6 +53,8 @@ const dayText=(day:string,options:Intl.DateTimeFormatOptions)=>
 export function LiveRoomCalendar(){
  const {hotelId,user}=useHotelAuth();
  const membership=user?.hotels.find(h=>h.id===hotelId);
+ const canBlock=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin'||membership?.permissions?.includes('inventory.block')===true);
+ const canRelease=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin'||membership?.permissions?.includes('inventory.release')===true);
  const canMoveToPast=membership?.isOwner===true||membership?.role==='admin';
  const canMoveDates=!!hotelId&&!user?.impersonation&&(canMoveToPast||['booking.extend','booking.assign_room','calendar.read','reservation.read'].every(permission=>membership?.permissions?.includes(permission)===true));
  const [dropPreview,setDropPreview]=useState<{roomId:string;start:string;end:string;reason:string|null}|null>(null);
@@ -89,6 +91,13 @@ export function LiveRoomCalendar(){
  const [filtersExpanded,setFiltersExpanded]=useState(()=>!!(contextMatches&&focus.room));
  const [selected,setSelected]=useState<Selection|null>(null);
  const [departure,setDeparture]=useState('');
+ const [blockAction,setBlockAction]=useState<{hotelId:string;roomId:string;roomNumber:string;checkIn:string;checkOut:string;blockId?:string;reason:string}|null>(null);
+ const [blockBusy,setBlockBusy]=useState(false);
+ const [blockError,setBlockError]=useState('');
+ const blockLock=useRef(false);
+ const blockDialog=useRef<HTMLDialogElement>(null);
+ useEffect(()=>{const dialog=blockDialog.current;if(blockAction&&dialog&&!dialog.open)dialog.showModal();},[blockAction]);
+ useEffect(()=>{setBlockAction(null);setBlockError('');},[hotelId]);
  const [dragPreview,setDragPreview]=useState<{roomId:string;start:string;end:string}|null>(null);
  const dragOrigin=useRef<{roomId:string;day:string}|null>(null);
  const suppressNextClick=useRef(false);
@@ -233,10 +242,29 @@ export function LiveRoomCalendar(){
  );
  const extendsOutsideVisible=!!selected&&departure>dates.end;
  const canStartBooking=!!selected&&selected.day>=today&&selectedBookings.length===0&&selectedBlocks.length===0&&rangeValid&&!rangeConflict;
+ const canStartBlock=canBlock&&canStartBooking;
+ function openBlockAction(block?:RoomCalendarData['blocks'][number]){
+  if(!selected||!hotelId||blockLock.current||(block?!canRelease:!canStartBlock))return;
+  setBlockError('');setBlockAction({hotelId,roomId:selected.room.id,roomNumber:selected.room.number,checkIn:block?.checkIn??selected.day,checkOut:block?.checkOut??departure,blockId:block?.id,reason:block?.reason??''});setSelected(null);
+ }
+ async function saveBlockAction(){
+  const action=blockAction;
+  if(!action||action.hotelId!==hotelId||readSession().hotelId!==hotelId||blockLock.current)return;
+  if(action.blockId?!canRelease:(!canBlock||action.checkIn<today||!validRoomStay(action.checkIn,action.checkOut)||action.reason.trim().length<3||action.reason.trim().length>300))return;
+  blockLock.current=true;setBlockBusy(true);setBlockError('');
+  try{
+   const response=await requestJson<{data:{id:string;roomId?:string;active:boolean}}>(hotelPath(action.blockId?'/inventory-blocks/'+encodeURIComponent(action.blockId)+'/release':'/inventory-blocks'),{method:'POST',...(action.blockId?{}:{body:{roomId:action.roomId,checkIn:action.checkIn,checkOut:action.checkOut,reason:action.reason.trim()}})});
+   if(readSession().hotelId!==action.hotelId)return;
+   if(!response.data||!/^\\d+$/.test(response.data.id)||response.data.active!==!action.blockId||(action.blockId?response.data.id!==action.blockId:response.data.roomId!==action.roomId))throw new Error('The server response could not be verified. Refresh the calendar before retrying.');
+   setBlockAction(null);await client.invalidateQueries({predicate:q=>q.queryKey.includes(action.hotelId)});await calendar.refetch();lastTriggerRef.current?.focus();
+  }catch(error){if(readSession().hotelId===action.hotelId)setBlockError(error instanceof Error?error.message:'Unable to update room availability.');}
+  finally{blockLock.current=false;setBlockBusy(false);}
+ }
  const periodLabel=mode==='day'?dayText(anchor,{weekday:'short',month:'short',day:'numeric',year:'numeric'}):mode==='week'
   ?dayText(dates.start,{month:'short',day:'numeric',year:'numeric'})+' – '+dayText(shift(dates.end,-1),{month:'short',day:'numeric',year:'numeric'})
   :dayText(dates.start,{month:'long',year:'numeric'});
  return <>
+  {blockAction&&blockAction.hotelId===hotelId&&createPortal(<dialog ref={blockDialog} aria-label={blockAction.blockId?'Release room block':'Block room'} className="lrc-modal lrc-move-dialog lrc-block-dialog" onCancel={event=>{event.preventDefault();if(!blockBusy){setBlockAction(null);lastTriggerRef.current?.focus();}}}><form onSubmit={event=>{event.preventDefault();void saveBlockAction();}}><header className="lrc-move-header"><h2>{blockAction.blockId?'Release room block?':'Block room'}</h2><button type="button" className="btn-inline" aria-label="Close block dialog" disabled={blockBusy} onClick={()=>{setBlockAction(null);lastTriggerRef.current?.focus();}}><X size={18}/></button></header><p>Room {blockAction.roomNumber}</p><div className="lrc-block-dates"><label>From<input type="date" required min={today} disabled={blockBusy||!!blockAction.blockId} value={blockAction.checkIn} onChange={event=>setBlockAction(p=>p?{...p,checkIn:event.target.value}:null)}/></label><label>Available again on<input type="date" required min={blockAction.checkIn||today} disabled={blockBusy||!!blockAction.blockId} value={blockAction.checkOut} onChange={event=>setBlockAction(p=>p?{...p,checkOut:event.target.value}:null)}/></label></div>{blockAction.blockId?<p>Reason: {blockAction.reason}. Releasing this block restores availability subject to existing bookings.</p>:<><label>Reason<input required minLength={3} maxLength={300} placeholder="Maintenance, renovation, or private use" value={blockAction.reason} disabled={blockBusy} onChange={event=>setBlockAction(p=>p?{...p,reason:event.target.value}:null)}/></label><p className="desk-muted">The room cannot be booked for the selected nights. The end date is exclusive.</p></>}{blockError&&<p role="alert" className="lrc-move-error">{blockError}</p>}<div className="lrc-booking-actions"><button type="button" className="btn-inline" disabled={blockBusy} onClick={()=>{setBlockAction(null);lastTriggerRef.current?.focus();}}>Cancel</button><button type="submit" className="btn-primary" disabled={blockBusy||(blockAction.blockId?!canRelease:!canBlock||blockAction.checkIn<today||!validRoomStay(blockAction.checkIn,blockAction.checkOut)||blockAction.reason.trim().length<3)}>{blockBusy?'Saving…':blockAction.blockId?'Release block':'Block room'}</button></div></form></dialog>,document.body)}
   {dropPreview&&<div className={'lrc-drop-feedback'+(dropPreview.reason?' is-invalid':'')} role="status">{dropPreview.reason??`Proposed stay: ${dropPreview.start} – ${dropPreview.end} · Final availability checked on review`}</div>}
   {moveError&&(!move||move.hotelId!==hotelId)&&<p role="alert" className="lrc-modal-warning">{moveError} <button type="button" className="btn-inline" onClick={()=>setMoveError('')}>Dismiss</button></p>}
   {manualMove&&manualMove.hotelId===hotelId&&createPortal(<dialog ref={manualDialog} className="billing-action-modal" aria-label="Choose booking destination" style={{margin:'auto',width:'min(420px, calc(100% - 32px))',maxHeight:'calc(100dvh - 32px)',overflowY:'auto',background:'var(--surface)',color:'var(--text)'}} onCancel={event=>{event.preventDefault();closeManualMove();}}><form className="billing-payment-fields" onSubmit={event=>{event.preventDefault();void reviewManualMove();}}><h2>Move booking</h2><p>{manualMove.booking.guestName??manualMove.booking.reference}</p><label>New arrival<input type="date" className="wizard-input" required min={canMoveToPast?undefined:today} value={manualMove.day} onChange={event=>{const day=event.target.value;setManualMove(previous=>previous?{...previous,day,roomId:previous.booking.groupId&&day!==previous.booking.checkIn?previous.booking.roomId:previous.roomId}:null);}}/></label><label>Destination room<select className="wizard-input" value={manualMove.roomId} disabled={!!manualMove.booking.groupId&&manualMove.day!==manualMove.booking.checkIn} onChange={event=>{const roomId=event.target.value;setManualMove(previous=>previous?{...previous,roomId}:null);}}>{data?.rooms.filter(room=>room.roomTypeId===data.rooms.find(source=>source.id===manualMove.booking.roomId)?.roomTypeId).map(room=><option key={room.id} value={room.id}>Room {room.number}</option>)}</select></label>{manualMove.booking.groupId&&<p className="desk-muted">Date changes move every linked room. Change only the room to keep the current dates.</p>}<p className="desk-muted">Choose from the rooms currently loaded in the calendar. Stay length remains unchanged.</p><div className="lrc-booking-actions"><button type="button" className="btn-inline" onClick={closeManualMove}>Cancel</button><button type="submit" className="btn-primary" disabled={!canMoveDates||!manualMove.day||(!canMoveToPast&&manualMove.day<today)||(manualMove.day===manualMove.booking.checkIn&&manualMove.roomId===manualMove.booking.roomId)}>Review move</button></div></form></dialog>,document.body)}
@@ -586,6 +614,7 @@ export function LiveRoomCalendar(){
         {selectedBlocks.map(block=><div className="lrc-modal-block" key={block.id}>
          <strong>{block.reason}</strong>
          <p>{dayText(block.checkIn,{month:'short',day:'numeric'})} – {dayText(block.checkOut,{month:'short',day:'numeric'})}</p>
+         {canRelease&&<button type="button" className="btn-inline" onClick={()=>openBlockAction(block)}><Unlock size={15}/> Release block</button>}
         </div>)}
        </div>}
        {(selectedBookings.length+selectedBlocks.length>1||overlappingBookings.length>0)&&
@@ -606,6 +635,7 @@ export function LiveRoomCalendar(){
        {rangeConflict&&<p role="alert" className="lrc-modal-warning">This room already has a booking or maintenance block overlapping your chosen dates. Choose another range.</p>}
         {extendsOutsideVisible&&<p className="help-copy">Part of this stay is outside the displayed calendar. Final availability must be checked when booking.</p>}
        </div>}
+       {canStartBlock&&<button type="button" className="lrc-block-action" onClick={()=>openBlockAction()}><Lock size={18}/><span><strong>Block room</strong><small>Make this room unavailable for the selected nights</small></span></button>}
        {canStartBooking&&<div className="lrc-modal-tip">
         <CalendarDays size={18}/><div><strong>Start a booking for this date</strong>
          <p>We'll carry this room and check-in date to the booking form. You'll choose a guest and rate before confirming.</p>

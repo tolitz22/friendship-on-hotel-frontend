@@ -25,7 +25,7 @@ test('room type pricing can be created and edited in the catalog',async({page},t
   return reply({data:[],meta:{page:1,total:0,totalPages:1,perPage:20}});
  });
  await page.goto(origin+'/settings');
- if(testInfo.project.name.startsWith('mobile'))await page.getByLabel('Settings section').selectOption('rooms');
+ if(testInfo.project.name.startsWith('mobile'))await page.getByRole('combobox',{name:/^Settings section/}).selectOption('rooms');
  else await page.getByRole('button',{name:'Rooms & floors',exact:true}).click();
  await page.getByRole('button',{name:'Room type',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'Add room type'});

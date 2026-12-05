@@ -115,3 +115,10 @@ Assess the checkout action section. Map the existing departure checklist, early 
 - Extract the existing cancellation and no-show dialogs and shared release mutation hook into the Reservations feature. Preserve the shared write lock, server-controlled policy and refresh behavior.
 - Maintain existing routes, permission checks, linked-room handling and financial messaging. The backend release orchestration candidate preserves its transaction and per-room guards.
 - Candidate verification pending: local typecheck, unit tests, build, isolated desktop/mobile browser tests, backend PHP checks, real-engine tests and exact-commit CI. Do not mark completed or advance main until verified.
+
+### Billing and payment — structural candidate (verification pending)
+
+- Billing feature owns the account directory, consolidated bill and collection forms, guest payment form, settlement presentation, and billing action controls; existing component paths re-export the same implementations.
+- Settlement statement DTO, query and checkout-block selector are separated from the settlement presentation. The existing query key, API validation, and financial decisions are retained.
+- The room-account guidance now directs multi-room payment collection to the consolidated bill instead of incorrectly claiming collection is disabled. No financial calculation, approval, permissions, payment or refund policy is changed in this candidate.
+- Remaining: break down large settlement/payment components further where warranted, review legacy routine review wording and permissions against protected exception workflows, verify all payment modes and isolated browser/engine suites. Do not mark completed or advance main until validation succeeds. Prior cancellation/no-show CI was still running when reviewed.

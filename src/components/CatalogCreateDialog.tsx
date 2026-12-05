@@ -75,6 +75,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
    await Promise.all([
     queryClient.invalidateQueries({queryKey:['subscription-capacity',hotelId]}),
     queryClient.invalidateQueries({queryKey:['live-catalog']}),
+    queryClient.invalidateQueries({queryKey:['live','room-calendar',hotelId]}),
     queryClient.invalidateQueries({queryKey:['live-rooms']}),
     queryClient.invalidateQueries({queryKey:['live-room-types']}),
     queryClient.invalidateQueries({queryKey:['live','room-types',hotelId]}),

@@ -10,15 +10,15 @@ Organize the React frontend by feature and Laravel backend by domain. Preserve r
 
 | Phase | Scope | Status | Implementation and evidence |
 | --- | --- | --- | --- |
-| FS-3.1 | Date navigation and period utilities | Locally validated | Shared date helpers were already present on main. Live periods now use the Calendar module, with coverage for Sunday-first weeks, year boundaries, and leap-day month ranges. |
-| FS-3.2 | Calendar toolbar and filters | Locally validated | Calendar owns the toolbar and filter controls. The route retains the query and pagination state. |
-| FS-3.3 | Calendar legend | Locally validated | The overview composes the legend and keeps visibility tied to history and status filters. |
-| FS-3.4 | Calendar grid and floor grouping | Locally validated | The day schedule, timeline grid, and floor grouping live in Calendar. Existing floor and responsive browser coverage applies. |
-| FS-3.5 | Booking bars and tooltips | Locally validated | Calendar owns the rack bars and tooltip. Browser coverage exercises tooltip dismissal and opening the shared booking details dialog. |
-| FS-3.6 | Drag-and-drop hooks | Locally validated | Booking movement and stay-range selection each own their drag state. Browser coverage exercises drag review, cancellation, and conflict rejection. |
-| FS-3.7 | Room blocking modal | Locally validated | Calendar owns the block dialog and mutation. The new desktop and mobile test reproduced a pre-existing regex that rejected valid numeric IDs after successful writes. The response check now accepts numeric strings and still verifies the matching room or block and active state. |
-| FS-3.8 | Booking movement modal | Locally validated | Calendar owns destination selection, price review and confirmation. Browser coverage exercises room-only reassignment, conflict rejection, and historical date rules. |
-| FS-3.9 | Full Calendar regression testing | Locally validated | 549 unit tests and 167 isolated Chromium tests passed. Playwright skipped 57 cases for their existing or explicitly scoped project conditions. |
+| FS-3.1 | Date navigation and period utilities | Completed | Shared date helpers were already present on main. Live periods now use the Calendar module, with coverage for Sunday-first weeks, year boundaries, and leap-day month ranges. |
+| FS-3.2 | Calendar toolbar and filters | Completed | Calendar owns the toolbar and filter controls. The route retains the query and pagination state. |
+| FS-3.3 | Calendar legend | Completed | The overview composes the legend and keeps visibility tied to history and status filters. |
+| FS-3.4 | Calendar grid and floor grouping | Completed | The day schedule, timeline grid, and floor grouping live in Calendar. Existing floor and responsive browser coverage applies. |
+| FS-3.5 | Booking bars and tooltips | Completed | Calendar owns the rack bars and tooltip. Browser coverage exercises tooltip dismissal and opening the shared booking details dialog. |
+| FS-3.6 | Drag-and-drop hooks | Completed | Booking movement and stay-range selection each own their drag state. Browser coverage exercises drag review, cancellation, and conflict rejection. |
+| FS-3.7 | Room blocking modal | Completed | Calendar owns the block dialog and mutation. The new desktop and mobile test reproduced a pre-existing regex that rejected valid numeric IDs after successful writes. The response check now accepts numeric strings and still verifies the matching room or block and active state. |
+| FS-3.8 | Booking movement modal | Completed | Calendar owns destination selection, price review and confirmation. Browser coverage exercises room-only reassignment, conflict rejection, and historical date rules. |
+| FS-3.9 | Full Calendar regression testing | Completed | 549 unit tests and 167 isolated Chromium tests passed. Playwright skipped 57 cases for their existing or explicitly scoped project conditions. |
 
 The route entry and existing reservation helper exports remain compatible. The Calendar feature owns its stylesheet. Backend Calendar endpoints, authorization, and data contracts are used unchanged. No PHP or database changes were needed for this batch.
 
@@ -28,7 +28,16 @@ The starting frontend commit was `f679148830b14996d49d88da60c54c031fad6625`. Its
 
 Node 22 lockfile install, typecheck, unit tests, and production build passed. The feature import check found no route-page dependencies or cycles. The local Playwright run used Chromium 158 because the bundled browser download was unavailable.
 
-FS-3.1 through FS-3.9 are one commit. The exact-commit push CI check is the remaining acceptance gate. GitHub workflow results are published on the commit containing this update.
+FS-3.1 through FS-3.9 landed together in [`296f83ce0e353b4dff6d3b832efb72c119cd037d`](https://github.com/tolitz22/friendship-on-hotel-frontend/commit/296f83ce0e353b4dff6d3b832efb72c119cd037d) on `main`. All four push workflows passed for that exact commit.
+
+| Workflow | Result |
+| --- | --- |
+| [Frontend validation](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518963009) | Passed |
+| [Frontend quality gate](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518963016) | Passed |
+| [Frontend quality checks](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518963068) | Passed, including desktop and mobile mock browser tests |
+| [Tax financial regression](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518962993) | Passed |
+
+The frontend Tax workflow still runs on matching source changes. The backend Tax workflow is manual-only.
 
 ## Batch workflow
 
@@ -55,4 +64,6 @@ Verify period navigation, filters, legend, floor grouping and collapse, bars and
 
 ## Next module
 
-After FS-3.9 clears CI, assess Bookings first. The Calendar already uses the shared booking details and operations entry points, and `LiveReservationOperations.tsx` still combines several workflows. Confirm the first cohesive extraction against the current main and existing compatibility boundaries before expanding the roadmap. Review the backend separately where a domain extraction would improve the existing Laravel flow.
+Bookings is the next candidate. The frontend shares `LiveReservationOperations.tsx` between Bookings and Calendar. Its arrival housekeeping dialog has its own readiness and task queries and can be extracted as the first bounded slice. Verify the booking detail entry points and the selected hotel and room scoping for the readiness dialog before expanding into assignment, stay changes, or checkout.
+
+The backend already places booking operations routes under `routes/api/hotel/` and keeps reservation services under `app/Domain/Reservations/`. The arrival housekeeping extraction can use those contracts as they stand. Assess backend service boundaries separately before scheduling a Laravel code batch.

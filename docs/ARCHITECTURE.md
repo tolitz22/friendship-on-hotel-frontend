@@ -8,3 +8,9 @@
 - UI state (dialog, filter, input drafts) is separate from server state. Avoid duplicate derived state and preserve unsaved changes on refetch.
 - Keep money, availability, operational status and authorization backend-authoritative. Coordinate API changes with Laravel. See [API contract](API_CONTRACT.md).
 - Keep mock and intercepted test data isolated; do not introduce implicit fallback. Report coverage gaps and uncertain responses honestly.
+
+## Incremental feature-first organization
+- Target: `src/features/<domain>/` owns feature-specific components, hooks, pure logic, types and API adapters; `src/shared/` is reserved for genuinely cross-feature code and `src/app/` for composition. Introduce folders only when used. Existing `src/pages`, `src/components` and `src/api` remain valid during migration.
+- First slice: canonical calendar date, range and rack layout helpers live in `src/features/calendar/`. The original reservation helper modules re-export the identical public API. Existing tests remain at their original paths and exercise the same canonical implementation through compatibility exports.
+- Prefer direct feature imports for new calendar code. Do not duplicate implementation, add circular dependencies or move shared transports/auth casually. Preserve TanStack route identifiers, CSS loading, query keys, permissions, and API payloads.
+- One small atomic commit per slice, no database or configuration changes for pure moves. Require typecheck, unit tests, build and relevant isolated browser tests before advancing. Verify CI at the exact commit; do not claim production deployment from a commit. Stop on new failures and fix or revert the slice with a normal commit.

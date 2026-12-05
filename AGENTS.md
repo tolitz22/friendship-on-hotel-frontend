@@ -18,6 +18,7 @@
 - Never commit .env, tokens, passwords, private keys or secrets. VITE_* variables are browser-visible, not secret storage.
 
 ## Architecture and TypeScript
+- Follow the incremental feature-first migration in docs/ARCHITECTURE.md. Keep existing route entries, API contracts, test paths and legacy imports compatible; move one cohesive slice at a time and do not remove compatibility exports until all consumers are verified.
 - Inspect actual route and page in src/main.tsx, src/pages, src/components and src/features. Respect existing live/mock boundaries.
 - Keep pages focused on composition, extract coherent feature components/hooks and reuse shared dialogs, forms, status tags, buttons, feedback and formatters.
 - Put API requests, runtime validation and DTO mapping in src/api and appropriate domain adapters. Use shared http.ts transport/session helpers, not scattered raw fetch calls.

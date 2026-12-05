@@ -266,6 +266,9 @@
  box-shadow:0 4px 18px rgba(0,0,0,.15);
 }
 .lrc-drop-feedback.is-invalid{border-color:#c13a3a}
+.lrc-drop-feedback strong{display:block;font-size:13px;margin-bottom:3px}
+.lrc-drop-feedback small{display:block;color:var(--muted);margin-top:3px}
+.live-room-calendar .rack-booking-bar.rack-drag-source{opacity:.55;outline:1px dashed currentColor;outline-offset:-2px}
 .lrc-move-dialog{border:1px solid var(--border);box-sizing:border-box}
 .lrc-move-dialog::backdrop{background:rgba(0,0,0,.45)}
 .lrc-move-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}

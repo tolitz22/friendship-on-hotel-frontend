@@ -93,12 +93,13 @@ export function LiveRoomCalendar(){
  const [filtersExpanded,setFiltersExpanded]=useState(()=>!!(contextMatches&&focus.room));
  const [selected,setSelected]=useState<Selection|null>(null);
  const [departure,setDeparture]=useState('');
+ const [bookingTooltip,setBookingTooltip]=useState<{hotelId:string;room:Selection['room'];item:RackEntry;overlap:boolean;x:number;y:number}|null>(null);
  const [contextMenu,setContextMenu]=useState<{hotelId:string;room:Selection['room'];day:string;bookingId?:string;blockId?:string;allowMove:boolean;x:number;y:number}|null>(null);
  const contextDialog=useRef<HTMLDivElement>(null);
  const contextTrigger=useRef<HTMLButtonElement|null>(null);
  function openContextMenu(event:MouseEvent<HTMLButtonElement>|ReactKeyboardEvent<HTMLButtonElement>,room:Selection['room'],day:string,bookingId?:string,blockId?:string,allowMove=false){
   if(!hotelId)return;
-  event.preventDefault();
+  event.preventDefault();setBookingTooltip(null);
   const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();
   contextTrigger.current=trigger;
   const x=event.type==='contextmenu'&&'clientX' in event&&event.clientX?event.clientX:rect.left;
@@ -106,7 +107,19 @@ export function LiveRoomCalendar(){
   setContextMenu({hotelId,room,day,bookingId,blockId,allowMove,x:Math.max(8,Math.min(x,window.innerWidth-232)),y:Math.max(8,Math.min(y,window.innerHeight-180))});
  }
  function closeContextMenu(restore=true){setContextMenu(null);if(restore)contextTrigger.current?.focus();}
- useEffect(()=>{setContextMenu(null);},[hotelId,mode,anchor,page,floor,roomTypeId,search,bookingStatus,collapsedFloors]);
+ useEffect(()=>{setContextMenu(null);setBookingTooltip(null);},[hotelId,mode,anchor,page,floor,roomTypeId,search,bookingStatus,collapsedFloors,showCheckedOut]);
+ useEffect(()=>{
+  if(!bookingTooltip)return;
+  const dismiss=()=>setBookingTooltip(null);
+  const key=(event:globalThis.KeyboardEvent)=>{if(event.key==='Escape')dismiss();};
+  window.addEventListener('scroll',dismiss,true);window.addEventListener('resize',dismiss);window.addEventListener('keydown',key);
+  return ()=>{window.removeEventListener('scroll',dismiss,true);window.removeEventListener('resize',dismiss);window.removeEventListener('keydown',key);};
+ },[bookingTooltip]);
+ function showBookingTooltip(trigger:HTMLButtonElement,room:Selection['room'],item:RackEntry,overlap:boolean){
+  if(!hotelId||contextMenu||moving.current||window.matchMedia('(pointer: coarse)').matches)return;
+  const rect=trigger.getBoundingClientRect();
+  setBookingTooltip({hotelId,room,item,overlap,x:Math.max(8,Math.min(rect.left,window.innerWidth-288)),y:rect.bottom+220>window.innerHeight?Math.max(8,rect.top-220):rect.bottom+6});
+ }
  useEffect(()=>{
   if(!contextMenu)return;
   contextDialog.current?.querySelector('button')?.focus();
@@ -291,6 +304,15 @@ export function LiveRoomCalendar(){
  const menuBlock=contextMenu?.blockId?data?.blocks.find(b=>b.id===contextMenu.blockId&&b.roomId===contextMenu.room.id):undefined;
  const menuVacant=!!contextMenu&&!!data&&!contextMenu.bookingId&&!contextMenu.blockId&&contextMenu.day>=today&&!roomHasConflict(contextMenu.room.id,contextMenu.day,addDays(contextMenu.day,1),data.bookings,data.blocks);
  return <>
+  {bookingTooltip&&bookingTooltip.hotelId===hotelId&&!contextMenu&&!draggingBooking&&!selected&&!move&&!manualMove&&!blockAction&&createPortal(<div id="lrc-booking-tooltip" role="tooltip" className="lrc-booking-tooltip" style={{position:'fixed',left:bookingTooltip.x,top:bookingTooltip.y,zIndex:1000,width:280,maxWidth:'calc(100vw - 16px)',pointerEvents:'none',background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderRadius:10,padding:12,boxShadow:'0 8px 24px rgba(0,0,0,.18)',fontSize:12,display:'grid',gap:6}}>
+   <strong>{bookingTooltip.item.kind==='booking'?bookingTooltip.item.guestName??bookingTooltip.item.reference:'Room block'}</strong>
+   <span>{bookingTooltip.item.kind==='booking'?bookingTooltip.item.reference+' · '+statusLabel(bookingTooltip.item.status??'unknown'):bookingTooltip.item.reason??'Maintenance'}</span>
+   <span>Room {bookingTooltip.room.number} · {bookingTooltip.room.roomTypeName}</span>
+   <span>{dayText(bookingTooltip.item.checkIn,{month:'short',day:'numeric',year:'numeric'})} – {dayText(bookingTooltip.item.checkOut,{month:'short',day:'numeric',year:'numeric'})}</span>
+   <span>{(parse(bookingTooltip.item.checkOut).getTime()-parse(bookingTooltip.item.checkIn).getTime())/86400000} night(s){bookingTooltip.item.isComplimentary?' · Complimentary':''}</span>
+   {bookingTooltip.item.groupName&&<span>{bookingTooltip.item.groupName}{bookingTooltip.item.groupReference?' · '+bookingTooltip.item.groupReference:''}</span>}
+   {bookingTooltip.overlap&&<strong>Overlapping records — review required</strong>}
+  </div>,document.body)}
   {contextMenu&&contextMenu.hotelId===hotelId&&createPortal(<div ref={contextDialog} role="group" aria-label="Calendar actions" className="lrc-context-menu" style={{position:'fixed',left:contextMenu.x,top:contextMenu.y,zIndex:10000,width:224,maxWidth:'calc(100vw - 16px)',maxHeight:'calc(100dvh - 16px)',overflowY:'auto',background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderRadius:8,padding:6,boxShadow:'0 8px 24px rgba(0,0,0,.18)',display:'grid',gap:4}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setContextMenu(null);}}>
    <div className="lrc-context-heading"><strong>Room {contextMenu.room.number}</strong><small>{dayText(contextMenu.day,{month:'short',day:'numeric',year:'numeric'})}</small></div>
    <button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day,undefined,menuBooking?.id);}}>{menuBooking?'View booking':menuBlock?'View room block':'View room schedule'}</button>
@@ -557,14 +579,20 @@ export function LiveRoomCalendar(){
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
          style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}
          draggable={canMoveDates&&!moveBusy&&booking&&!filtered&&!bar.overlap&&!bar.clippedStart&&bar.item.status==='confirmed'}
-         onDragStart={event=>{if(!canMoveDates||!hotelId||moveLock.current||!booking||filtered||bar.overlap||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}setMoveError('');setDropPreview(null);setDraggingBooking({id:bar.item.id.slice(2),roomId:room.id});moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
+         onDragStart={event=>{if(!canMoveDates||!hotelId||moveLock.current||!booking||filtered||bar.overlap||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}setMoveError('');setDropPreview(null);setBookingTooltip(null);setDraggingBooking({id:bar.item.id.slice(2),roomId:room.id});moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
          onDragEnd={()=>{moving.current=null;setDraggingBooking(null);setDropPreview(null);}}
          onKeyDown={event=>{if(!filtered&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);return;}if(event.key.toLowerCase()==='m'&&canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'){const record=data.bookings.find(b=>b.id===bar.item.id.slice(2)&&b.roomId===room.id);if(record){event.preventDefault();openManualMove(record,event.currentTarget);}}}}
          onContextMenu={event=>{if(!filtered)openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);}}
-         title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')+(canMoveDates&&booking&&bar.item.status==='confirmed'?' · Press M to move or right-click for actions':'')}
+         onMouseEnter={event=>{if(!filtered)showBookingTooltip(event.currentTarget,room,bar.item,bar.overlap);}}
+         onMouseLeave={()=>setBookingTooltip(null)}
+         onFocus={event=>{if(!filtered&&event.currentTarget.matches(':focus-visible'))showBookingTooltip(event.currentTarget,room,bar.item,bar.overlap);}}
+         onBlur={()=>setBookingTooltip(null)}
+         aria-describedby={!filtered&&bookingTooltip?.item.id===bar.item.id&&bookingTooltip.room.id===room.id&&!contextMenu&&!draggingBooking&&!selected&&!move&&!manualMove&&!blockAction?'lrc-booking-tooltip':undefined}
+         title={filtered?'Other status':undefined}
          aria-keyshortcuts={canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'?'M':undefined}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{
+          setBookingTooltip(null);
           if(!filtered&&window.matchMedia('(pointer: coarse)').matches){openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);return;}
           lastTriggerRef.current=event.currentTarget;
           openCell(room,visibleDay,undefined,booking?bar.item.id.slice(2):undefined);

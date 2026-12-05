@@ -6,7 +6,9 @@ const minor=z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const taxLine=z.object({date:z.iso.date(),entryId:z.string().optional(),policyId:z.string(),baseMinor:minor,taxMinor:minor,amountMinor:minor});
 const taxDelta=z.object({retained:z.array(taxLine),removed:z.array(taxLine),added:z.array(taxLine),
  originalGrossMinor:minor,proposedGrossMinor:minor,removedGrossMinor:minor,addedGrossMinor:minor,proposedNetMinor:minor,proposedVatMinor:minor});
+export type AmendmentPricingMode='reprice'|'keep_original';
 export const amendmentPreviewSchema=z.object({
+ pricingMode:z.enum(['reprice','keep_original']).optional(),keepOriginalAvailable:z.boolean().optional(),destinationRoomId:z.string().nullable().optional(),
  id:z.string(),oldCheckIn:z.iso.date(),oldCheckOut:z.iso.date(),checkIn:z.iso.date(),checkOut:z.iso.date(),
  currency:z.string().regex(/^[A-Z]{3}$/),originalRoomSubtotalMinor:z.number().int(),
  proposedRoomSubtotalMinor:z.number().int(),differenceMinor:z.number().int(),
@@ -16,11 +18,11 @@ export const amendmentPreviewSchema=z.object({
  pricedSaveAvailable:z.boolean().default(false),reviewFingerprint:z.string().regex(/^[a-f0-9]{64}$/).optional(),previewOnly:z.literal(true),saved:z.literal(false),
 });
 export type AmendmentPreview=z.infer<typeof amendmentPreviewSchema>;
-export async function previewStayAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,roomId?:string){
+export async function previewStayAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,roomId?:string,pricingMode:AmendmentPricingMode='reprice'){
  if(readSession().hotelId!==hotelId)throw new Error('Select the original hotel before reviewing this booking.');
- const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+bookingId+'/dates/preview'),{method:'POST',body:{checkIn,checkOut,...(roomId?{roomId}:{})}});
+ const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+bookingId+'/dates/preview'),{method:'POST',body:{checkIn,checkOut,...(roomId?{roomId}:{}),pricingMode}});
  const data=amendmentPreviewSchema.parse(response.data);
- if(readSession().hotelId!==hotelId||data.id!==bookingId||data.checkIn!==checkIn||data.checkOut!==checkOut)
+ if(readSession().hotelId!==hotelId||data.id!==bookingId||data.checkIn!==checkIn||data.checkOut!==checkOut||(data.pricingMode??'reprice')!==pricingMode||(roomId&&data.destinationRoomId!==roomId))
   throw new Error('The booking context changed. Review the dates again.');
  const tax=data.taxAmendmentPlan;
  if(tax){
@@ -41,9 +43,9 @@ export function canSavePricedAmendment(review:AmendmentPreview){
  return !review.taxAmendmentWriteBlocked&&review.pricedSaveAvailable===true&&!review.closedPeriodAffected&&!review.accountingAlreadyAssessed&&!review.requiresFinancialCorrection&&!!review.reviewFingerprint;
 }
 export async function savePricedAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,review:AmendmentPreview,roomId?:string){
- if(readSession().hotelId!==hotelId||review.id!==bookingId||review.checkIn!==checkIn||review.checkOut!==checkOut||!canSavePricedAmendment(review))
+ if(readSession().hotelId!==hotelId||review.id!==bookingId||review.checkIn!==checkIn||review.checkOut!==checkOut||(review.pricingMode??'reprice')!==pricingMode||(roomId&&review.destinationRoomId!==roomId)||!canSavePricedAmendment(review))
   throw new Error('Review the current stay pricing before saving.');
- const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+bookingId+'/dates'),{method:'PATCH',body:{checkIn,checkOut,reviewFingerprint:review.reviewFingerprint,...(roomId?{roomId}:{})}});
+ const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+bookingId+'/dates'),{method:'PATCH',body:{checkIn,checkOut,reviewFingerprint:review.reviewFingerprint,...(roomId?{roomId}:{}),pricingMode}});
  const data=z.object({id:z.string(),checkIn:z.iso.date(),checkOut:z.iso.date(),saved:z.literal(true),pricingRevisionId:z.string()}).parse(response.data);
  if(readSession().hotelId!==hotelId||data.id!==bookingId||data.checkIn!==checkIn||data.checkOut!==checkOut)
   throw new Error('The booking context changed. Refresh the booking to verify the result.');

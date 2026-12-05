@@ -103,3 +103,9 @@ Local validation on Node 22 passed typecheck, production build, 549 unit tests, 
 ### Next Bookings slice
 
 Assess the checkout action section. Map the existing departure checklist, early checkout, consolidated settlement, and housekeeping handoff before extracting its presentation.
+
+### Checkout presentation (candidate; validation pending)
+
+- `BookingCheckoutBill.tsx` owns the existing single-room, consolidated, and complimentary bill presentation.
+- `BookingDepartureControls.tsx` owns departure confirmation, early departure entry, and housekeeping handoff feedback. Existing page retains authorization, settlement checks, lifecycle writes and query invalidation.
+- Local typecheck, unit tests, build and isolated browser regression are required before advancing `main`. No validation is claimed for this candidate.

@@ -78,19 +78,21 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
  if(!authorized)return null;
  return <div className="guest-modal-backdrop" role="presentation">
   <section className="guest-modal" role="dialog" aria-modal="true" aria-labelledby="catalog-create-title">
-   <div className="catalog-modal-heading"><h3 id="catalog-create-title">{mode==='type'?'Add room type':'Add physical room'}</h3><button type="button" className="icon-btn" aria-label="Close form" disabled={pending} onClick={onClose}><X size={19}/></button></div>
-   <p>{mode==='type'?'Create a room category for this hotel.':'Add a physical room to the selected hotel catalogue. This does not create availability or occupancy.'}</p>
+   <div className="catalog-modal-heading"><h3 id="catalog-create-title">{mode==='type'?'Add room type':'Create room'}</h3><button type="button" className="icon-btn" aria-label="Close form" disabled={pending} onClick={onClose}><X size={19}/></button></div>
+   {mode==='type'&&<p>Create a room category for this hotel.</p>}
    <form onSubmit={e=>void submit(e)}>
     <div className="guest-fields">
      {mode==='type'?<>
       <label>Room type name<input autoFocus maxLength={120} value={name} onChange={e=>setName(e.target.value)} disabled={pending} required placeholder="Standard"/></label>
       <label>Maximum occupants<input type="number" min={1} max={65535} step={1} value={occupancy} onChange={e=>setOccupancy(e.target.value)} disabled={pending} required/></label>
      </>:<>
-      <label>Room number<input autoFocus maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={pending} required placeholder="201"/></label>
-      <label>Room type<select value={roomTypeId} disabled={pending||roomTypes.length===0} onChange={e=>setRoomTypeId(e.target.value)} required>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:16,gridColumn:'1 / -1'}}>
+       <label>Room name / number<input autoFocus maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={pending} required placeholder="201"/></label>
+       <label>Floor (optional)<input type="number" min={0} max={65535} step={1} value={floor} onChange={e=>setFloor(e.target.value)} disabled={pending} placeholder="Unassigned"/></label>
+      </div>
+      <label style={{gridColumn:'1 / -1'}}>Room type<select value={roomTypeId} disabled={pending||roomTypes.length===0} onChange={e=>setRoomTypeId(e.target.value)} required>
        {roomTypes.length===0?<option value="">Create a room type first</option>:roomTypes.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}
       </select></label>
-      <label>Floor (optional)<input type="number" min={0} max={65535} step={1} value={floor} onChange={e=>setFloor(e.target.value)} disabled={pending} placeholder="Unassigned"/></label>
      </>}
     </div>
     {mode==='type'&&hotelId&&<RoomTypePhotoPicker hotelId={hotelId} draft={photo} disabled={pending} onChange={setPhoto} onBusyChange={setPhotoBusy}/>}
@@ -98,7 +100,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
     {Object.entries(fieldErrors).map(([field,messages])=>messages.map((message,i)=><p key={field+'-'+i} className="catalog-field-error" role="alert">{field}: {message}</p>))}
     {error&&<p className="auth-error" role="alert">{error}</p>}
     <div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={pending} onClick={onClose}>Cancel</button>
-     <button className="btn-primary" type="submit" disabled={pending||photoBusy||roomFull||(mode==='room'&&roomTypes.length===0)}><Plus size={16}/>{pending?'Saving…':mode==='type'?'Create room type':'Create room'}</button>
+     <button className="btn-primary" type="submit" disabled={pending||photoBusy||roomFull||(mode==='room'&&roomTypes.length===0)}>{mode==='type'&&<Plus size={16}/>} {pending?'Saving…':mode==='type'?'Create room type':'Create room'}</button>
     </div>
    </form>
   </section>

@@ -1,6 +1,6 @@
 import type { Statement } from './api/settlementStatement';
 
-export function financialCheckoutBlock(data:Statement):string|null{
+export function financialCheckoutBlock(data:Pick<Statement,'consolidatedOperationalCheckout'|'simplifiedCashierModeEnabled'|'routineCashCheckoutEligible'|'routineCashCheckoutReason'|'settlementWorkflowEnabled'|'signed'|'signedSnapshotIntegrity'|'canSignOff'|'blockers'>):string|null{
  if(data.consolidatedOperationalCheckout)return data.consolidatedOperationalCheckout.eligible?null:data.consolidatedOperationalCheckout.reason||'Review the combined guest bill before checkout.';
  if(data.simplifiedCashierModeEnabled){
   return data.routineCashCheckoutEligible?null:data.routineCashCheckoutReason||'Review the guest bill and linked cash receipt.';

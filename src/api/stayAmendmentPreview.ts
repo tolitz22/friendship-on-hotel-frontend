@@ -42,7 +42,7 @@ export async function previewStayAmendment(hotelId:string,bookingId:string,check
 export function canSavePricedAmendment(review:AmendmentPreview){
  return !review.taxAmendmentWriteBlocked&&review.pricedSaveAvailable===true&&!review.closedPeriodAffected&&!review.accountingAlreadyAssessed&&!review.requiresFinancialCorrection&&!!review.reviewFingerprint;
 }
-export async function savePricedAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,review:AmendmentPreview,roomId?:string){
+export async function savePricedAmendment(hotelId:string,bookingId:string,checkIn:string,checkOut:string,review:AmendmentPreview,roomId?:string,pricingMode:AmendmentPricingMode='reprice'){
  if(readSession().hotelId!==hotelId||review.id!==bookingId||review.checkIn!==checkIn||review.checkOut!==checkOut||(review.pricingMode??'reprice')!==pricingMode||(roomId&&review.destinationRoomId!==roomId)||!canSavePricedAmendment(review))
   throw new Error('Review the current stay pricing before saving.');
  const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+bookingId+(roomId?'/calendar-move':'/dates')),{method:'PATCH',body:{checkIn,checkOut,reviewFingerprint:review.reviewFingerprint,...(roomId?{roomId}:{}),pricingMode}});
@@ -50,4 +50,34 @@ export async function savePricedAmendment(hotelId:string,bookingId:string,checkI
  if(readSession().hotelId!==hotelId||data.id!==bookingId||data.checkIn!==checkIn||data.checkOut!==checkOut)
   throw new Error('The booking context changed. Refresh the booking to verify the result.');
  return data;
+}
+
+const groupMoveSchema=z.object({
+ groupId:z.string(),checkIn:z.iso.date(),checkOut:z.iso.date(),
+ rooms:z.array(amendmentPreviewSchema).min(2).max(10),
+ reviewFingerprint:z.string().regex(/^[a-f0-9]{64}$/),saved:z.boolean(),
+});
+export type GroupMoveReview=z.infer<typeof groupMoveSchema>;
+export function canSaveGroupMove(review:GroupMoveReview){
+ return !review.saved&&review.rooms.every(canSavePricedAmendment);
+}
+function parseGroupMove(raw:unknown,hotelId:string,bookingId:string,groupId:string,checkIn:string,checkOut:string,pricingMode:AmendmentPricingMode,saved:boolean){
+ const data=groupMoveSchema.parse(raw);
+ if(readSession().hotelId!==hotelId||data.groupId!==groupId||data.checkIn!==checkIn||data.checkOut!==checkOut||data.saved!==saved||
+  !data.rooms.some(room=>room.id===bookingId)||new Set(data.rooms.map(room=>room.id)).size!==data.rooms.length||
+  data.rooms.some(room=>room.checkIn!==checkIn||room.checkOut!==checkOut||room.pricingMode!==pricingMode||room.currency!==data.rooms[0].currency))
+  throw new Error('The linked booking context changed. Refresh and review again.');
+ return data;
+}
+export async function previewGroupMove(hotelId:string,bookingId:string,groupId:string,checkIn:string,checkOut:string,pricingMode:AmendmentPricingMode='reprice'){
+ if(readSession().hotelId!==hotelId)throw new Error('Select the original hotel.');
+ const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+encodeURIComponent(bookingId)+'/calendar-group-move/preview'),{method:'POST',body:{checkIn,checkOut,pricingMode}});
+ return parseGroupMove(response.data,hotelId,bookingId,groupId,checkIn,checkOut,pricingMode,false);
+}
+export async function saveGroupMove(hotelId:string,bookingId:string,groupId:string,review:GroupMoveReview,pricingMode:AmendmentPricingMode){
+ if(readSession().hotelId!==hotelId||review.groupId!==groupId||!canSaveGroupMove(review)||review.rooms.some(room=>room.pricingMode!==pricingMode))
+  throw new Error('Review all linked rooms before saving.');
+ const {checkIn,checkOut,reviewFingerprint}=review;
+ const response=await requestJson<{data:unknown}>(hotelPath('/bookings/'+encodeURIComponent(bookingId)+'/calendar-group-move'),{method:'PATCH',body:{checkIn,checkOut,pricingMode,reviewFingerprint}});
+ return parseGroupMove(response.data,hotelId,bookingId,groupId,checkIn,checkOut,pricingMode,true);
 }

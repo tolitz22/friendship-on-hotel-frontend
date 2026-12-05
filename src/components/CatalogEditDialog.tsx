@@ -1,9 +1,10 @@
 import {RoomTypeFields,validateRoomTypeFields,parseNightlyMinor} from '../features/rooms/RoomTypeFields';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {History,Pencil,X} from 'lucide-react';
 import {ApiError} from '../api/http';
-import {getCatalogAudit,getLiveRooms,updateLiveRoom,updateLiveRoomType,type LiveRoom,type LiveRoomType,type RoomKind} from '../api/liveCatalog';
+import {getCatalogAudit,getLiveRooms,getLiveRoomTypes,updateLiveRoom,updateLiveRoomType,type LiveRoom,type LiveRoomType,type RoomKind} from '../api/liveCatalog';
+import {readSession} from '../api/session';
 import {useHotelAuth} from './AuthProvider';
 import {RoomTypePhotoPicker} from './RoomTypePhoto';
 import {listHotelStaff} from '../api/liveStaff';
@@ -37,6 +38,16 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const changeMetadata=(patch:Partial<RoomMetadataDraft>)=>{setMetadataDraft(previous=>({...metadata,...previous,...patch}));if('count' in patch||'strategy' in patch||'custom' in patch)setBedsTouched(true);};
  const bedNames=roomBedNames(metadata);
  const [saving,setSaving]=useState(false);
+ const busy=useRef(false);
+ const mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
+ const [rateConflict,setRateConflict]=useState<'refresh'|'review'|'blocked'|null>(null);
+ const [refreshing,setRefreshing]=useState(false);
+ const [reviewed,setReviewed]=useState(false);
+ const [currentPrice,setCurrentPrice]=useState<number|null>(null);
+ const expectedPrice=currentPrice??(target.kind==='room_type'?target.record.baseNightlyMinor:null);
+ const sameHotel=()=>mounted.current&&!!hotelId&&target.record.hotelId===hotelId&&readSession().hotelId===hotelId;
+ const conflictBlocksSave=rateConflict!==null&&(rateConflict!=='review'||!reviewed||!canEditRate);
  const [photo,setPhoto]=useState<string|null|undefined>(undefined);
  const [photoBusy,setPhotoBusy]=useState(false);
  const [error,setError]=useState('');
@@ -49,8 +60,39 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  });
  useEffect(()=>{setError('');setFieldErrors({});setShowHistory(false);setMetadataDraft(null);setBedsTouched(false);},[hotelId,target.record.id,target.kind]);
 
+ async function refreshRate(){
+  if(busy.current||rateConflict!=='refresh'||target.kind!=='room_type'||!sameHotel()||!canEditRate)return;
+  busy.current=true;setRefreshing(true);setError('');
+  try{
+   const queryKey=['live-room-types',hotelId];
+   // A list request started before the conflict may still contain the old price.
+   await queryClient.cancelQueries({queryKey,exact:true});
+   if(!sameHotel())return;
+   const response=await queryClient.fetchQuery({
+    queryKey,staleTime:0,retry:false,
+    queryFn:async()=>{
+     if(readSession().hotelId!==hotelId)throw new Error('Hotel changed.');
+     const result=await getLiveRoomTypes();
+     if(readSession().hotelId!==hotelId||result.data.some(type=>type.hotelId!==hotelId))throw new Error('Hotel changed.');
+     return result;
+    },
+   });
+   if(!sameHotel())return;
+   const matching=response.data.filter(type=>type.id===target.record.id);
+   const latest=matching[0];
+   if(response.data.some(type=>type.hotelId!==hotelId)||matching.length!==1||!latest?.baseRateId||
+      latest.baseRateId!==target.record.baseRateId||typeof latest.baseNightlyMinor!=='number'||
+      !Number.isSafeInteger(latest.baseNightlyMinor)||latest.baseNightlyMinor<0||latest.baseNightlyMinor>100000000000){
+    setRateConflict('blocked');setError('The original room type and rate could not be verified. Close this form and reopen the room type.');return;
+   }
+   setCurrentPrice(latest.baseNightlyMinor);setReviewed(false);setRateConflict('review');
+  }catch{
+   if(sameHotel())setError('Could not refresh the current rate. Try refreshing again.');
+  }finally{busy.current=false;if(mounted.current)setRefreshing(false);}
+ }
+
  async function save(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(!canEdit||saving||photoBusy||(target.kind==='room'&&!existing))return;
+  e.preventDefault();if(!sameHotel()||!canEdit||busy.current||conflictBlocksSave||photoBusy||(target.kind==='room'&&!existing))return;
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
@@ -63,7 +105,10 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   }
   if(target.kind==='room'&&metadataDraft)Object.assign(errors,validateRoomMetadata(metadata));
   if(Object.keys(errors).length){setFieldErrors(errors);return;}
-  setSaving(true);
+  const newPrice=parseNightlyMinor(basePrice);
+  const rateUpdate=target.kind==='room_type'&&canEditRate&&target.record.baseRateId&&expectedPrice!=null&&(rateConflict==='review'||newPrice!==expectedPrice)
+   ?{baseRateId:target.record.baseRateId,baseNightlyMinor:newPrice,expectedNightlyMinor:expectedPrice}:undefined;
+  busy.current=true;setSaving(true);
   try{
    if(target.kind==='room_type'){
     await updateLiveRoomType(target.record.id,{
@@ -71,7 +116,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      ...(Number(capacity)!==target.record.maxOccupancy?{maxOccupancy:Number(capacity)}:{}),
      ...(roomKind!==(target.record.roomKind??'private')?{roomKind}:{}),
      ...(canInitializeRate?{baseNightlyMinor:parseNightlyMinor(basePrice)}:{}),
-     ...(canEditRate&&target.record.baseRateId&&target.record.baseNightlyMinor!=null&&parseNightlyMinor(basePrice)!==target.record.baseNightlyMinor?{baseRateId:target.record.baseRateId,baseNightlyMinor:parseNightlyMinor(basePrice),expectedNightlyMinor:target.record.baseNightlyMinor}:{}),
+     ...rateUpdate,
      ...(photo!==undefined?{photo}:{}),
     });
    }else{
@@ -82,6 +127,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      ...(metadataDraft?{notes:metadata.notes.trim()||null,areaSqm:metadata.area===''?null:Number(metadata.area),color:metadata.color||null,...(bedsTouched?{bedNamingStrategy:metadata.strategy,bedNames}:{})}:{}),
     });
    }
+   if(!sameHotel())return;
    await Promise.all([
     queryClient.invalidateQueries({queryKey:['live-catalog']}),
     queryClient.invalidateQueries({queryKey:['live','room-calendar',hotelId]}),
@@ -91,13 +137,17 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
     queryClient.invalidateQueries({queryKey:['live-rooms']}),
     queryClient.invalidateQueries({queryKey:['catalog-audit']}),
    ]);
-   onSaved();
+   if(sameHotel())onSaved();
   }catch(caught){
-   if(caught instanceof ApiError){
+   if(!sameHotel())return;
+   if(caught instanceof ApiError&&caught.status===409&&(rateUpdate||canInitializeRate)){
+    setReviewed(false);setRateConflict(rateUpdate?'refresh':'blocked');
+    setError(rateUpdate?'The base rate changed. Refresh the current rate to review your draft.':'The base rate changed. Close this form and reopen the room type.');
+   }else if(caught instanceof ApiError){
     setFieldErrors(caught.fieldErrors??{});
     setError(caught.status===403?'Administrator permission is required.':Object.keys(caught.fieldErrors??{}).length?'':caught.message);
    }else setError(caught instanceof Error?caught.message:'Could not update the catalogue.');
-  }finally{setSaving(false);}
+  }finally{busy.current=false;if(mounted.current)setSaving(false);}
  }
  if(!canEdit)return null;
  return <div className="guest-modal-backdrop" role="presentation"><section className={target.kind==='room'?'guest-modal room-catalog-modal':'guest-modal'} role="dialog" aria-modal="true" aria-labelledby="catalog-edit-title">
@@ -108,7 +158,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   <form onSubmit={e=>void save(e)}>
    <div className="guest-fields">
     {target.kind==='room_type'?<>
-     <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} maxOccupancy={capacity} onMaxOccupancy={setCapacity} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))} disabled={saving}/>
+     <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} maxOccupancy={capacity} onMaxOccupancy={setCapacity} basePrice={basePrice} onBasePrice={value=>{setBasePrice(value);setReviewed(false);}} showPrice={Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))} disabled={saving}/>
     </>:<>
      <label>Room number<input required maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={saving}/></label>
      <label className="room-meta-full">Room type<select value={roomTypeId} disabled={saving} onChange={e=>setRoomTypeId(e.target.value)}>
@@ -126,8 +176,13 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
    {Object.entries(fieldErrors).flatMap(([field,values])=>values.map((message,index)=>
     <p key={field+'-'+index} role="alert" className="catalog-field-error">{field}: {message}</p>))}
    {error&&<p role="alert" className="auth-error">{error}</p>}
+   {rateConflict==='refresh'&&<button type="button" className="btn-inline" disabled={refreshing||!canEditRate} onClick={()=>void refreshRate()}>{refreshing?'Refreshing…':'Refresh current rate'}</button>}
+   {rateConflict==='review'&&currentPrice!==null&&<div>
+    <p role="status">Current nightly price: PHP {(currentPrice/100).toFixed(2)}. Your draft: PHP {basePrice}.</p>
+    <label><input type="checkbox" checked={reviewed} disabled={saving} onChange={e=>setReviewed(e.target.checked)}/>I reviewed the current nightly price.</label>
+   </div>}
    <div className="guest-modal-actions"><button type="button" className="btn-inline" disabled={saving} onClick={onClose}>Cancel</button>
-    <button type="submit" className="btn-primary" disabled={saving||photoBusy||(target.kind==='room'&&!existing)}><Pencil size={15}/>{saving?'Saving…':'Save changes'}</button></div>
+    <button type="submit" className="btn-primary" disabled={saving||refreshing||conflictBlocksSave||photoBusy||(target.kind==='room'&&!existing)}><Pencil size={15}/>{saving?'Saving…':'Save changes'}</button></div>
   </form>
   <div className="catalog-audit-section">
    {admin&&<button type="button" className="btn-inline" onClick={()=>setShowHistory(!showHistory)}><History size={15}/>{showHistory?'Hide history':'View edit history'}</button>}

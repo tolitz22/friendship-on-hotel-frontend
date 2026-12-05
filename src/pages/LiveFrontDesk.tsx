@@ -1,5 +1,5 @@
 import {WebsiteRequestSummary} from '../components/WebsiteRequestSummary';
-import {StayExtensionModal} from '../components/StayExtensionModal';
+import {StayExtensionModal} from '../features/reservations/components/StayExtensionModal';
 import {useEffect,useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {useQueryClient} from '@tanstack/react-query';

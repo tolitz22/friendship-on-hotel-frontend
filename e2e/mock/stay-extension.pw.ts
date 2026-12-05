@@ -54,6 +54,9 @@ test('refreshes the checkout bill before staff can dismiss a saved extension',as
  await refresh;
  try{
   await expect(dialog.getByRole('button',{name:'Done',exact:true})).toBeHidden();
+  await expect(dialog.getByText('Refreshing the guest bill and stay details…')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
  }finally{
   releaseBill();
  }

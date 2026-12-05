@@ -80,8 +80,17 @@ Local validation on Node 22 passed typecheck, production build, 549 unit tests, 
 - Escape closes the idle picker and restores focus to its trigger. A pending assignment or transfer keeps the picker open.
 - Desktop and mobile mock browser coverage exercises the suggested-room shortcut, 409 conflict recovery, unavailable rooms, transfer confirmation, and denied transfer permission.
 
-Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 180 mock browser tests with 58 project-specific skips. Exact-commit GitHub Actions results are attached to the [room picker change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/BookingRoomPicker.tsx).
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 180 mock browser tests with 58 project-specific skips. All four push workflows passed on [`88917d5`](https://github.com/tolitz22/friendship-on-hotel-frontend/commit/88917d51ad31e5f45349d358d7f5b649b831aadb), including the [desktop and mobile browser job](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47522816504).
+
+### Stay-date changes and extensions
+
+- `src/features/reservations/components/StayAmendmentDialog.tsx` owns the draft dates, preview, and price comparison. The shared booking operations page retains the manager permission, operation lock, mutation paths, and record refresh.
+- `src/features/reservations/components/StayExtensionModal.tsx` provides the existing extension workflow to Front Desk and shared booking details. The previous shared component import remains a compatibility entry point.
+- Escape stays within the active dialog. The extension stays open while its confirmation and billing refresh are pending.
+- Mock browser coverage checks review fingerprint invalidation when dates change, closed-period blocking, the unpriced save path, and the guest bill refresh after an extension.
+
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 186 mock browser tests with 58 project-specific skips. Exact-commit GitHub Actions results are attached to the [stay amendment change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/StayAmendmentDialog.tsx).
 
 ### Next Bookings slice
 
-Assess stay-date changes and extensions. Map the existing amendment preview and save paths and the shared stay extension modal before extracting the next component. Keep pricing review, availability checks, and billing refresh in scope for verification.
+Assess the arrival and check-in dialog. Verify readiness enforcement, room assignment, guest identity confirmation, and permission checks across the existing entry points before extracting the dialog.

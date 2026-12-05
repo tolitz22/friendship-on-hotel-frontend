@@ -13,12 +13,22 @@ async function setup(
     allowed = true,
     finance = false,
     checkInResponse,
+    releaseAction,
+    releaseAllowed = true,
+    releaseEligible = true,
+    releaseResponse,
+    releaseConflict = false,
   }: {
     roomAssigned?: boolean;
     ready?: boolean;
     allowed?: boolean;
     finance?: boolean;
     checkInResponse?: Promise<void>;
+    releaseAction?: 'cancel-direct' | 'no-show';
+    releaseAllowed?: boolean;
+    releaseEligible?: boolean;
+    releaseResponse?: Promise<void>;
+    releaseConflict?: boolean;
   } = {},
 ) {
   const assignedRoomId = roomAssigned ? '11' : null;
@@ -38,6 +48,12 @@ async function setup(
 
     if (method !== 'GET') {
       writes.push({ method, path });
+      if (releaseAction && path === '/hotels/1/bookings/21/' + releaseAction && method === 'POST' && releaseAllowed) {
+        await releaseResponse;
+        if (releaseConflict) return reply({ message: 'Resolve the booking finances first.' }, 409);
+        status = releaseAction === 'cancel-direct' ? 'cancelled' : 'no_show';
+        return reply({ data: { id: guest.id, status, financialReviewRequired: false } });
+      }
       if (path !== '/hotels/1/bookings/21/check-in' || method !== 'POST' || !allowed || !ready || !roomAssigned) {
         return reply({ message: 'Outside permitted fixture writes' }, 403);
       }
@@ -62,6 +78,7 @@ async function setup(
                 'booking.assign_room',
                 ...(allowed ? ['booking.check_in'] : []),
                 ...(finance ? ['finance.read', 'finance.collect'] : []),
+                ...(releaseAction && releaseAllowed ? [releaseAction === 'cancel-direct' ? 'booking.cancel' : 'booking.no_show'] : []),
               ],
             },
           ],
@@ -81,6 +98,7 @@ async function setup(
           checkIn,
           checkOut,
           lifecycleState: status,
+          ...(releaseAction === 'no-show' ? { noShowEligibleAt: releaseEligible ? '2026-12-09T03:00:00Z' : '2026-12-10T03:00:00Z' } : {}),
         },
       });
     }
@@ -264,5 +282,71 @@ test('arrival payment shows the balance and Escape returns to check-in', async (
   await expect(payment).toBeHidden();
   await expect(dialog).toBeVisible();
   await expect(trigger).toBeFocused();
+  expect(writes).toEqual([]);
+});
+
+
+for (const action of ['cancel-direct', 'no-show'] as const) {
+  const isCancel = action === 'cancel-direct';
+  const option = isCancel ? 'Cancelled' : 'No show';
+  const dialogName = isCancel ? 'Cancel booking?' : 'Confirm no-show';
+  const confirm = isCancel ? 'Cancel booking' : 'Confirm no-show';
+
+  test(`${action} preserves the booking dialog and prevents repeated writes`, async ({ page }) => {
+    let finish!: () => void;
+    const releaseResponse = new Promise<void>(resolve => { finish = resolve; });
+    const { writes, observedStatuses } = await setup(page, { releaseAction: action, releaseResponse });
+    await page.goto(bookingUrl);
+    const details = booking(page);
+    const dialog = page.getByRole('dialog', { name: dialogName, exact: true });
+    await details.getByRole('button', { name: /^Booking status:/ }).click();
+    await details.getByRole('button', { name: option, exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(details).toBeVisible();
+    expect(writes).toEqual([]);
+    await details.getByRole('button', { name: /^Booking status:/ }).click();
+    await details.getByRole('button', { name: option, exact: true }).click();
+    await dialog.getByRole('button', { name: confirm, exact: true }).click();
+    try {
+      await expect(dialog.getByRole('button', { name: isCancel ? 'Cancelling…' : 'Saving…' })).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeVisible();
+      await expect.poll(() => writes).toEqual([{ method: 'POST', path: '/hotels/1/bookings/21/' + action }]);
+    } finally {
+      finish();
+    }
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => observedStatuses.at(-1)).toBe(isCancel ? 'cancelled' : 'no_show');
+  });
+
+  test(`${action} keeps a conflict visible without changing status`, async ({ page }) => {
+    const { writes, observedStatuses } = await setup(page, { releaseAction: action, releaseConflict: true });
+    await page.goto(bookingUrl);
+    await booking(page).getByRole('button', { name: /^Booking status:/ }).click();
+    await booking(page).getByRole('button', { name: option, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: dialogName, exact: true });
+    await dialog.getByRole('button', { name: confirm, exact: true }).click();
+    await expect(dialog.getByRole('alert')).toContainText('Resolve the booking finances first.');
+    await expect(dialog).toBeVisible();
+    expect(writes).toEqual([{ method: 'POST', path: '/hotels/1/bookings/21/' + action }]);
+    expect(observedStatuses.at(-1)).toBe('confirmed');
+  });
+
+  test(`${action} is not offered without its permission`, async ({ page }) => {
+    const { writes } = await setup(page, { releaseAction: action, releaseAllowed: false });
+    await page.goto(bookingUrl);
+    await booking(page).getByRole('button', { name: /^Booking status:/ }).click();
+    await expect(booking(page).getByRole('button', { name: option, exact: true })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+}
+
+test('no-show is disabled before the hotel eligibility cutoff', async ({ page }) => {
+  const { writes } = await setup(page, { releaseAction: 'no-show', releaseEligible: false });
+  await page.goto(bookingUrl);
+  await booking(page).getByRole('button', { name: /^Booking status:/ }).click();
+  await expect(booking(page).getByRole('button', { name: 'No show', exact: true })).toBeDisabled();
   expect(writes).toEqual([]);
 });

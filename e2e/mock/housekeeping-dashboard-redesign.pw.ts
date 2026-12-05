@@ -13,7 +13,7 @@ for(const width of [320,390,430,768,1280]){
   await page.route('**/api/v1/**',async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
    if(route.request().method()!=='GET'){writes++;return route.fulfill({status:400,json:{message:'Read-only layout fixture'}});}
-   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Demo cleaner',email:'cleaner@example.test',hotels:[{id:'1',name:'Demo hotel',role:'housekeeping',permissions:['housekeeping.assigned','occupancy.read','occupancy.observe']}]}}});
+   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Demo cleaner',email:'cleaner@example.test',hotels:[{id:'1',name:'Demo hotel',role:'housekeeping',permissions:['dashboard.housekeeping','housekeeping.read','housekeeping.assigned','rooms.read','maintenance.read','lost_found.read','occupancy.read','occupancy.observe']}]}}});
    if(path.endsWith('/housekeeping/dashboard'))return route.fulfill({json:{data:{hotelId:'1',userId:'2',hotelDate:'2026-11-27',summary:{todo:1,inProgress:1,urgentRooms:1,completedToday:1},activeTotal:2,tasks:[next,ongoing]}}});
    if(path.endsWith('/housekeeping-tasks'))return route.fulfill({json:{data:[inspection],meta:{page:1,perPage:5,total:1,totalPages:1,determinesRoomReadiness:false,pendingInspectionCount:1}}});
    if(path.endsWith('/housekeeping/notifications'))return route.fulfill({json:{data:{hotelId:'1',notifications:[],hasMore:false}}});

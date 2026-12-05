@@ -45,7 +45,7 @@ async function mockComplimentary(page:Page){
 test('shows waived value separately, cancelled authorizations and extension approvers with pagination',async({page})=>{
  const fixture=await mockComplimentary(page);
  await page.goto('http://127.0.0.1:5174/reports');
- await page.getByRole('button',{name:'Booking channels',exact:true}).click();
+ await page.getByRole('button',{name:'View Booking channel analytics report',exact:true}).click();
  const audit=page.getByRole('region',{name:'Complimentary authorization history'});
  await expect(page.getByText('Scheduled complimentary room nights',{exact:true})).toBeVisible();
  await expect(audit.getByRole('row',{name:/COMP-QA-1/})).toContainText('Original Approver');
@@ -70,7 +70,7 @@ test('handles an older backend without displaying invented complimentary totals'
  const fixture=await mockComplimentary(page);
  fixture.legacy();
  await page.goto('http://127.0.0.1:5174/reports');
- await page.getByRole('button',{name:'Booking channels',exact:true}).click();
+ await page.getByRole('button',{name:'View Booking channel analytics report',exact:true}).click();
  await expect(page.getByText('Complimentary reporting is unavailable on the connected backend.')).toBeVisible();
  await expect(page.getByRole('region',{name:'Complimentary authorization history'})).toHaveCount(0);
 });

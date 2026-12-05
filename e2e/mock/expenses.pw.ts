@@ -1,7 +1,8 @@
 import {expect,test} from '@playwright/test';
 import type {Page} from '@playwright/test';
 
-const base='http://127.0.0.1:5174';
+// These cases explicitly exercise the optional enabled drawer mode.
+const base='http://127.0.0.1:5176';
 async function session(page:Page){
  await page.addInitScript(()=>{
   sessionStorage.setItem('foh.staff.bearer.v1','expense-fixture');
@@ -184,4 +185,23 @@ test('records a paid hotel-card expense without loading a cashier shift',async({
  await expect(page.getByRole('region',{name:'Expense voucher'})).toContainText('CARD-123');
  expect(payload).toMatchObject({amountMinor:35000,paymentSource:'hotel_card',paymentReference:'CARD-123'});
  expect(drawerRequests).toBe(0);
+});
+
+// Default operational mode must not expose drawer-only controls.
+test('shift-free mode hides drawer expense options and cashier workspace',async({page})=>{
+ await session(page);
+ await page.route('**/api/v1/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'1',name:'QA manager',email:'qa@example.test',hotels:[{id:'1',name:'QA hotel',role:'admin'}]}}});
+  if(path.endsWith('/expenses'))return route.fulfill({json:{data:[],meta:{page:1,perPage:20,total:0,totalPages:0},postingEnabled:true,summary:{businessDate:'2026-11-24',monthExpenseMinor:0,pendingReviewCount:0,flaggedCount:0,supplierBalancesSupported:false}}});
+  return route.fulfill({status:404,json:{message:'Outside isolated shift-free fixture'}});
+ });
+ await page.goto('http://127.0.0.1:5174/expenses');
+ await page.getByRole('button',{name:'Record expense',exact:true}).click();
+ const chooser=page.getByRole('dialog',{name:'How was this expense paid?'});
+ await expect(chooser).toBeVisible();
+ await expect(chooser.getByRole('button',{name:'Front-desk drawer paid'})).toHaveCount(0);
+ await expect(chooser.getByRole('button',{name:'Hotel bank account or card paid'})).toBeVisible();
+ await page.goto('http://127.0.0.1:5174/cashier-shifts');
+ await expect(page).toHaveURL('http://127.0.0.1:5174/');
 });

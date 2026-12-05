@@ -12,7 +12,7 @@ test.beforeEach(async({page})=>{
  });
 });
 
-function employee(permissions=['housekeeping.assigned','occupancy.read','occupancy.observe']){
+function employee(permissions=['housekeeping.read','housekeeping.assigned','maintenance.read','occupancy.read','occupancy.observe']){
  return {data:{id:'2',name:'Demo Housekeeper',email:'housekeeping@example.test',hotels:[{id:'1',name:'Synthetic Hotel',role:'housekeeping',permissions}]}};
 }
 

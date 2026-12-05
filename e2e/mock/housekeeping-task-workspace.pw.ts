@@ -90,7 +90,7 @@ async function interceptHotel(page: Page, allowed = true) {
    return json({ message: 'Unexpected write in fixture' }, 400);
   }
   if (path.endsWith('/auth/me')) return json({ data: { id: '2', name: 'Demo Cleaner', email: 'demo@example.test',
-   hotels: [{ id: '1', name: 'Synthetic QA Hotel', role: 'housekeeping', permissions: allowed ? ['housekeeping.assigned'] : [] }] } });
+   hotels: [{ id: '1', name: 'Synthetic QA Hotel', role: 'housekeeping', permissions: allowed ? ['housekeeping.read','housekeeping.assigned','maintenance.read','lost_found.read'] : ['housekeeping.read'] }] } });
   if (path.endsWith('/housekeeping/notifications')) return json({ data: { hotelId: '1', notifications: [], hasMore: false } });
   if (path.endsWith('/housekeeping/my-assignments')) return json({ data: [], meta: {
    limitedTo: 5, inAppPollingOnly: true, externalNotificationsConfigured: false,

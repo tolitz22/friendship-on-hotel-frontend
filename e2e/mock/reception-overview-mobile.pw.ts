@@ -10,7 +10,7 @@ for(const width of [320,390,430,1280]){
   await page.route('**/api/v1/**',async route=>{
    const url=new URL(route.request().url()),path=url.pathname;
    if(route.request().method()!=='GET'){writes++;return route.fulfill({status:400,json:{message:'Read-only fixture'}});}
-   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Receptionist',email:'desk@example.test',hotels:[{id:'1',name:'Demo Hotel',role:'front_desk',permissions:['reservation.read','booking.create','booking.check_in','booking.check_out','guest.read','finance.read']}]}}});
+   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Receptionist',email:'desk@example.test',hotels:[{id:'1',name:'Demo Hotel',role:'front_desk',permissions:['reservation.read','rooms.read','dashboard.occupancy','dashboard.arrivals','dashboard.departures','dashboard.alerts','dashboard.quick_actions','booking.create','booking.check_in','booking.check_out','booking.extend','guest.read','finance.read']}]}}});
    if(path.endsWith('/hotels/1'))return route.fulfill({json:{data:{id:'1',name:'Demo Hotel',timeZone:'Asia/Manila',currency:'PHP'}}});
    if(path.endsWith('/rooms/rack'))return route.fulfill({json:{data:{hotelId:'1',hotelDate:date,enforcedAtCheckIn:true,allowedActions:{completeInspection:false},rooms:[],arrivals:[],summary:{totalRooms:30,pmsOccupiedRooms:18,pmsVacantRooms:12,arrivalsToday:6,departuresToday:4,roomsNeedingCleaning:1,legacyPendingInspections:0,activelyBlockedRooms:0}},meta:{page:1,perPage:1,total:30,totalPages:30,snapshotOnly:true,availabilityGuaranteed:false,physicalOccupancyVerified:false,financialSettlementVerified:false}}});
    if(path.endsWith('/front-desk/manifest')){

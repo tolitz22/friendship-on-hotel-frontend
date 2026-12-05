@@ -3,7 +3,8 @@ import {expect,test} from '@playwright/test';
 const businessDate='2026-11-24';
 const hotelDate='2026-11-26';
 
-test('Daily Closing starts on the financial date and links to actionable blockers',async({page})=>{
+for(const drawerEnabled of [false,true]){
+test('Daily Closing starts on the financial date and links to actionable blockers (drawer '+(drawerEnabled?'enabled':'disabled')+')',async({page})=>{
  await page.addInitScript(()=>{
   sessionStorage.setItem('foh.staff.bearer.v1','daily-closing-fixture');
   sessionStorage.setItem('foh.staff.hotel.v1','1');
@@ -26,8 +27,8 @@ test('Daily Closing starts on the financial date and links to actionable blocker
   if(url.pathname.endsWith('/finance/business-day'))return route.fulfill({json:{data:{
    businessDate:closed?'2026-11-25':businessDate,nextBusinessDate:closed?hotelDate:'2026-11-25',
    status:'open',version:closed?2:1,journalCount:closed?0:2,
-   invalidJournalCount:0,nightAuditReview:null,openShiftIds:ready?[]:['2'],
-   blockers:ready?[]:['An open cashier shift must be counted.','2 no-show financial integrity issue(s) must be resolved before closing.'],canClose:ready&&!closed,readinessIsAdvisory:true,
+   invalidJournalCount:0,nightAuditReview:null,openShiftIds:ready||!drawerEnabled?[]:['2'],
+   blockers:ready?[]:[...(drawerEnabled?['An open cashier shift must be counted.']:[]),'2 no-show financial integrity issue(s) must be resolved before closing.'],canClose:ready&&!closed,readinessIsAdvisory:true,
    noShowIntegrity:{scope:'current_no_show_carry_forward',businessDate:closed?'2026-11-25':businessDate,
     scannedBookingCount:2,scannedJournalCount:4,integrityValid:ready,readOnly:true,
     issues:ready?[]:[{reason:'ledger_not_reconciled',bookingId:'102',details:[{reason:'missing_journal',kind:'refund',reference:'refund-evidence-42'}]},
@@ -37,25 +38,27 @@ test('Daily Closing starts on the financial date and links to actionable blocker
    hotelId:'1',businessDate:url.searchParams.get('date'),hotelDate,currency:'PHP',roomCount:0,
    scheduledRoomNights:0,currentCheckedInOnScheduledDate:0,pricedRoomNights:0,postedRoomChargesMinor:0,
    missingNightEntries:[],duplicateNightEntries:[],unpricedBookings:[],
-   openCashierShifts:1,unreconciledCashierShifts:0,pendingPaymentEvidence:1,
+   openCashierShifts:drawerEnabled?1:0,unreconciledCashierShifts:0,pendingPaymentEvidence:1,
    issues:['There is unreviewed payment evidence.'],preflightClear:false,
    roomEntriesAlreadyPostedAtBooking:true,financialDayClosed:false,bankOrGatewayVerified:false,
    historicalOccupancyVerified:false,taxesCalculated:false,
   }}});
   return route.fulfill({status:404,json:{message:'Outside fixture'}});
  });
- await page.goto('http://127.0.0.1:5174/night-audit');
+ await page.goto('http://127.0.0.1:'+(drawerEnabled?'5176':'5174')+'/night-audit');
  const date=page.getByLabel('Date to review');
  await expect(date).toHaveValue(businessDate);
  const evidenceLinks=page.getByRole('link',{name:'Review payment evidence',exact:true});
  await expect(evidenceLinks.first()).toBeVisible();
  for(const link of await evidenceLinks.all())await expect(link).toHaveAttribute('href','/operational-exceptions');
- await expect(page.getByRole('link',{name:'Open cashier shift #2'})).toHaveAttribute('href',/shift=/);
- await page.getByRole('link',{name:'Open cashier shift #2'}).click();
- const drawer=page.getByRole('region',{name:'Selected cashier shift'});
- await expect(drawer.getByRole('heading',{name:'Cash shift #2'})).toBeVisible();
- await expect(drawer).not.toContainText('FROM GUEST BILLING');
- await page.goBack();
+ if(drawerEnabled){
+  await expect(page.getByRole('link',{name:'Open cashier shift #2'})).toHaveAttribute('href',/shift=/);
+  await page.getByRole('link',{name:'Open cashier shift #2'}).click();
+  const drawer=page.getByRole('region',{name:'Selected cashier shift'});
+  await expect(drawer.getByRole('heading',{name:'Cash shift #2'})).toBeVisible();
+  await expect(drawer).not.toContainText('FROM GUEST BILLING');
+  await page.goBack();
+ }else await expect(page.getByRole('link',{name:'Open cashier shift #2'})).toHaveCount(0);
  await expect(date).toHaveValue(businessDate);
  await page.getByRole('button',{name:'Review yesterday'}).click();
  await expect(date).toHaveValue('2026-11-25');
@@ -63,7 +66,8 @@ test('Daily Closing starts on the financial date and links to actionable blocker
  await expect(closePanel.getByRole('link',{name:'Open cashier shift #2'})).toHaveCount(0);
  await closePanel.getByRole('button',{name:'Review current business date'}).click();
  await expect(date).toHaveValue(businessDate);
- await expect(closePanel.getByRole('link',{name:'Open cashier shift #2'})).toBeVisible();
+ if(drawerEnabled)await expect(closePanel.getByRole('link',{name:'Open cashier shift #2'})).toBeVisible();
+ else await expect(closePanel.getByRole('link',{name:'Open cashier shift #2'})).toHaveCount(0);
  const integrity=closePanel.getByRole('region',{name:'No-show financial integrity'});
  const bookingLink=integrity.getByRole('link',{name:'Open guest account #102'});
  await expect(bookingLink).toBeVisible();
@@ -86,3 +90,4 @@ test('Daily Closing starts on the financial date and links to actionable blocker
  await closePanel.getByRole('button',{name:'Review current business date'}).click();
  await expect(date).toHaveValue('2026-11-25');
 });
+}

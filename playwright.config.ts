@@ -34,12 +34,19 @@ export default defineConfig({
   command:'npm run dev -- --host 127.0.0.1 --port 5174 --strictPort',
   url:'http://127.0.0.1:5174/',
   reuseExistingServer:false,
-  env:{VITE_DATA_SOURCE:'api',VITE_AUTH_MODE:'bearer',VITE_API_URL:'http://127.0.0.1:5174/api/v1'},
+  env:{VITE_DATA_SOURCE:'api',VITE_AUTH_MODE:'bearer',VITE_API_URL:'http://127.0.0.1:5174/api/v1',VITE_CASHIER_SHIFTS_ENABLED:'false'},
  },{
   command:'npm run dev -- --host 127.0.0.1 --port 5175 --strictPort',
   url:'http://127.0.0.1:5175/',
   reuseExistingServer:false,
   timeout:60_000,
   env:{VITE_DATA_SOURCE:'api',VITE_AUTH_MODE:'bearer',VITE_API_URL:'http://127.0.0.1:5175/api/v1',VITE_STAFF_REALTIME_KEY:'qa-key',VITE_STAFF_REALTIME_WS_URL:'wss://realtime.example.test',VITE_PUSH_PUBLIC_KEY:'qa-prompt-key'},
+ },{
+  // Dedicated intercepted API server for the optional legacy drawer workflows.
+  command:'npm run dev -- --host 127.0.0.1 --port 5176 --strictPort',
+  url:'http://127.0.0.1:5176/',
+  reuseExistingServer:false,
+  timeout:60_000,
+  env:{VITE_DATA_SOURCE:'api',VITE_AUTH_MODE:'bearer',VITE_API_URL:'http://127.0.0.1:5176/api/v1',VITE_CASHIER_SHIFTS_ENABLED:'true'},
  }],
 });

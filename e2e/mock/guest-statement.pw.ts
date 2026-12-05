@@ -29,6 +29,10 @@ test('guest statement shows the pending transfer and applied amount on screen an
  const paymentHub=page.getByRole('region',{name:'Front desk payment and checkout'});
  await expect(paymentHub.getByRole('button',{name:'Confirm recorded payment'})).toHaveClass('btn-primary');
  await expect(paymentHub.getByRole('button',{name:/Record additional payment/})).toHaveClass('rr-secondary-action');
+ // The payment-specific deep link intentionally opens the review dialog.
+ await expect(page.getByRole('button',{name:'Close payment review'})).toBeVisible();
+ await page.getByRole('button',{name:'Close payment review'}).click();
+ await expect(page.getByRole('button',{name:'Close payment review'})).toHaveCount(0);
  await page.getByText('View itemized bill and payment history',{exact:true}).click();
  const statement=page.getByLabel('Printable guest checkout statement');
  for(const media of ['screen','print'] as const){

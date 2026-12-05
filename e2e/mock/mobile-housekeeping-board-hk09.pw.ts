@@ -9,7 +9,7 @@ for(const width of [320,390,430,760,1440]){
   let rackRequests=0;
   await page.route('**/api/v1/**',async route=>{
    const path=new URL(route.request().url()).pathname;
-   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Demo cleaner',email:'cleaner@example.test',hotels:[{id:'1',name:'Demo hotel',role:'housekeeping',permissions:['housekeeping.assigned','occupancy.read','occupancy.observe']}]}}});
+   if(path.endsWith('/auth/me'))return route.fulfill({json:{data:{id:'2',name:'Demo cleaner',email:'cleaner@example.test',hotels:[{id:'1',name:'Demo hotel',role:'housekeeping',permissions:['housekeeping.read','housekeeping.assigned','rooms.read','occupancy.read','occupancy.observe']}]}}});
    if(path.endsWith('/housekeeping/room-board'))return route.fulfill({json:{data:{hotelId:'1',userId:'2',hotelDate:'2026-11-27',rooms:[room,{...room,roomId:'2',roomNumber:'302',floor:3,stage:'ready',arrivalToday:true,task:null}]},meta:{total:2,snapshotOnly:true,physicalOccupancyVerified:false}}});
    if(path.endsWith('/housekeeping/notifications'))return route.fulfill({json:{data:{hotelId:'1',notifications:[],hasMore:false}}});
    if(path.endsWith('/rooms/rack'))rackRequests++;

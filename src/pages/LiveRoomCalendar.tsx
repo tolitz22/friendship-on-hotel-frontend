@@ -4,7 +4,7 @@ import type {CSSProperties,MouseEvent,KeyboardEvent as ReactKeyboardEvent} from 
 import {createPortal} from 'react-dom';
 import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
-import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle,Lock,Unlock} from 'lucide-react';
+import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle,Lock,Unlock,MoreHorizontal} from 'lucide-react';
 import {useRoomCalendar,type RoomCalendarData} from '../api/liveRoomCalendar';
 import {previewStayAmendment,savePricedAmendment,canSavePricedAmendment,type AmendmentPreview,type AmendmentPricingMode,previewGroupMove,saveGroupMove,canSaveGroupMove,type GroupMoveReview} from '../api/stayAmendmentPreview';
 import {readSession,hotelPath} from '../api/session';
@@ -101,8 +101,8 @@ export function LiveRoomCalendar(){
   event.preventDefault();
   const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();
   contextTrigger.current=trigger;
-  const x='clientX' in event&&event.clientX?event.clientX:rect.left;
-  const y='clientY' in event&&event.clientY?event.clientY:rect.bottom;
+  const x=event.type==='contextmenu'&&'clientX' in event&&event.clientX?event.clientX:rect.left;
+  const y=event.type==='contextmenu'&&'clientY' in event&&event.clientY?event.clientY:rect.bottom;
   setContextMenu({hotelId,room,day,bookingId,blockId,allowMove,x:Math.max(8,Math.min(x,window.innerWidth-232)),y:Math.max(8,Math.min(y,window.innerHeight-180))});
  }
  function closeContextMenu(restore=true){setContextMenu(null);if(restore)contextTrigger.current?.focus();}
@@ -292,6 +292,7 @@ export function LiveRoomCalendar(){
  const menuVacant=!!contextMenu&&!!data&&!contextMenu.bookingId&&!contextMenu.blockId&&contextMenu.day>=today&&!roomHasConflict(contextMenu.room.id,contextMenu.day,addDays(contextMenu.day,1),data.bookings,data.blocks);
  return <>
   {contextMenu&&contextMenu.hotelId===hotelId&&createPortal(<div ref={contextDialog} role="group" aria-label="Calendar actions" className="lrc-context-menu" style={{position:'fixed',left:contextMenu.x,top:contextMenu.y,zIndex:10000,width:224,maxWidth:'calc(100vw - 16px)',maxHeight:'calc(100dvh - 16px)',overflowY:'auto',background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderRadius:8,padding:6,boxShadow:'0 8px 24px rgba(0,0,0,.18)',display:'grid',gap:4}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setContextMenu(null);}}>
+   <div className="lrc-context-heading"><strong>Room {contextMenu.room.number}</strong><small>{dayText(contextMenu.day,{month:'short',day:'numeric',year:'numeric'})}</small></div>
    <button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day,undefined,menuBooking?.id);}}>{menuBooking?'View booking':menuBlock?'View room block':'View room schedule'}</button>
    {menuVacant&&<button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day);}}>Choose booking dates</button>}
    {menuVacant&&canBlock&&<button type="button" className="btn-inline" onClick={()=>{if(!hotelId||blockLock.current)return;lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);setBlockError('');setBlockAction({hotelId,roomId:contextMenu.room.id,roomNumber:contextMenu.room.number,checkIn:contextMenu.day,checkOut:addDays(contextMenu.day,1),reason:''});}}>Block room</button>}
@@ -444,9 +445,10 @@ export function LiveRoomCalendar(){
        <small>{dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small>
        <button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id);}}>View booking <ArrowUpRight size={14}/></button>
        {canExtend&&b.status==='checked_in'&&<button type="button" className="btn-inline" onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,b.id,'extend');}}>Extend stay</button>}
-       {canMoveDates&&b.status==='confirmed'&&<button type="button" className="btn-inline" onClick={event=>openManualMove(b,event.currentTarget)}>Move booking</button>}
+       {canMoveDates&&!overlap&&b.status==='confirmed'&&<button type="button" className="btn-inline" onClick={event=>openManualMove(b,event.currentTarget)}>Move booking</button>}
       </div>)}
-      {blocks.map(b=><div key={b.id} className="lrc-day-record lrc-day-block"><strong>{b.reason}</strong><small>Maintenance block · {dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small></div>)}
+      {blocks.map(b=><div key={b.id} className="lrc-day-record lrc-day-block"><strong>{b.reason}</strong><small>Maintenance block · {dayText(b.checkIn,{month:'short',day:'numeric'})} – {dayText(b.checkOut,{month:'short',day:'numeric'})}</small><button type="button" className="btn-inline lrc-day-action" aria-label={'Actions for room '+room.number+' block'} onClick={event=>openContextMenu(event,room,anchor,undefined,b.id)}><MoreHorizontal size={18}/> Block actions</button></div>)}
+      {!bookings.length&&!blocks.length&&anchor>=today&&canBlock&&<button type="button" className="btn-inline lrc-day-action" onClick={event=>openContextMenu(event,room,anchor)}><MoreHorizontal size={18}/> Room actions</button>}
       <button type="button" className={bookings.length||blocks.length||anchor<today?'btn-inline':'btn-primary'}
        onClick={event=>{lastTriggerRef.current=event.currentTarget;openCell(room,anchor,undefined,shownBookings.length===1&&!overlap?shownBookings[0].id:undefined);}}>
        {bookings.length||blocks.length||anchor<today?'View room schedule':'Choose stay dates'} <ArrowUpRight size={16}/>
@@ -534,6 +536,7 @@ export function LiveRoomCalendar(){
          onPointerCancel={()=>{dragOrigin.current=null;setDragPreview(null);}}
          onClick={event=>{
           if(suppressNextClick.current){suppressNextClick.current=false;return;}
+          if(window.matchMedia('(pointer: coarse)').matches){openContextMenu(event,room,day);return;}
           lastTriggerRef.current=event.currentTarget;openCell(room,day);
          }}>
          {!occupied&&<span aria-hidden="true">+</span>}
@@ -562,6 +565,7 @@ export function LiveRoomCalendar(){
          aria-keyshortcuts={canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'?'M':undefined}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{
+          if(!filtered&&window.matchMedia('(pointer: coarse)').matches){openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);return;}
           lastTriggerRef.current=event.currentTarget;
           openCell(room,visibleDay,undefined,booking?bar.item.id.slice(2):undefined);
          }}>

@@ -62,8 +62,17 @@ The frontend Tax workflow still runs on matching source changes. The backend Tax
 
 Verify period navigation, filters, legend, floor grouping and collapse, bars and tooltips, shared booking details, drag-and-drop, room reassignment, conflict handling, owner/admin-only historical moves, room blocking and release, query feedback, tenant scoping, and keyboard and responsive behavior. Keep mutation tests on fictional local API fixtures.
 
-## Next module
+## Bookings
 
-Bookings is the next candidate. The frontend shares `LiveReservationOperations.tsx` between Bookings and Calendar. Its arrival housekeeping dialog has its own readiness and task queries and can be extracted as the first bounded slice. Verify the booking detail entry points and the selected hotel and room scoping for the readiness dialog before expanding into assignment, stay changes, or checkout.
+### Arrival housekeeping dialog
 
-The backend already places booking operations routes under `routes/api/hotel/` and keeps reservation services under `app/Domain/Reservations/`. The arrival housekeeping extraction can use those contracts as they stand. Assess backend service boundaries separately before scheduling a Laravel code batch.
+- `src/features/reservations/components/ArrivalHousekeepingDialog.tsx` owns the dialog, its readiness and task queries, and refresh controls.
+- `LiveReservationOperations.tsx` retains the existing trigger, hotel and assigned-room inputs, and reset behavior shared by Bookings and Calendar.
+- The native dialog handles Escape locally so the surrounding booking details stay open and focus returns to the room task button.
+- Browser coverage exercises both entry points, loading and retry, rejection of tasks for a different room, property switching with overlapping fixture IDs, and the front-desk view.
+
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 172 mock browser tests. Playwright reported 58 project-specific skips. Exact-commit CI is attached to the [arrival housekeeping dialog change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/ArrivalHousekeepingDialog.tsx).
+
+### Next Bookings slice
+
+Assess the room assignment picker in `LiveReservationOperations.tsx` next. Map the confirmed-booking and occupied-room transfer paths, including permissions, availability conflicts, and the existing refresh behavior, before separating the picker from the operations page. The Laravel booking routes and reservation services already provide the API contracts for these flows.

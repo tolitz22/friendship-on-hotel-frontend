@@ -1,3 +1,4 @@
+import { refreshPaymentQueries } from '../refreshPaymentQueries';
 import {cashierShiftsEnabled} from '../../../lib/cashierFeature';
 import {previewPayment,recordCollection} from '../../../api/consolidatedPayment';
 import type {PaymentPreview,CollectionInput} from '../../../api/consolidatedPayment';
@@ -84,18 +85,7 @@ export function RecordGuestPayment({bookingId,currency,signed,recordedDifference
   setConfirmed(false);setNotice('');setPaymentSaved(false);setError('');
   setDuplicateConfirmed(false);setDuplicateReason('');
  };
- const refresh=()=>{
-  void Promise.all([
-   client.invalidateQueries({queryKey:['live','current-cashier-shift',hotelId]}),
-   client.invalidateQueries({queryKey:['live','cashier-shifts',hotelId]}),
-   client.invalidateQueries({queryKey:['live','settlement-statement',hotelId]}),
-   client.invalidateQueries({queryKey:['live','group-finance',hotelId]}),
-   client.invalidateQueries({queryKey:['live','payment-safety',hotelId,bookingId]}),
-   client.invalidateQueries({queryKey:['live','folio-ledger',hotelId]}),
-   client.invalidateQueries({queryKey:['live','billing-folios',hotelId]}),
-   client.invalidateQueries({queryKey:['live','transactions',hotelId]}),
-  ]).catch(()=>{});
- };
+ const refresh=()=>{void refreshPaymentQueries(client,hotelId).catch(()=>{});};
  async function startShift(){
   if(!hotelId||!allowed||!canOpen||signed||busy||!openingConfirmed||floatMinor===null)return;
   setBusy(true);setError('');setNotice('');setPaymentSaved(false);

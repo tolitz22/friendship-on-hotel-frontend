@@ -122,3 +122,5 @@ Assess the checkout action section. Map the existing departure checklist, early 
 - Settlement statement DTO, query and checkout-block selector are separated from the settlement presentation. The existing query key, API validation, and financial decisions are retained.
 - The room-account guidance now directs multi-room payment collection to the consolidated bill instead of incorrectly claiming collection is disabled. No financial calculation, approval, permissions, payment or refund policy is changed in this candidate.
 - Remaining: break down large settlement/payment components further where warranted, review legacy routine review wording and permissions against protected exception workflows, verify all payment modes and isolated browser/engine suites. Do not mark completed or advance main until validation succeeds. Prior cancellation/no-show CI was still running when reviewed.
+
+- Booking Billing tab now composes `BookingBillingPanel`. Confirmed collections use one hotel-scoped invalidation helper; consolidated submit/preview has a synchronous in-flight guard. Added focused refresh regression tests; execution pending.

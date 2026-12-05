@@ -1,5 +1,6 @@
 import {cashierShiftsEnabled} from '../../../lib/cashierFeature';
-import {useState} from 'react';
+import {useRef,useState} from 'react';
+import {refreshPaymentQueries} from '../refreshPaymentQueries';
 import {useHotelAuth} from '../../../components/AuthProvider';
 import {useQueryClient} from '@tanstack/react-query';
 import {formatBillingMoney,parseBillingAmount} from '../../../api/billing';
@@ -16,19 +17,20 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
  const [preview,setPreview]=useState<PaymentPreview|null>(null);
  const [attempt,setAttempt]=useState<CollectionInput|null>(null);
  const [busy,setBusy]=useState(false);
+ const busyRef=useRef(false);
  const [error,setError]=useState('');
  const [done,setDone]=useState<string|null>(null);
  const minor=parseBillingAmount(amount);
- const lock=(value:boolean)=>{setBusy(value);onBusy(value);};
+ const lock=(value:boolean)=>{busyRef.current=value;setBusy(value);onBusy(value);};
  async function review(){
-  if(!allowed||!minor||minor>outstanding||busy||attempt)return;
+  if(!allowed||!minor||minor>outstanding||busyRef.current||attempt)return;
   lock(true);setError('');setPreview(null);
   try{setPreview(await previewPayment(hotelId,bookingId,minor,currency));}
   catch(e){setError(e instanceof Error?e.message:'Unable to preview payment.');}
   finally{lock(false);}
  }
  async function submit(){
-  if(!allowed||busy||!preview?.data.canCollect||!preview.data.previewFingerprint||!preview.meta.collectionEnabled||done)return;
+  if(!allowed||busyRef.current||!preview?.data.canCollect||!preview.data.previewFingerprint||!preview.meta.collectionEnabled||done)return;
   lock(true);setError('');
   try{
    let input=attempt;
@@ -42,7 +44,7 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
    }
    const result=await recordCollection(hotelId,bookingId,input,preview);
    setDone(result.reference);
-   await Promise.all([client.invalidateQueries({queryKey:['live','billing-folios',hotelId]}),client.invalidateQueries({queryKey:['live','consolidated-bill',hotelId]}),client.invalidateQueries({queryKey:['live','reservation-history',hotelId]})]);
+   await refreshPaymentQueries(client,hotelId);
    onRecorded();
   }catch(e){setError(e instanceof Error?e.message:'Payment response unavailable.');}
   finally{lock(false);}
@@ -53,7 +55,7 @@ export function ConsolidatedPaymentForm({hotelId,bookingId,currency,outstanding,
   {done?<p role="status">Receipt recorded: {done}. Review the refreshed bill before collecting again.</p>:<>
    <p>Outstanding: {formatBillingMoney(outstanding,currency)}</p>
    <label>Amount ({currency}) <input inputMode="decimal" value={amount} disabled={busy||!!attempt} onChange={e=>{setAmount(e.target.value);setPreview(null);}}/></label>
-   <label>Method <select value={method} disabled={busy||!!attempt} onChange={e=>{setMethod(e.target.value as 'cash'|'bank_transfer');setReference('');}}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option></select></label>
+   <label>Method <select value={method} disabled={busy||!!attempt} onChange={e=>{if(e.target.value==='cash'||e.target.value==='bank_transfer')setMethod(e.target.value);setReference('');}}><option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option></select></label>
    <label>{method==='cash'?'Receipt reference (optional)':'Bank transfer reference'} <input value={reference} maxLength={120} disabled={busy||!!attempt} onChange={e=>setReference(e.target.value)}/></label>
    {!attempt&&<button type="button" className="btn-inline" disabled={busy||!minor||minor>outstanding} onClick={()=>void review()}>Review allocation</button>}
    {preview&&<>

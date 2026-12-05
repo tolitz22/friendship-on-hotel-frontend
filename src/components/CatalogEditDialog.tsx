@@ -22,7 +22,6 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const queryClient=useQueryClient();
  const [name,setName]=useState(target.kind==='room_type'?target.record.name:'');
  const [roomKind,setRoomKind]=useState<RoomKind>(target.kind==='room_type'?target.record.roomKind??'private':'private');
- const [baseOccupancy,setBaseOccupancy]=useState(target.kind==='room_type'?String(target.record.baseOccupancy??target.record.maxOccupancy):'');
  const [basePrice,setBasePrice]=useState(target.kind==='room_type'&&target.record.baseNightlyMinor!=null?(target.record.baseNightlyMinor/100).toFixed(2):'');
  const canEditRate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('rates.base_update')===true));
  const canInitializeRate=admin&&target.kind==='room_type'&&target.record.baseRateId===null;
@@ -55,7 +54,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
-   Object.assign(errors,validateRoomTypeFields({name,roomKind,baseOccupancy,maxOccupancy:capacity,basePrice},Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))));
+   Object.assign(errors,validateRoomTypeFields({name,roomKind,maxOccupancy:capacity,basePrice},Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))));
   }else{
    if(number.trim().length===0||number.trim().length>32)errors.number=['Enter a room number of up to 32 characters.'];
    if(!roomTypes.some(t=>t.id===roomTypeId))errors.roomTypeId=['Select a room type in this hotel.'];
@@ -71,7 +70,6 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      ...(name.trim()!==target.record.name?{name:name.trim()}:{}),
      ...(Number(capacity)!==target.record.maxOccupancy?{maxOccupancy:Number(capacity)}:{}),
      ...(roomKind!==(target.record.roomKind??'private')?{roomKind}:{}),
-     ...(Number(baseOccupancy)!==(target.record.baseOccupancy??target.record.maxOccupancy)?{baseOccupancy:Number(baseOccupancy)}:{}),
      ...(canInitializeRate?{baseNightlyMinor:parseNightlyMinor(basePrice)}:{}),
      ...(canEditRate&&target.record.baseRateId&&target.record.baseNightlyMinor!=null&&parseNightlyMinor(basePrice)!==target.record.baseNightlyMinor?{baseRateId:target.record.baseRateId,baseNightlyMinor:parseNightlyMinor(basePrice),expectedNightlyMinor:target.record.baseNightlyMinor}:{}),
      ...(photo!==undefined?{photo}:{}),
@@ -110,7 +108,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   <form onSubmit={e=>void save(e)}>
    <div className="guest-fields">
     {target.kind==='room_type'?<>
-     <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} baseOccupancy={baseOccupancy} onBaseOccupancy={setBaseOccupancy} maxOccupancy={capacity} onMaxOccupancy={setCapacity} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))} disabled={saving}/>
+     <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} maxOccupancy={capacity} onMaxOccupancy={setCapacity} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))} disabled={saving}/>
     </>:<>
      <label>Room number<input required maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={saving}/></label>
      <label className="room-meta-full">Room type<select value={roomTypeId} disabled={saving} onChange={e=>setRoomTypeId(e.target.value)}>

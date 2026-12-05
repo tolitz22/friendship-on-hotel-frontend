@@ -30,7 +30,6 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
  const [name,setName]=useState('');
  const [occupancy,setOccupancy]=useState('2');
  const [roomKind,setRoomKind]=useState<RoomKind>('private');
- const [baseOccupancy,setBaseOccupancy]=useState('2');
  const [basePrice,setBasePrice]=useState('');
  const canCreateRate=!!user?.hotels.some(h=>h.id===hotelId&&h.role==='admin');
  const [number,setNumber]=useState('');
@@ -54,7 +53,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(mode==='type'){
-   Object.assign(errors,validateRoomTypeFields({name,roomKind,baseOccupancy,maxOccupancy:occupancy,basePrice},canCreateRate));
+   Object.assign(errors,validateRoomTypeFields({name,roomKind,maxOccupancy:occupancy,basePrice},canCreateRate));
   }else{
    if(!roomTypeId||!roomTypes.some(type=>type.id===roomTypeId))errors.roomTypeId=['Choose a registered room type.'];
    if(!number.trim()||number.trim().length>32)errors.number=['Enter a room number (1–32 characters).'];
@@ -64,7 +63,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
   if(Object.keys(errors).length){setFieldErrors(errors);return;}
   setPending(true);
   try{
-   if(mode==='type')await createLiveRoomType({name:name.trim(),maxOccupancy:Number(occupancy),roomKind,baseOccupancy:Number(baseOccupancy),...(canCreateRate?{baseNightlyMinor:parseNightlyMinor(basePrice)}:{}),...(photo!==undefined?{photo}:{})});
+   if(mode==='type')await createLiveRoomType({name:name.trim(),maxOccupancy:Number(occupancy),roomKind,...(canCreateRate?{baseNightlyMinor:parseNightlyMinor(basePrice)}:{}),...(photo!==undefined?{photo}:{})});
    else await createLiveRoom({roomTypeId,number:number.trim(),floor:floor.trim()===''?null:Number(floor),notes:metadata.notes.trim()||null,areaSqm:metadata.area===''?null:Number(metadata.area),color:metadata.color||null,bedNamingStrategy:metadata.strategy,bedNames:roomBedNames(metadata)});
    // Refresh every catalogue view. No live cache may retain old counts.
    await Promise.all([
@@ -91,7 +90,7 @@ export function CatalogCreateDialog({mode,roomTypes,onClose,onCreated}:Props){
    <form onSubmit={e=>void submit(e)}>
     <div className="guest-fields">
      {mode==='type'?<>
-      <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} baseOccupancy={baseOccupancy} onBaseOccupancy={setBaseOccupancy} maxOccupancy={occupancy} onMaxOccupancy={setOccupancy} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={canCreateRate} disabled={pending}/>
+      <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} maxOccupancy={occupancy} onMaxOccupancy={setOccupancy} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={canCreateRate} disabled={pending}/>
      </>:<>
        <label>Room name / number<input autoFocus maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={pending} required placeholder="201"/></label>
        <label>Floor (optional)<input type="number" min={0} max={65535} step={1} value={floor} onChange={e=>setFloor(e.target.value)} disabled={pending} placeholder="Unassigned"/></label>

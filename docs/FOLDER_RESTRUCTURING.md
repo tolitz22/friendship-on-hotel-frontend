@@ -71,8 +71,17 @@ Verify period navigation, filters, legend, floor grouping and collapse, bars and
 - The native dialog handles Escape locally so the surrounding booking details stay open and focus returns to the room task button.
 - Browser coverage exercises both entry points, loading and retry, rejection of tasks for a different room, property switching with overlapping fixture IDs, and the front-desk view.
 
-Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 172 mock browser tests. Playwright reported 58 project-specific skips. Exact-commit CI is attached to the [arrival housekeeping dialog change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/ArrivalHousekeepingDialog.tsx).
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 172 mock browser tests. Playwright reported 58 project-specific skips. All four push workflows passed on [`d2a5840`](https://github.com/tolitz22/friendship-on-hotel-frontend/commit/d2a58405b14bcc391b0da3a8d062a6daa8d1447a), including the [desktop and mobile browser job](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47521058444).
+
+### Room assignment and occupied-room transfer
+
+- `src/features/reservations/components/BookingRoomPicker.tsx` owns the dialog, room availability queries, pagination, suggested room selection, and the transfer reason and acknowledgement.
+- `LiveReservationOperations.tsx` retains the existing permission checks, duplicate-write guard, mutation endpoints, and refresh of affected booking, inventory, and housekeeping records.
+- Escape closes the idle picker and restores focus to its trigger. A pending assignment or transfer keeps the picker open.
+- Desktop and mobile mock browser coverage exercises the suggested-room shortcut, 409 conflict recovery, unavailable rooms, transfer confirmation, and denied transfer permission.
+
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 180 mock browser tests with 58 project-specific skips. Exact-commit GitHub Actions results are attached to the [room picker change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/BookingRoomPicker.tsx).
 
 ### Next Bookings slice
 
-Assess the room assignment picker in `LiveReservationOperations.tsx` next. Map the confirmed-booking and occupied-room transfer paths, including permissions, availability conflicts, and the existing refresh behavior, before separating the picker from the operations page. The Laravel booking routes and reservation services already provide the API contracts for these flows.
+Assess stay-date changes and extensions. Map the existing amendment preview and save paths and the shared stay extension modal before extracting the next component. Keep pricing review, availability checks, and billing refresh in scope for verification.

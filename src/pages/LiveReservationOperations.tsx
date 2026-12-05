@@ -15,7 +15,7 @@ import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldC
 import type {LiveRecord} from '../api/liveReservations';
 import {
  allowedOperation,assignLiveRoom,transferLiveRoom,transitionLiveStay,
- useLiveRoomChoices,useLiveReservationHistory,
+ useLiveReservationHistory,
 } from '../api/liveReservationOperations';
 import type {Operation} from '../api/liveReservationOperations';
 import {hotelPath,readSession} from '../api/session';
@@ -31,6 +31,7 @@ import {useReadinessPolicy} from '../api/readinessEnforcementPolicy';
 import {useLiveReadiness} from '../api/liveRoomReadiness';
 import {useBookingTurnover} from '../api/liveBookingTurnover';
 import {ArrivalHousekeepingDialog} from '../features/reservations/components/ArrivalHousekeepingDialog';
+import {BookingRoomPicker,type RoomAssignmentSelection} from '../features/reservations/components/BookingRoomPicker';
 import {useHotelAuth} from '../components/AuthProvider';
 import {ReservationApprovalRequests} from '../components/ReservationApprovalRequests';
 import {EarlyCheckInRequest} from '../components/EarlyCheckInRequest';
@@ -68,13 +69,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const combinedReadiness=consolidated.data?.checkout;
  const [paymentBusy,setPaymentBusy]=useState(false);
  const paymentDialog=useRef<HTMLDialogElement>(null);
- const [roomPage,setRoomPage]=useState(1);
  const [showRoomPicker,setShowRoomPicker]=useState(false);
  const [housekeepingOpen,setHousekeepingOpen]=useState(false);
  const [historyPage,setHistoryPage]=useState(1);
- const [roomId,setRoomId]=useState('');
- const [transferReason,setTransferReason]=useState('');
- const [transferConfirmed,setTransferConfirmed]=useState(false);
  const movingRoom=record.lifecycleState==='checked_in';
  const canChooseRoom=canDo('booking.assign_room')&&(!movingRoom||canDo('booking.transfer_room'));
  const [confirmedDepartureAt,setConfirmedDepartureAt]=useState('');
@@ -84,7 +81,6 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const [error,setError]=useState('');
  const [lastOperation,setLastOperation]=useState<'assign'|Operation|null>(null);
  const inFlight=useRef(false);
- const roomDialog=useRef<HTMLDialogElement>(null);
  const lifecycleRef=useRef<HTMLElement>(null);
  const cancellationDialog=useRef<HTMLDialogElement>(null);
  const [cancelError,setCancelError]=useState('');
@@ -100,23 +96,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  },[statusMenuOpen]);
  useEffect(()=>{setStatusMenuOpen(false);},[record.id,record.lifecycleState,hotelId]);
  const client=useQueryClient();
- const roomChoices=useLiveRoomChoices(record,roomPage,canChooseRoom&&showRoomPicker);
  const history=useLiveReservationHistory(record,historyPage);
  const readinessPolicy=useReadinessPolicy();
  const readiness=useLiveReadiness(record.assignedRoomId);
  const turnover=useBookingTurnover(record.id,record.lifecycleState==='checked_out');
  const earlyCheckoutEvent=history.data?.data.find(event=>event.eventType==='early_check_out');
- const selectedRoom=roomChoices.data?.data.find(r=>r.id===roomId);
- const canAssign=canChooseRoom&&(record.lifecycleState==='confirmed'||movingRoom&&!!record.assignedRoomId&&transferReason.trim().length>=10&&transferConfirmed)
-  &&!!selectedRoom&&selectedRoom.status==='available'
-  &&roomId!==record.assignedRoomId&&!busy;
- const choiceStatus=selectedRoom?.reason==='maintenance_block'
-  ?'Blocked by maintenance for the selected nights.'
-  :selectedRoom?.reason==='reservation_conflict'
-  ?'Already assigned to another reservation during this stay.'
-  :selectedRoom?.reason==='not_ready'?'Complete housekeeping and a current physical inspection before transferring.':selectedRoom?.current?'This is already the assigned room.'
-  :selectedRoom?'No listed conflicts. We’ll check availability again when you assign the room.'
-  :'Select an available room to proceed.';
  const hotelDate=hotelToday();
  const expiredStay=record.lifecycleState==='confirmed'&&hotelDate>=record.checkOut;
  const noShowDate=record.noShowEligibleAt?new Date(record.noShowEligibleAt):null;
@@ -195,18 +179,12 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   :recordedBalance<0?'Credit / overpayment':recordedBalance===0?'No recorded balance':'Review bill';
 
  useEffect(()=>{
-  setRoomPage(1);setHistoryPage(1);setRoomId('');setAcknowledged(false);setConfirmedDepartureAt('');
+  setHistoryPage(1);setAcknowledged(false);setConfirmedDepartureAt('');
   setShowRoomPicker(false);setHousekeepingOpen(false);setAmendPreview(null);
   setSuccess('');setError('');
  },[hotelId,record.id,record.lifecycleState]);
  useEffect(()=>{setCancelSaved(false);setCancelError('');},[hotelId,record.id]);
  useEffect(()=>{setHousekeepingOpen(false);},[record.assignedRoomId]);
- useEffect(()=>{
-  if(!preferredRoomId||!preferredRoomNumber||!roomChoices.data||roomId)return;
-  const verified=roomChoices.data.data.find(item=>item.id===preferredRoomId
-   &&item.number===preferredRoomNumber&&item.roomTypeId===record.roomTypeId);
-  if(verified&&verified.status==='available')setRoomId(verified.id);
- },[preferredRoomId,preferredRoomNumber,roomChoices.data,record.roomTypeId,roomId]);
  useEffect(()=>{
   // A front desk shortcut highlights the relevant guarded operation;
   // never execute an assignment or lifecycle transition on navigation.
@@ -227,10 +205,6 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   }
   lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
  },[deskAction,hotelId,canOperate,record.id,record.lifecycleState,record.assignedRoomId]);
- useEffect(()=>{
-  const dialog=roomDialog.current;
-  if(showRoomPicker&&dialog&&!dialog.open)dialog.showModal();
- },[showRoomPicker]);
  async function amendDates(event:FormEvent){
   event.preventDefault();
   if(!hotelId||!manager||(amendPreview&&!canSavePricedAmendment(amendPreview))||inFlight.current||newArrival<hotelDate||newDeparture<=newArrival||readSession().hotelId!==hotelId)return;
@@ -273,7 +247,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  }
  function openRoomPicker(){
   if(!canChooseRoom)return;
-  setRoomPage(1);setRoomId('');setTransferReason('');setTransferConfirmed(false);setError('');setShowRoomPicker(true);
+  setError('');setShowRoomPicker(true);
  }
  async function refresh(hotel:string){
   await Promise.all([
@@ -305,20 +279,21 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    client.invalidateQueries({queryKey:['live','booking-forecast',hotel]}),
   ]);
  }
- async function perform(action:'assign'|Operation,event?:FormEvent){
-  event?.preventDefault();
+ async function perform(action:Operation|RoomAssignmentSelection){
   if(!hotelId||!canOperate||inFlight.current)return;
-  if(action==='assign'&&!canAssign)return;
+  if(typeof action!=='string'&&(!canChooseRoom||action.roomId===record.assignedRoomId||
+   (movingRoom?!record.assignedRoomId||action.transferReason===null:record.lifecycleState!=='confirmed')))return;
   if(action==='check-in'&&!canCheckIn)return;
   if(action==='check-out'&&!canCheckOut)return;
   const targetHotel=hotelId;
-  inFlight.current=true;setBusy(true);setError('');setSuccess('');setLastOperation(action);
+  inFlight.current=true;setBusy(true);setError('');setSuccess('');setLastOperation(typeof action==='string'?action:'assign');
   try{
-   if(action==='assign'){
-    const data=movingRoom?await transferLiveRoom(targetHotel,record,roomId,transferReason):await assignLiveRoom(targetHotel,record,roomId);
+   if(typeof action!=='string'){
+    const data=movingRoom
+     ?await transferLiveRoom(targetHotel,record,action.roomId,action.transferReason??'')
+     :await assignLiveRoom(targetHotel,record,action.roomId);
     if(readSession().hotelId!==targetHotel)return;
     setSuccess(movingRoom?'Guest transferred. A cleaning task was created for the vacated room; booking and bill remain unchanged.':data.unchanged?'Room assignment was already recorded.':'Room assigned successfully.');
-    roomDialog.current?.close();
     setShowRoomPicker(false);
    }else{
     const data=await transitionLiveStay(targetHotel,record,action,action==='check-out'?confirmedDepartureAt:undefined);
@@ -427,63 +402,11 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    roomNumber={record.assignedRoomNumber??null} roomType={record.roomTypeName??null}
    manager={manager} onClose={()=>setHousekeepingOpen(false)}/>}
 
-      {showRoomPicker&&<dialog ref={roomDialog} className="billing-action-modal"
-      style={{margin:'auto',width:'min(670px, calc(100% - 32px))',color:'var(--text)'}}
-      aria-labelledby="stay-room-picker-title" onClose={()=>setShowRoomPicker(false)}
-      onCancel={event=>{if(inFlight.current)event.preventDefault();}}>
-      <header className="billing-action-modal-header">
-       <div><h3 id="stay-room-picker-title">{movingRoom?'Transfer occupied guest':roomAssigned?'Change room':'Select room'}</h3>
-        <p>{record.reference} · {dateLabel(record.checkIn)} – {dateLabel(record.checkOut)}</p></div>
-       <button className="btn-inline" type="button" disabled={busy} onClick={()=>roomDialog.current?.close()}>Close</button>
-      </header>
-      {preferredRoomId&&<p className="stay-entry-note">
-       Calendar selection: Room {preferredRoomNumber??preferredRoomId}. Choose it below if currently available.
-      </p>}
-      <div className="stay-picker-caption">
-       <span>Rooms matching {roomChoices.data?.meta.roomTypeName??record.roomTypeName??'booked category'}</span>
-       <button type="button" className="stay-text-button" onClick={()=>void roomChoices.refetch()}
-        disabled={roomChoices.isFetching||busy}><RefreshCw size={14}/> Refresh availability</button>
-      </div>
-      <QueryFeedback loading={roomChoices.isPending} error={roomChoices.error}
-       onRetry={()=>void roomChoices.refetch()}/>
-      {roomChoices.isSuccess&&<div className="stay-room-choices" role="radiogroup" aria-label="Available physical rooms">
-       {roomChoices.data.data.length===0&&<p>No matching rooms on this page. Browse another page or ask a manager to review inventory.</p>}
-       {roomChoices.data.data.map(room=><label key={room.id}
-        className={'stay-room-choice'+(roomId===room.id?' selected':'')+
-         (room.status==='unavailable'||room.current?' unavailable':'')}>
-        <input type="radio" name={'room-choice-'+record.id} value={room.id}
-         checked={roomId===room.id} disabled={busy||room.status!=='available'||room.current}
-         onChange={()=>{setRoomId(room.id);setTransferConfirmed(false);setError('');setSuccess('');}}/>
-        <span><strong>Room {room.number}</strong><small>Floor {room.floor??'—'}</small></span>
-        <em>{room.current?'Assigned now':room.reason==='maintenance_block'?'Maintenance block':
-         room.reason==='reservation_conflict'?'Already booked':room.reason==='not_ready'?'Not ready':'Available'}</em>
-       </label>)}
-      </div>}
-      {roomChoices.isSuccess&&<div className="stay-room-pagination">
-       <span>Page {roomChoices.data.meta.page} of {Math.max(1,roomChoices.data.meta.totalPages)} · {roomChoices.data.meta.total} rooms</span>
-       <div>
-        <button className="btn-inline" type="button" disabled={roomPage<=1||busy}
-         onClick={()=>{setRoomPage(p=>p-1);setRoomId('');}}>Previous</button>
-        <button className="btn-inline" type="button" disabled={roomPage>=roomChoices.data.meta.totalPages||busy}
-         onClick={()=>{setRoomPage(p=>p+1);setRoomId('');}}>Next</button>
-       </div>
-      </div>}
-      {movingRoom&&<div className="billing-payment-fields">
-       <p>The guest stays checked in, the original room is queued for cleaning, and all existing charges and payments remain unchanged. Handle physical keys separately.</p>
-       <label>Reason for transfer<textarea className="wizard-input" rows={2} maxLength={300} value={transferReason} disabled={busy} onChange={e=>{setTransferReason(e.target.value);setTransferConfirmed(false);}} placeholder="Explain the room issue or guest request"/></label>
-       <label className="cash-shift-confirm"><input type="checkbox" checked={transferConfirmed} disabled={busy} onChange={e=>setTransferConfirmed(e.target.checked)}/> I confirmed the guest and belongings have moved out of the original room.</label>
-      </div>}
-      <div className="stay-room-save">
-       <span>{choiceStatus}</span>
-       <button className="btn-primary" type="button" disabled={!canAssign}
-        onClick={()=>void perform('assign')}>
-        {busy?'Saving room…':selectedRoom?(movingRoom?'Transfer to room ':'Assign room ')+selectedRoom.number:'Select an available room'}
-       </button>
-      </div>
-      {lastOperation==='assign'&&error&&<p role="alert" className="stay-feedback-error">
-       <AlertTriangle size={16}/>{error}</p>}
-      <p className="stay-security-note">This preview does not hold the room. We’ll check availability again when you assign the room.</p>
-     </dialog>}
+      {showRoomPicker&&<BookingRoomPicker
+       record={record} preferredRoomId={preferredRoomId} preferredRoomNumber={preferredRoomNumber}
+       canChooseRoom={canChooseRoom} busy={busy} error={lastOperation==='assign'?error:''}
+       isWritePending={()=>inFlight.current} onClose={()=>setShowRoomPicker(false)}
+       onClearMessages={()=>{setError('');setSuccess('');}} onAssign={perform}/>}
 
  {checkInOpen&&isConfirmed&&<dialog ref={checkInDialog} className="bd-checkin-dialog" aria-labelledby="bd-checkin-title"
   onCancel={event=>{event.preventDefault();closeCheckIn();}} onClose={()=>{setCheckInOpen(false);setAcknowledged(false);}}>

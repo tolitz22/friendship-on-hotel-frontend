@@ -1,6 +1,6 @@
 import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {GroupContextBar} from '../components/GroupContextBar';
-import type {CSSProperties} from 'react';
+import type {CSSProperties,MouseEvent,KeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
@@ -91,6 +91,28 @@ export function LiveRoomCalendar(){
  const [filtersExpanded,setFiltersExpanded]=useState(()=>!!(contextMatches&&focus.room));
  const [selected,setSelected]=useState<Selection|null>(null);
  const [departure,setDeparture]=useState('');
+ const [contextMenu,setContextMenu]=useState<{hotelId:string;room:Selection['room'];day:string;bookingId?:string;blockId?:string;allowMove:boolean;x:number;y:number}|null>(null);
+ const contextDialog=useRef<HTMLDivElement>(null);
+ const contextTrigger=useRef<HTMLButtonElement|null>(null);
+ function openContextMenu(event:MouseEvent<HTMLButtonElement>|KeyboardEvent<HTMLButtonElement>,room:Selection['room'],day:string,bookingId?:string,blockId?:string,allowMove=false){
+  if(!hotelId)return;
+  event.preventDefault();
+  const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();
+  contextTrigger.current=trigger;
+  const x='clientX' in event&&event.clientX?event.clientX:rect.left;
+  const y='clientY' in event&&event.clientY?event.clientY:rect.bottom;
+  setContextMenu({hotelId,room,day,bookingId,blockId,allowMove,x:Math.max(8,Math.min(x,window.innerWidth-232)),y:Math.max(8,Math.min(y,window.innerHeight-180))});
+ }
+ function closeContextMenu(restore=true){setContextMenu(null);if(restore)contextTrigger.current?.focus();}
+ useEffect(()=>{setContextMenu(null);},[hotelId,mode,anchor,page,floor,roomTypeId,search,bookingStatus,collapsedFloors]);
+ useEffect(()=>{
+  if(!contextMenu)return;
+  contextDialog.current?.querySelector('button')?.focus();
+  const dismiss=(event:PointerEvent)=>{if(!contextDialog.current?.contains(event.target as Node))setContextMenu(null);};
+  const key=(event:globalThis.KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();setContextMenu(null);contextTrigger.current?.focus();}};
+  window.addEventListener('pointerdown',dismiss);window.addEventListener('keydown',key);
+  return ()=>{window.removeEventListener('pointerdown',dismiss);window.removeEventListener('keydown',key);};
+ },[contextMenu]);
  const [blockAction,setBlockAction]=useState<{hotelId:string;roomId:string;roomNumber:string;checkIn:string;checkOut:string;blockId?:string;reason:string}|null>(null);
  const [blockBusy,setBlockBusy]=useState(false);
  const [blockError,setBlockError]=useState('');
@@ -263,7 +285,18 @@ export function LiveRoomCalendar(){
  const periodLabel=mode==='day'?dayText(anchor,{weekday:'short',month:'short',day:'numeric',year:'numeric'}):mode==='week'
   ?dayText(dates.start,{month:'short',day:'numeric',year:'numeric'})+' – '+dayText(shift(dates.end,-1),{month:'short',day:'numeric',year:'numeric'})
   :dayText(dates.start,{month:'long',year:'numeric'});
+ const menuBooking=contextMenu?.bookingId?data?.bookings.find(b=>b.id===contextMenu.bookingId&&b.roomId===contextMenu.room.id):undefined;
+ const menuBlock=contextMenu?.blockId?data?.blocks.find(b=>b.id===contextMenu.blockId&&b.roomId===contextMenu.room.id):undefined;
+ const menuVacant=!!contextMenu&&!!data&&!contextMenu.bookingId&&!contextMenu.blockId&&contextMenu.day>=today&&!roomHasConflict(contextMenu.room.id,contextMenu.day,addDays(contextMenu.day,1),data.bookings,data.blocks);
  return <>
+  {contextMenu&&contextMenu.hotelId===hotelId&&createPortal(<div ref={contextDialog} role="group" aria-label="Calendar actions" className="lrc-context-menu" style={{position:'fixed',left:contextMenu.x,top:contextMenu.y,zIndex:10000,width:224,maxWidth:'calc(100vw - 16px)',maxHeight:'calc(100dvh - 16px)',overflowY:'auto',background:'var(--surface)',color:'var(--text)',border:'1px solid var(--border)',borderRadius:8,padding:6,boxShadow:'0 8px 24px rgba(0,0,0,.18)',display:'grid',gap:4}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))setContextMenu(null);}}>
+   <button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day,undefined,menuBooking?.id);}}>{menuBooking?'View booking':menuBlock?'View room block':'View room schedule'}</button>
+   {menuVacant&&<button type="button" className="btn-inline" onClick={()=>{lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);openCell(contextMenu.room,contextMenu.day);}}>Choose booking dates</button>}
+   {menuVacant&&canBlock&&<button type="button" className="btn-inline" onClick={()=>{if(!hotelId||blockLock.current)return;lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);setBlockError('');setBlockAction({hotelId,roomId:contextMenu.room.id,roomNumber:contextMenu.room.number,checkIn:contextMenu.day,checkOut:addDays(contextMenu.day,1),reason:''});}}>Block room</button>}
+   {menuBooking&&contextMenu.allowMove&&canMoveDates&&menuBooking.status==='confirmed'&&<button type="button" className="btn-inline" onClick={()=>{const trigger=contextTrigger.current;if(!trigger)return;closeContextMenu(false);openManualMove(menuBooking,trigger);}}>Move booking</button>}
+   {menuBlock&&canRelease&&<button type="button" className="btn-inline" onClick={()=>{if(!hotelId||blockLock.current)return;lastTriggerRef.current=contextTrigger.current;closeContextMenu(false);setBlockError('');setBlockAction({hotelId,roomId:contextMenu.room.id,roomNumber:contextMenu.room.number,checkIn:menuBlock.checkIn,checkOut:menuBlock.checkOut,blockId:menuBlock.id,reason:menuBlock.reason??''});}}>Release block</button>}
+   <button type="button" className="btn-inline" onClick={()=>closeContextMenu()}>Close</button>
+  </div>,document.body)}
   {blockAction&&blockAction.hotelId===hotelId&&createPortal(<dialog ref={blockDialog} aria-label={blockAction.blockId?'Release room block':'Block room'} className="lrc-modal lrc-move-dialog lrc-block-dialog" onCancel={event=>{event.preventDefault();if(!blockBusy){setBlockAction(null);lastTriggerRef.current?.focus();}}}><form onSubmit={event=>{event.preventDefault();void saveBlockAction();}}><header className="lrc-move-header"><h2>{blockAction.blockId?'Release room block?':'Block room'}</h2><button type="button" className="btn-inline" aria-label="Close block dialog" disabled={blockBusy} onClick={()=>{setBlockAction(null);lastTriggerRef.current?.focus();}}><X size={18}/></button></header><p>Room {blockAction.roomNumber}</p><div className="lrc-block-dates"><label>From<input type="date" required min={today} disabled={blockBusy||!!blockAction.blockId} value={blockAction.checkIn} onChange={event=>setBlockAction(p=>p?{...p,checkIn:event.target.value}:null)}/></label><label>Available again on<input type="date" required min={blockAction.checkIn||today} disabled={blockBusy||!!blockAction.blockId} value={blockAction.checkOut} onChange={event=>setBlockAction(p=>p?{...p,checkOut:event.target.value}:null)}/></label></div>{blockAction.blockId?<p>Reason: {blockAction.reason}. Releasing this block restores availability subject to existing bookings.</p>:<><label>Reason<input required minLength={3} maxLength={300} placeholder="Maintenance, renovation, or private use" value={blockAction.reason} disabled={blockBusy} onChange={event=>setBlockAction(p=>p?{...p,reason:event.target.value}:null)}/></label><p className="desk-muted">The room cannot be booked for the selected nights. The end date is exclusive.</p></>}{blockError&&<p role="alert" className="lrc-move-error">{blockError}</p>}<div className="lrc-booking-actions"><button type="button" className="btn-inline" disabled={blockBusy} onClick={()=>{setBlockAction(null);lastTriggerRef.current?.focus();}}>Cancel</button><button type="submit" className="btn-primary" disabled={blockBusy||(blockAction.blockId?!canRelease:!canBlock||blockAction.checkIn<today||!validRoomStay(blockAction.checkIn,blockAction.checkOut)||blockAction.reason.trim().length<3)}>{blockBusy?'Saving…':blockAction.blockId?'Release block':'Block room'}</button></div></form></dialog>,document.body)}
   {dropPreview&&<div className={'lrc-drop-feedback'+(dropPreview.reason?' is-invalid':'')} role="status">{dropPreview.reason??`Proposed stay: ${dropPreview.start} – ${dropPreview.end} · Final availability checked on review`}</div>}
   {moveError&&(!move||move.hotelId!==hotelId)&&<p role="alert" className="lrc-modal-warning">{moveError} <button type="button" className="btn-inline" onClick={()=>setMoveError('')}>Dismiss</button></p>}
@@ -467,6 +500,8 @@ export function LiveRoomCalendar(){
          style={{gridColumn:index+2,gridRow:1,minHeight:rowHeight}}
          title={occupied?'View room '+room.number+' schedule on '+day:'Choose room '+room.number+' on '+day}
          aria-label={'Room '+room.number+' on '+day+': '+(occupied?'assigned booking or maintenance block':'no assigned booking')+'. View details'}
+         onContextMenu={event=>openContextMenu(event,room,day)}
+         onKeyDown={event=>{if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))openContextMenu(event,room,day);}}
          onDragOver={event=>{if(moving.current){event.preventDefault();const preview=previewDrop(room.id,day);event.dataTransfer.dropEffect=preview&&!preview.reason?'move':'none';}}}
          onDrop={event=>{if(moving.current){event.preventDefault();void reviewMove(room.id,day);}}}
          onPointerDown={event=>{
@@ -516,9 +551,9 @@ export function LiveRoomCalendar(){
          draggable={canMoveDates&&booking&&!filtered&&!bar.overlap&&!bar.clippedStart&&bar.item.status==='confirmed'}
          onDragStart={event=>{if(!canMoveDates||!hotelId||!booking||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
          onDragEnd={()=>{moving.current=null;setDropPreview(null);}}
-         onKeyDown={event=>{if(event.key.toLowerCase()==='m'&&canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'){const record=data.bookings.find(b=>b.id===bar.item.id.slice(2)&&b.roomId===room.id);if(record){event.preventDefault();openManualMove(record,event.currentTarget);}}}}
-         onContextMenu={event=>{if(canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'){const record=data.bookings.find(b=>b.id===bar.item.id.slice(2)&&b.roomId===room.id);if(record){event.preventDefault();openManualMove(record,event.currentTarget);}}}}
-         title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')+(canMoveDates&&booking&&bar.item.status==='confirmed'?' · Press M or right-click to move':'')}
+         onKeyDown={event=>{if(!filtered&&(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10'))){openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);return;}if(event.key.toLowerCase()==='m'&&canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'){const record=data.bookings.find(b=>b.id===bar.item.id.slice(2)&&b.roomId===room.id);if(record){event.preventDefault();openManualMove(record,event.currentTarget);}}}}
+         onContextMenu={event=>{if(!filtered)openContextMenu(event,room,visibleDay,booking?bar.item.id.slice(2):undefined,booking?undefined:bar.item.id.slice(2),!bar.overlap);}}
+         title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')+(canMoveDates&&booking&&bar.item.status==='confirmed'?' · Press M to move or right-click for actions':'')}
          aria-keyshortcuts={canMoveDates&&booking&&!filtered&&!bar.overlap&&bar.item.status==='confirmed'?'M':undefined}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{

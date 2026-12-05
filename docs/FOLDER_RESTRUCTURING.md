@@ -124,3 +124,10 @@ Assess the checkout action section. Map the existing departure checklist, early 
 - Remaining: break down large settlement/payment components further where warranted, review legacy routine review wording and permissions against protected exception workflows, verify all payment modes and isolated browser/engine suites. Do not mark completed or advance main until validation succeeds. Prior cancellation/no-show CI was still running when reviewed.
 
 - Booking Billing tab now composes `BookingBillingPanel`. Confirmed collections use one hotel-scoped invalidation helper; consolidated submit/preview has a synchronous in-flight guard. Added focused refresh regression tests; execution pending.
+
+### Billing and payment follow-up — validation pending
+
+- Itemized guest statement extracted into `SettlementAccountHistory`; the guest payment and consolidated payment forms now own separate state/mutation hooks. Default shift-free bank transfers use the same consolidated preview and collection endpoints as cash, while the enabled-drawer and duplicate-override paths retain their existing safeguards.
+- The pending consolidated attempt is frozen against form edits and can retry its original receipt instead of selecting a different payment path after a refresh. This is an in-dialog safeguard; durable recovery after closing the dialog still requires further verification.
+- Read, collect and incidental permissions use a shared effective-grant helper. The API remains authoritative, including explicit review policy and external verification, signed statements, refunds and no-show exceptions.
+- Tests authored: permission helper and delegated reception bank transfer/partial balance/replay/revocation coverage. Local and candidate CI execution pending; no completion claim.

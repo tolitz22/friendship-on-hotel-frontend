@@ -1,3 +1,4 @@
+import { billingAccess } from '../billingAccess';
 import {useEffect,useRef,useState} from 'react';
 import {X,RefreshCcw,Printer} from 'lucide-react';
 import {useConsolidatedBill} from '../../../api/consolidatedBill';
@@ -15,7 +16,7 @@ export function ConsolidatedBillModal({hotelId,bookingId,onClose,onRoomAccount}:
  const [collect,setCollect]=useState(false);
  const [printError,setPrintError]=useState('');
  const {user}=useHotelAuth();
- const canCollect=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('finance.collect')===true));
+ const canCollect=billingAccess(user?.hotels.find(h=>h.id===hotelId)).collect;
  const propertyName=user?.hotels.find(h=>h.id===hotelId)?.name??'Hotel';
  const [busy,setBusy]=useState(false);
  const q=useConsolidatedBill(hotelId,bookingId);

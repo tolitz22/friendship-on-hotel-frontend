@@ -350,3 +350,57 @@ test('no-show is disabled before the hotel eligibility cutoff', async ({ page })
   await expect(booking(page).getByRole('button', { name: 'No show', exact: true })).toBeDisabled();
   expect(writes).toEqual([]);
 });
+
+
+test('reception records bank transfer through consolidated collection and retries an uncertain receipt unchanged', async ({ page }) => {
+  await setup(page, { finance: true });
+  let previews = 0;
+  const requests: unknown[] = [];
+  const fingerprint = 'a'.repeat(64);
+  await page.route('**/api/v1/hotels/1/bookings/21/payment-safety**', route => route.fulfill({
+    json: { data: { currency: 'PHP', payments: [], recentMatchingPaymentIds: [], hasMore: false, provisionalOnly: true } },
+  }));
+  await page.route('**/api/v1/hotels/1/bookings/21/consolidated-payment-preview', async route => {
+    expect(route.request().method()).toBe('POST');
+    expect(route.request().postDataJSON()).toEqual({ amountMinor: 250000, currency: 'PHP' });
+    previews++;
+    await route.fulfill({ json: {
+      data: { hotelId: '1', bookingId: '21', requestedBookingId: '21', currency: 'PHP', amountMinor: 250000,
+        outstandingMinor: 250000, canCollect: true, blockers: [], previewFingerprint: fingerprint,
+        rooms: [{ bookingId: '21', folioId: '31', reference: guest.reference, outstandingMinor: 250000, allocationMinor: 250000 }] },
+      meta: { collectionEnabled: true, shiftlessCashEnabled: true, readOnly: true, postsTransactions: false },
+    } });
+  });
+  await page.route('**/api/v1/hotels/1/bookings/21/consolidated-payments', async route => {
+    const input: unknown = route.request().postDataJSON();
+    requests.push(input);
+    expect(input).toMatchObject({ method: 'bank_transfer', reference: 'QA-BANK-123', amountMinor: 250000, currency: 'PHP', previewFingerprint: fingerprint });
+    if (requests.length === 1) {
+      await route.fulfill({ status: 503, json: { message: 'Receipt response unavailable' } });
+      return;
+    }
+    expect(input).toEqual(requests[0]);
+    await route.fulfill({ json: { data: {
+      receiptId: '41', hotelId: '1', bookingId: '21', reference: 'QA-BANK-123',
+      method: 'bank_transfer', currency: 'PHP', amountMinor: 250000, replayed: true,
+      independentVerificationClaimed: false,
+      roomPayments: [{ bookingId: '21', folioId: '31', paymentId: '42', amountMinor: 250000, status: 'staff_confirmed' }],
+    } } });
+  });
+  await page.goto(bookingUrl + '&deskAction=check-in');
+  await checkInDialog(page).getByRole('button', { name: 'Take payment', exact: true }).click();
+  const payment = page.getByRole('dialog', { name: 'Take payment', exact: true });
+  await payment.getByRole('button', { name: 'Bank transfer', exact: true }).click();
+  await payment.getByRole('textbox', { name: 'Bank transfer reference' }).fill('QA-BANK-123');
+  await payment.getByRole('checkbox', { name: /confirmed the funds reached the hotel account/ }).check();
+  await payment.getByRole('button', { name: 'Take payment', exact: true }).click();
+  await expect(payment.getByText(/A payment result is unconfirmed/)).toBeVisible();
+  await expect(payment.getByRole('textbox', { name: 'Bank transfer reference' })).toBeDisabled();
+  await expect(payment.getByRole('button', { name: 'Retry same payment' })).toBeEnabled();
+  await payment.getByRole('button', { name: 'Retry same payment' }).click();
+  await expect(payment).toBeHidden();
+  await expect(checkInDialog(page)).toBeVisible();
+  expect(previews).toBe(1);
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toEqual(requests[0]);
+});

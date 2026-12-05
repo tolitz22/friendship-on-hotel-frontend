@@ -132,11 +132,11 @@ const consolidatedList=z.object({
  meta:list.shape.meta.extend({grouped:z.literal(true),hotelId:id}),
 });
 export type ConsolidatedBillingAccount=z.infer<typeof consolidatedAccount>;
-export function useConsolidatedBillingAccounts(page:number,search:string){
+export function useConsolidatedBillingAccounts(page:number,search:string,enabled=true){
  const {hotelId}=readSession();
  return useQuery({
   queryKey:['live','billing-folios',hotelId,'consolidated',page,search],
-  enabled:!!hotelId,
+  enabled:enabled&&!!hotelId,
   queryFn:async()=>{
    const result=consolidatedList.parse(await getJson<unknown>(hotelPath('/finance/folios'),{
     page,per_page:20,search:search||undefined,grouped:1,

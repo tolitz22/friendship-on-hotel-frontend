@@ -1,3 +1,4 @@
+import { billingAccess } from '../features/billing/billingAccess';
 import { BillingAccountDirectory } from '../features/billing/components/BillingAccountDirectory';
 import {cashierShiftsEnabled} from '../lib/cashierFeature';
 import {useEffect,useState} from 'react';
@@ -19,8 +20,7 @@ function LiveBilling(){
  const {booking:requestedBooking,payment:requestedPayment,action:requestedAction,hotel:originHotel}=useSearch({from:'/billing'});
  const navigate=useNavigate();
  const {hotelId,user}=useHotelAuth();
- const role=user?.hotels.find(h=>h.id===hotelId)?.role;
- const canRead=role==='admin'||role==='front_desk';
+ const canRead=billingAccess(user?.hotels.find(h=>h.id===hotelId)).read;
  const [page,setPage]=useState(1);
  const [roomAccount,setRoomAccount]=useState<{hotelId:string;bookingId:string}|null>(null);
  const [search,setSearch]=useState('');
@@ -30,8 +30,8 @@ function LiveBilling(){
   return ()=>window.clearTimeout(timer);
  },[search]);
  useEffect(()=>{setPage(1);setSearch('');setDebounced('');},[hotelId]);
- const folios=useConsolidatedBillingAccounts(page,debounced);
- const fallback=useBillingReservationFallback(folios.isError,page,debounced);
+ const folios=useConsolidatedBillingAccounts(page,debounced,canRead);
+ const fallback=useBillingReservationFallback(canRead&&folios.isError,page,debounced);
  const selectedId=requestedBooking??null;
  const explicitRoomAction=!!requestedAction||!!requestedPayment;
  const showRoomAccount=!!selectedId&&(explicitRoomAction||(roomAccount?.hotelId===hotelId&&roomAccount?.bookingId===selectedId));

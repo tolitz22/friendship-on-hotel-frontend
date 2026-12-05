@@ -49,7 +49,10 @@ test('admin desktop overview uses hotel totals, preserves navigation and provide
  const selectedDate=await home.getByLabel('Overview operational date').inputValue();
  await home.getByRole('link',{name:'View expected arrivals'}).click();
  await expect(page.getByLabel('Front desk operational date')).toHaveValue(selectedDate);
- await page.getByRole('navigation',{name:'Hotel workspace navigation'}).getByRole('link',{name:'Overview',exact:true}).click();
+ // Overview is hidden from the sidebar but remains available at its existing URL.
+ await expect(page.getByRole('navigation',{name:'Hotel workspace navigation'}).getByRole('link',{name:'Overview',exact:true})).toHaveCount(0);
+ await page.goBack();
+ await expect(page).toHaveURL('http://127.0.0.1:5174/');
  await expect(home.getByLabel('Overview operational date')).toHaveValue(date);
  await expect(home.getByRole('button',{name:'Departures (4)'})).toBeVisible();
  await home.getByRole('button',{name:'Departures (4)'}).click();

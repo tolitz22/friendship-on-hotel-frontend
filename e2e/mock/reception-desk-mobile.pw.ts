@@ -79,7 +79,15 @@ for(const width of [320,390,430,1280]){
    const nav=page.getByRole('navigation',{name:'Front desk mobile navigation'});
    await expect(nav.getByRole('link',{name:'Front desk',exact:true})).toHaveAttribute('aria-current','page');
    await nav.getByRole('link',{name:'Overview'}).click();
-  }else await page.getByRole('navigation',{name:'Hotel workspace navigation'}).getByRole('link',{name:'Overview'}).click();
+  }else{
+   const nav=page.getByRole('navigation',{name:'Hotel workspace navigation'});
+   await expect(nav.getByRole('link',{name:'Overview',exact:true})).toHaveCount(0);
+   await expect(nav.getByRole('link',{name:'Front desk',exact:true})).toHaveAttribute('aria-current','page');
+   await nav.getByRole('link',{name:'Bookings',exact:true}).click();
+   await expect(page).toHaveURL(/\/reservations(?:\?|$)/);
+   await expect(page.locator('.fd-overdue-toast')).toBeVisible();
+   await page.goto('http://127.0.0.1:5174/');
+  }
   const toast=page.locator('.fd-overdue-toast');
   await expect(toast).toBeVisible();
   await toast.getByRole('button',{name:'Dismiss overdue checkout alert'}).click();

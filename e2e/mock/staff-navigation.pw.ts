@@ -8,6 +8,8 @@ test.describe('staff workspace navigation in mock preview',()=>{
   if(isMobile)await menu.click();
   await expect(page.getByText('Design preview only',{exact:true})).toBeVisible();
   await expect(nav.getByRole('link',{name:'Front desk'})).toBeVisible();
+  await expect(nav.getByRole('link',{name:'Overview',exact:true})).toHaveCount(0);
+  await expect(nav.getByRole('link',{name:'Messages',exact:true})).toHaveCount(0);
   await expect(nav.getByRole('link',{name:'Bookings',exact:true})).toBeVisible();
   await expect(nav.getByRole('link',{name:'Rooms & readiness'})).toBeVisible();
   await nav.getByRole('button',{name:'More operations'}).click();
@@ -77,7 +79,7 @@ test.describe('staff workspace navigation in mock preview',()=>{
   await page.keyboard.press('Tab');
   await expect(close).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(nav.getByRole('link',{name:'Overview'})).toBeFocused();
+  await expect(nav.getByRole('link',{name:'Front desk',exact:true})).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(nav).toBeHidden();
   await expect(menu).toBeFocused();

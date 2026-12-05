@@ -49,11 +49,13 @@ for(const width of [320,390,430,768,1280]){
    await page.getByRole('button',{name:'Close menu'}).click();
    await expect(hamburger).toBeFocused();
    expect((await page.locator('.topbar').boundingBox())!.height).toBeLessThanOrEqual(84);
-   for(const label of ['Tasks','Rooms','Messages'])await expect(nav.getByRole('link',{name:label,exact:true})).toBeVisible();
+   for(const label of ['Tasks','Rooms'])await expect(nav.getByRole('link',{name:label,exact:true})).toBeVisible();
+   await expect(nav.getByRole('link',{name:'Messages',exact:true})).toHaveCount(0);
    const navBounds=await nav.boundingBox();
    expect(navBounds!.y+navBounds!.height).toBeGreaterThanOrEqual(799);
    await nav.getByRole('button',{name:'Profile'}).click();
    await expect(page.getByRole('dialog',{name:'Workspace navigation'}).getByRole('link',{name:'Lost & found'})).toBeVisible();
+   await expect(page.getByRole('navigation',{name:'Hotel workspace navigation'}).getByRole('link',{name:'Messages',exact:true})).toHaveCount(0);
    await expect(page.getByRole('dialog',{name:'Workspace navigation'}).getByText('Current hotel')).toBeVisible();
    await page.getByRole('button',{name:'Close menu'}).click();
    await expect(nav.getByRole('button',{name:'Profile'})).toBeFocused();

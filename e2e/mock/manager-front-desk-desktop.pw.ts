@@ -26,7 +26,9 @@ test('manager front desk keeps four queues, date controls and guarded actions',a
  await page.goto('http://127.0.0.1:5174/front-desk');
  const desk=page.locator('.mdesk');
  await expect(desk.getByRole('heading',{name:'Front desk',exact:true})).toBeVisible();
- await expect(page.getByRole('navigation',{name:'Hotel workspace navigation'}).getByRole('link',{name:'Overview',exact:true})).toBeVisible();
+ const nav=page.getByRole('navigation',{name:'Hotel workspace navigation'});
+ await expect(nav.getByRole('link',{name:'Overview',exact:true})).toHaveCount(0);
+ await expect(nav.getByRole('link',{name:'Front desk',exact:true})).toHaveAttribute('aria-current','page');
  for(const name of ['Arrivals','Departures','In-house guests','Overdue checkouts'])await expect(desk.getByRole('region',{name,exact:true})).toBeVisible();
  await expect(desk.getByRole('region',{name:'Arrivals',exact:true}).getByRole('link',{name:'Assign room · Unassigned Guest'})).toHaveAttribute('href',/deskAction=assign/);
  await expect(desk.getByRole('region',{name:'Arrivals',exact:true}).getByRole('link',{name:/Review check-in/})).toHaveAttribute('href',/deskAction=check-in/);

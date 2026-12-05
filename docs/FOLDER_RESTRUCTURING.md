@@ -89,8 +89,17 @@ Local validation on Node 22 passed typecheck, production build, 549 unit tests, 
 - Escape stays within the active dialog. The extension stays open while its confirmation and billing refresh are pending.
 - Mock browser coverage checks review fingerprint invalidation when dates change, closed-period blocking, the unpriced save path, and the guest bill refresh after an extension.
 
-Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 186 mock browser tests with 58 project-specific skips. Exact-commit GitHub Actions results are attached to the [stay amendment change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/StayAmendmentDialog.tsx).
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 186 mock browser tests with 58 project-specific skips. All four push workflows passed on [`bd74ba3`](https://github.com/tolitz22/friendship-on-hotel-frontend/commit/bd74ba3b6b3824ffa935dbf9ce7aeccf3969a066), including the [desktop and mobile browser job](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47524304085).
+
+### Arrival and check-in
+
+- `src/features/reservations/components/BookingCheckInDialog.tsx` owns the arrival details, room and payment summary, identity acknowledgement control, and dialog focus.
+- `LiveReservationOperations.tsx` retains the permission and readiness checks, lifecycle mutation, repeat-submission guard, billing visibility, and query refresh.
+- Escape closes the active idle check-in or payment dialog and returns focus to its trigger. A pending check-in or payment stays open.
+- Desktop and mobile mock browser coverage exercises the arrival shortcut, assignment and readiness blockers, guest identity confirmation, denied check-in permission, and returning from the payment dialog.
+
+Local validation on Node 22 passed typecheck, production build, 549 unit tests, and 194 mock browser tests with 58 project-specific skips. Exact-commit GitHub Actions results are attached to the [check-in dialog change history](https://github.com/tolitz22/friendship-on-hotel-frontend/commits/main/src/features/reservations/components/BookingCheckInDialog.tsx).
 
 ### Next Bookings slice
 
-Assess the arrival and check-in dialog. Verify readiness enforcement, room assignment, guest identity confirmation, and permission checks across the existing entry points before extracting the dialog.
+Assess the checkout action section. Map the existing departure checklist, early checkout, consolidated settlement, and housekeeping handoff before extracting its presentation.

@@ -368,7 +368,7 @@ export function LiveRoomCalendar(){
      const state=blocks.length?'Blocked':shownBookings.length?'Assigned booking':hiddenBookings?'Other booking status':'No assigned booking';
      return <article key={room.id} className={'lrc-day-card'+(overlap?' lrc-day-overlap':'')}>
       <div className="lrc-day-card-head">
-       <div><strong>Room {room.number}</strong><small>{room.roomTypeName}</small></div>
+       <div><strong>{room.color&&<span className="lrc-room-color" style={{backgroundColor:room.color}} aria-hidden="true"/>}Room {room.number}</strong><small>{room.roomTypeName}</small></div>
        <span className={'lrc-day-status'+(blocks.length?' is-blocked':'')}>{state}</span>
       </div>
       {overlap&&<p className="lrc-day-warning"><AlertTriangle size={15}/> Overlapping records · review required</p>}
@@ -424,7 +424,7 @@ export function LiveRoomCalendar(){
       const rowHeight='max(var(--rack-row-min, 46px), calc(10px + '+lanes+' * var(--rack-lane-height, 29px)))';
       return <div className="rack-room-row" key={room.id} aria-label={'Room '+room.number}>
        <div className="rack-room-name rack-sticky" style={{gridColumn:1,gridRow:1,minHeight:rowHeight}}>
-        <strong>Room {room.number}</strong>
+        <strong>{room.color&&<span className="lrc-room-color" style={{backgroundColor:room.color}} aria-hidden="true"/>}Room {room.number}</strong>
         <small>{room.roomTypeName}</small>
        </div>
        {dates.days.map((day,index)=>{

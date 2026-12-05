@@ -1,6 +1,6 @@
 import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {GroupContextBar} from '../components/GroupContextBar';
-import type {CSSProperties,MouseEvent,KeyboardEvent} from 'react';
+import type {CSSProperties,MouseEvent,KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
@@ -94,7 +94,7 @@ export function LiveRoomCalendar(){
  const [contextMenu,setContextMenu]=useState<{hotelId:string;room:Selection['room'];day:string;bookingId?:string;blockId?:string;allowMove:boolean;x:number;y:number}|null>(null);
  const contextDialog=useRef<HTMLDivElement>(null);
  const contextTrigger=useRef<HTMLButtonElement|null>(null);
- function openContextMenu(event:MouseEvent<HTMLButtonElement>|KeyboardEvent<HTMLButtonElement>,room:Selection['room'],day:string,bookingId?:string,blockId?:string,allowMove=false){
+ function openContextMenu(event:MouseEvent<HTMLButtonElement>|ReactKeyboardEvent<HTMLButtonElement>,room:Selection['room'],day:string,bookingId?:string,blockId?:string,allowMove=false){
   if(!hotelId)return;
   event.preventDefault();
   const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();

@@ -104,8 +104,14 @@ Local validation on Node 22 passed typecheck, production build, 549 unit tests, 
 
 Assess the checkout action section. Map the existing departure checklist, early checkout, consolidated settlement, and housekeeping handoff before extracting its presentation.
 
-### Checkout presentation (candidate; validation pending)
+### Checkout presentation (CI verified)
 
 - `BookingCheckoutBill.tsx` owns the existing single-room, consolidated, and complimentary bill presentation.
 - `BookingDepartureControls.tsx` owns departure confirmation, early departure entry, and housekeeping handoff feedback. Existing page retains authorization, settlement checks, lifecycle writes and query invalidation.
-- Local typecheck, unit tests, build and isolated browser regression are required before advancing `main`. No validation is claimed for this candidate.
+- Checkout commit `50fd4fb37db0ea6c67ed065202bbc38b3008c735` passed all four push workflows. Local verification was not available; the owner explicitly authorized the push before CI. No new local or remote test results are claimed.
+
+### Cancellation and no-show (candidate; validation pending)
+
+- Extract the existing cancellation and no-show dialogs and shared release mutation hook into the Reservations feature. Preserve the shared write lock, server-controlled policy and refresh behavior.
+- Maintain existing routes, permission checks, linked-room handling and financial messaging. The backend release orchestration candidate preserves its transaction and per-room guards.
+- Candidate verification pending: local typecheck, unit tests, build, isolated desktop/mobile browser tests, backend PHP checks, real-engine tests and exact-commit CI. Do not mark completed or advance main until verified.

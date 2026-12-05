@@ -8,7 +8,9 @@ import {RecordGuestPayment} from '../components/RecordGuestPayment';
 import {bookingSourceLabel} from '../api/bookingSource';
 import {BookingTaxSnapshotPanel} from '../components/BookingTaxSnapshotPanel';
 import {useEffect,useRef,useState} from 'react';
-import type {FormEvent} from 'react';
+import {BookingCancellationDialog} from '../features/reservations/components/BookingCancellationDialog';
+import {BookingNoShowDialog} from '../features/reservations/components/BookingNoShowDialog';
+import {useBookingRelease} from '../features/reservations/hooks/useBookingRelease';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link} from '@tanstack/react-router';
 import {AlertTriangle,CheckCircle2,ArrowRight,UserRound,Clock3,BedDouble,ShieldCheck,RefreshCw,X,CreditCard,ChevronDown,Check} from 'lucide-react';
@@ -83,9 +85,6 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const [lastOperation,setLastOperation]=useState<'assign'|Operation|null>(null);
  const inFlight=useRef(false);
  const lifecycleRef=useRef<HTMLElement>(null);
- const cancellationDialog=useRef<HTMLDialogElement>(null);
- const [cancelError,setCancelError]=useState('');
- const [cancelSaved,setCancelSaved]=useState(false);
  const statusMenuRef=useRef<HTMLDivElement>(null);
  const statusButtonRef=useRef<HTMLButtonElement>(null);
  const [statusMenuOpen,setStatusMenuOpen]=useState(false);
@@ -108,8 +107,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  const canMarkNoShow=record.lifecycleState==='confirmed'&&canDo('booking.no_show')
   &&(noShowDate?Date.now()>=noShowDate.getTime():expiredStay&&manager);
  const lateArrival=record.lifecycleState==='confirmed'&&record.checkIn<hotelDate&&hotelDate<record.checkOut;
- const noShowDialog=useRef<HTMLDialogElement>(null);
- const [noShowError,setNoShowError]=useState('');
+ const {cancellationDialog,noShowDialog,cancelError,cancelSaved,noShowError,cancelBooking,markNoShow,openCancellation,openNoShow}=useBookingRelease({hotelId,record,canCancel:canOperate&&canDo('booking.cancel'),canMarkNoShow,inFlight,setBusy,setSuccess,onCancelled:()=>setTab('rooms'),refresh});
  const roomRestricted=readiness.isSuccess&&(readiness.data.blockers.activeInventoryBlockToday||readiness.data.blockers.activeRoomImpactMaintenance);
  const readyForEnforcedCheckin=readinessPolicy.isSuccess&&(
   !readinessPolicy.data.enforceAtCheckIn || (readiness.isSuccess&&readiness.data.advisoryReady)
@@ -172,7 +170,6 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   setShowRoomPicker(false);setHousekeepingOpen(false);
   setSuccess('');setError('');
  },[hotelId,record.id,record.lifecycleState]);
- useEffect(()=>{setCancelSaved(false);setCancelError('');},[hotelId,record.id]);
  useEffect(()=>{setHousekeepingOpen(false);},[record.assignedRoomId]);
  useEffect(()=>{
   // A front desk shortcut highlights the relevant guarded operation;
@@ -214,34 +211,6 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
    void refresh(hotelId).catch(()=>{});
    throw cause;
   }finally{inFlight.current=false;setBusy(false);}
- }
- async function cancelBooking(event:FormEvent){
-  event.preventDefault();
-  if(!hotelId||!canOperate||!canDo('booking.cancel')||record.lifecycleState!=='confirmed'||cancelSaved||inFlight.current||readSession().hotelId!==hotelId)return;
-  inFlight.current=true;setBusy(true);setCancelError('');
-  try{
-   const result=z.object({data:z.object({id:z.string(),status:z.literal('cancelled')})}).parse(await requestJson<unknown>(hotelPath('/bookings/'+record.id+'/cancel-direct'),{method:'POST'}));
-   if(readSession().hotelId!==hotelId)return;
-   if(result.data.id!==record.id)throw new Error('Unexpected cancellation response. Refresh the booking before retrying.');
-   setCancelSaved(true);
-   cancellationDialog.current?.close();
-   await refresh(hotelId);
-   setTab('rooms');
-  }catch(cause){
-   setCancelError(cause instanceof Error?cause.message:'Unable to cancel. Try again.');
-   if(readSession().hotelId===hotelId)void refresh(hotelId).catch(()=>{});
-  }finally{inFlight.current=false;setBusy(false);}
- }
- async function markNoShow(event:FormEvent){
-  event.preventDefault();
-  if(!hotelId||!canMarkNoShow||inFlight.current||readSession().hotelId!==hotelId)return;
-  inFlight.current=true;setBusy(true);setNoShowError('');
-  try{
-   const result=await requestJson<{data:{status:string;financialReviewRequired?:boolean}}>(hotelPath('/bookings/'+record.id+'/no-show'),{method:'POST'});
-   if(readSession().hotelId!==hotelId)return;
-   noShowDialog.current?.close();setSuccess(result.data.financialReviewRequired?'Guest marked as no-show. Review charges and deposits in Billing.':'Guest marked as no-show.');void refresh(hotelId).catch(()=>{});
-  }catch(cause){setNoShowError(cause instanceof Error?cause.message:'Could not mark this booking as no-show.');}
-  finally{inFlight.current=false;setBusy(false);}
  }
  function openRoomPicker(){
   if(!canChooseRoom)return;
@@ -364,8 +333,8 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   setStatusMenuOpen(false);
   if(value==='checked_in'){openCheckIn();return;}
   if(value==='checked_out'){setAcknowledged(false);setTab('actions');requestAnimationFrame(()=>lifecycleRef.current?.scrollIntoView({behavior:'smooth',block:'start'}));return;}
-  if(value==='cancelled'){setCancelError('');cancellationDialog.current?.showModal();return;}
-  if(value==='no_show'){setTab('actions');setNoShowError('');noShowDialog.current?.showModal();}
+  if(value==='cancelled'){openCancellation();return;}
+  if(value==='no_show'){setTab('actions');openNoShow();}
  }
  const actionLabel=isConfirmed?'Check in guest':isInHouse?'Complete checkout':'View stay history';
  const readinessNeeded=isConfirmed&&readinessPolicy.data?.enforceAtCheckIn===true;
@@ -434,31 +403,9 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
   </div>
  </dialog>}
 
- {isConfirmed&&<dialog ref={noShowDialog} className="billing-action-modal no-show-dialog" aria-label="Confirm no-show" onCancel={event=>{if(busy)event.preventDefault();}}>
-       <header className="billing-action-modal-header"><div><h3>Mark as no-show?</h3><p>{record.reference} · {record.guestName}</p></div></header>
-       <form className="billing-payment-fields" onSubmit={markNoShow}>
-        <p>Use this when the guest never checked in. All linked rooms are marked no-show together. Billing handles any penalty or deposit separately.</p>
-        {noShowError&&<p role="alert" className="stay-feedback-error">{noShowError}</p>}
-        <button type="submit" className="btn-primary" disabled={busy}>{busy?'Saving…':'Confirm no-show'}</button>
-        <button type="button" className="btn-inline" disabled={busy} onClick={()=>noShowDialog.current?.close()}>Keep booking</button>
-       </form>
-      </dialog>}
+ {isConfirmed&&<BookingNoShowDialog record={record} busy={busy} error={noShowError} noShowDialog={noShowDialog} onSubmit={markNoShow}/>}
 
- {isConfirmed&&canOperate&&canDo('booking.cancel')&&<dialog ref={cancellationDialog} className="bd-cancel-dialog" aria-labelledby="bd-cancel-title" onCancel={event=>{if(busy)event.preventDefault();}}>
-  <header className="bd-checkin-header"><h3 id="bd-cancel-title">Cancel booking?</h3><button type="button" className="btn-inline" aria-label="Close cancellation" disabled={busy} onClick={()=>cancellationDialog.current?.close()}><X size={20}/></button></header>
-  <form onSubmit={cancelBooking}>
-   <div className="bd-cancel-body">
-    <strong>{record.guestName?.trim()||record.reference}</strong>
-    <small>{record.reference} · {readableDate(record.checkIn)} – {readableDate(record.checkOut)}</small>
-    <p>This cancels the booking and releases its rooms. No manager approval is required.</p>
-    {linkedRooms.length>1&&<p>All linked rooms will be cancelled together. If any room cannot be cancelled, the booking remains unchanged.</p>}
-    <small>Eligible unpaid charges are reversed automatically. Payments and refunds are not changed by this action. Existing financial restrictions may prevent cancellation.</small>
-    {cancelError&&<p role="alert" className="stay-feedback-error">{cancelError}</p>}
-    {cancelError&&canDo('finance.read')&&<Link to="/billing" search={{booking:record.id,hotel:hotelId??undefined}}>Review billing</Link>}
-   </div>
-   <footer className="bd-checkin-footer"><button type="button" className="btn-inline" disabled={busy} onClick={()=>cancellationDialog.current?.close()}>Keep booking</button><button type="submit" className="bd-cancel-confirm" disabled={busy||cancelSaved}>{busy?'Cancelling…':'Cancel booking'}</button></footer>
-  </form>
- </dialog>}
+ {isConfirmed&&canOperate&&canDo('booking.cancel')&&<BookingCancellationDialog record={record} hotelId={hotelId} linkedRoomCount={linkedRooms.length} canReadFinance={canDo('finance.read')} busy={busy} saved={cancelSaved} error={cancelError} cancellationDialog={cancellationDialog} onSubmit={cancelBooking}/>}
  {needsStatusReview&&<p role="alert" className="stay-feedback-error">Linked room records need reconciliation. The booking status cannot be verified as uniform; existing room occupancy and financial records have not been changed.</p>}
  {cancelSaved&&<p role="status" className="stay-feedback-success"><CheckCircle2 size={16}/> Booking cancelled.</p>}
 
@@ -692,7 +639,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      </div>}
      {lateArrival&&<p className="stay-blocked-hint" role="status">Late arrival: scheduled arrival was {dateLabel(record.checkIn)}. Check-in is available for the remaining stay, subject to room availability.</p>}
      {canMarkNoShow&&<button type="button" className="btn-inline" disabled={busy}
-      onClick={()=>{setNoShowError('');noShowDialog.current?.showModal();}}>Mark as no-show</button>}
+      onClick={()=>{openNoShow();}}>Mark as no-show</button>}
 
      {isConfirmed&&!expiredStay&&<div className="stay-requirement">
       <span className={roomAssigned?'stay-requirement-mark done':'stay-requirement-mark'}>

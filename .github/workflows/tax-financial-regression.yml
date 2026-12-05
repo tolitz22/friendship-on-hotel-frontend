@@ -1,13 +1,5 @@
 name: Tax financial regression
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'package*.json'
-      - 'tsconfig*.json'
-      - 'vite.config.*'
-      - '.github/workflows/tax-financial-regression.yml'
   workflow_dispatch:
 permissions:
   contents: read

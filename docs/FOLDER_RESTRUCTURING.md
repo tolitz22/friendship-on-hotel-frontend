@@ -37,7 +37,7 @@ FS-3.1 through FS-3.9 landed together in [`296f83ce0e353b4dff6d3b832efb72c119cd0
 | [Frontend quality checks](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518963068) | Passed, including desktop and mobile mock browser tests |
 | [Tax financial regression](https://github.com/tolitz22/friendship-on-hotel-frontend/actions/runs/47518962993) | Passed |
 
-The frontend Tax workflow still runs on matching source changes. The backend Tax workflow is manual-only.
+Both frontend and backend Tax financial regression workflows are manual-only (`workflow_dispatch`). Normal pushes to `main` do not trigger these dedicated workflows. Standard CI remains enabled.
 
 ## Batch workflow
 

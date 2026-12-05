@@ -9,7 +9,7 @@ const resultSchema=z.object({
  data:z.object({
   hotelId:id,start:day,end:day,
   focusedGroupId:id.nullable(),
-  rooms:z.array(z.object({id,number:z.string(),floor:z.number().nullable(),roomTypeId:id,roomTypeName:z.string()})),
+  rooms:z.array(z.object({id,number:z.string(),floor:z.number().nullable(),roomTypeId:id,roomTypeName:z.string(),color:z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional()})),
   bookings:z.array(z.object({id,reference:z.string(),roomId:id,checkIn:day,checkOut:day,status:z.string().nullable(),isComplimentary:z.boolean().optional(),roomStatus:z.string().nullable().optional(),guestName:z.string().nullable().optional(),
    groupId:id.nullable(),groupName:z.string().nullable(),groupReference:z.string().nullable()})),
   blocks:z.array(z.object({id,roomId:id,checkIn:day,checkOut:day,reason:z.string()})),

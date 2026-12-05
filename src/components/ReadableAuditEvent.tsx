@@ -1,3 +1,5 @@
+import {auditActorName} from '../features/audit/auditActorName';
+export {auditActorName} from '../features/audit/auditActorName';
 import {Clock3,History,UserRound} from 'lucide-react';
 import {readableDateTime,statusLabel} from '../lib/format';
 
@@ -75,11 +77,7 @@ const headline=(action:string):string=>{
  };
  return labels[action]??statusLabel(action).replace(/_/g,' ');
 };
-export const auditActorName=(id:string,name?:string|null,currentId?:string|null,currentName?:string|null)=>{
- if(name?.trim())return name.trim();
- if(currentId&&id===currentId)return currentName?.trim()||'You';
- return 'Employee name unavailable';
-};
+
 
 export function ReadableAuditEvent({event,actorName,currentUserId,currentUserName,housekeepingChecklist,hotelTimeZone}:{
  event:AuditEvent;actorName?:string|null;currentUserId?:string|null;currentUserName?:string|null;housekeepingChecklist?:readonly {key:string;label:string}[];hotelTimeZone?:string;

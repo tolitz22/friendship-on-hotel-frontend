@@ -1,3 +1,4 @@
+import {BookingHistoryPanel} from '../features/reservations/components/BookingHistoryPanel';
 import {BookingBillingPanel} from '../features/billing/components/BookingBillingPanel';
 import './LiveBookingDetails.css';
 import {BookingRoomList,BookingRoomsDialog} from '../components/BookingRoomsDialog';
@@ -96,11 +97,12 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
  },[statusMenuOpen]);
  useEffect(()=>{setStatusMenuOpen(false);},[record.id,record.lifecycleState,hotelId]);
  const client=useQueryClient();
- const history=useLiveReservationHistory(record,historyPage);
+ const history=useLiveReservationHistory(record,historyPage,canDo('reservation.read'));
+ const latestHistory=useLiveReservationHistory(record,1,canDo('reservation.read')&&historyPage!==1);
  const readinessPolicy=useReadinessPolicy();
  const readiness=useLiveReadiness(record.assignedRoomId);
  const turnover=useBookingTurnover(record.id,record.lifecycleState==='checked_out');
- const earlyCheckoutEvent=history.data?.data.find(event=>event.eventType==='early_check_out');
+ const earlyCheckoutEvent=canDo('reservation.read')?(historyPage===1?history.data:latestHistory.data)?.data.find(event=>event.reservationId===record.id&&event.eventType==='early_check_out'):undefined;
  const hotelDate=hotelToday();
  const expiredStay=record.lifecycleState==='confirmed'&&hotelDate>=record.checkOut;
  const noShowDate=record.noShowEligibleAt?new Date(record.noShowEligibleAt):null;
@@ -782,38 +784,7 @@ export function LiveReservationOperations({record,onClose,preferredRoomId,prefer
      key={hotelId+'-'+record.id} record={record} canRequest={canOperate} manager={manager}/></div>
    </details>}
   </section>
-  <section className="stay-secondary-area bd-panel" hidden={tab!=='history'} aria-label="Booking history">
-   <details className="stay-secondary-disclosure" open>
-    <summary>Reservation activity log <span>View recorded changes</span></summary>
-    <div className="stay-secondary-content">
-     <p className="stay-security-note">Activity shows recorded actions, who performed them and any saved status changes. It does not prove physical occupancy or bank settlement.</p>
-     <QueryFeedback loading={history.isPending} error={history.error}
-      empty={history.isSuccess&&history.data.data.length===0} onRetry={()=>void history.refetch()}/>
-     {history.isSuccess&&history.data.data.length>0&&<div className="reservation-audit-timeline">
-      {history.data.data.map(item=><article className="readable-audit-event" key={item.id}>
-       <strong>{statusLabel(item.eventType)}</strong>
-       <p className="readable-audit-context">{auditActorName(item.actorId,
-        item.actorName??staff.data?.data.find(m=>m.userId===item.actorId)?.name,user?.id,user?.name)}
-        {' · '}{readableDateTime(item.createdAt)}</p>
-       {item.confirmedDepartureAt&&<p>Confirmed departure: {item.confirmedDepartureAt} (hotel local)</p>}
-       {item.note&&<p>{item.note}</p>}
-       {item.oldState!==item.newState&&<div className="readable-audit-changes">
-        <div><span>Reservation status</span><strong>{item.oldState?statusLabel(item.oldState):'Not recorded'}
-         {' → '}{item.newState?statusLabel(item.newState):'Not recorded'}</strong></div>
-       </div>}
-       {item.oldState===item.newState&&<p className="readable-audit-context">
-        Action recorded. No status change is included in this event.</p>}
-      </article>)}
-     </div>}
-     {history.isSuccess&&<div className="stay-room-pagination">
-      <span>Page {history.data.meta.page} of {Math.max(1,history.data.meta.totalPages)}</span>
-      <div><button className="btn-inline" disabled={historyPage<=1} type="button"
-       onClick={()=>setHistoryPage(p=>Math.max(1,p-1))}>Previous</button>
-       <button className="btn-inline" disabled={historyPage>=history.data.meta.totalPages} type="button"
-        onClick={()=>setHistoryPage(p=>p+1)}>Next</button></div>
-     </div>}
-    </div>
-   </details>
-  </section>
+  <BookingHistoryPanel hidden={tab!=='history'} canRead={canDo('reservation.read')} history={history} historyPage={historyPage} setHistoryPage={setHistoryPage}
+   staffName={id=>staff.data?.data.find(m=>m.userId===id)?.name} userId={user?.id} userName={user?.name}/>
  </div>;
 }

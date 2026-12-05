@@ -404,3 +404,29 @@ test('reception records bank transfer through consolidated collection and retrie
   expect(requests).toHaveLength(2);
   expect(requests[1]).toEqual(requests[0]);
 });
+
+
+test('linked room booking history shows recorded events and pages without leaking unrelated activity', async ({page})=>{
+ await setup(page);
+ let badPage=true;
+ const event=(id:string,reservationId:string,bookingReference:string,currentRoomNumber:string)=>({id,reservationId,bookingReference,currentRoomNumber,roomTypeName:'Standard',eventType:'room_assigned',oldState:'confirmed',newState:'confirmed',actorId:'1',actorName:'Reception Staff',createdAt:'2026-12-09 10:00:00'});
+ await page.route('**/api/v1/hotels/1/bookings/21/history**',async route=>{
+  const current=Number(new URL(route.request().url()).searchParams.get('page')??'1');
+  const rows=current===1?[event('31','22','LINKED-ROOM','204')]:[event('30',badPage?'99':'21','TEST-ARRIVAL','203')];
+  await route.fulfill({json:{data:rows,meta:{page:current,perPage:20,total:2,totalPages:2,hotelId:'1',reservationId:'21',groupId:'7',memberBookingIds:['21','22']}}});
+ });
+ await page.goto(bookingUrl);
+ const details=booking(page);
+ await details.getByRole('button',{name:'History',exact:true}).click();
+ const historyPanel=details.getByRole('region',{name:'Booking history'});
+ await expect(historyPanel.getByText('Booking LINKED-ROOM · Current room 204 · Standard')).toBeVisible();
+ await expect(historyPanel.getByText(/Reception Staff/)).toBeVisible();
+ await historyPanel.getByRole('button',{name:'Next',exact:true}).click();
+ await expect(historyPanel.getByRole('alert')).toContainText('Unable to load this information');
+ await expect(historyPanel.getByText('Booking TEST-ARRIVAL · Current room 203 · Standard')).toHaveCount(0);
+ badPage=false;
+ await historyPanel.getByRole('button',{name:'Retry',exact:true}).click();
+ await expect(historyPanel.getByText('Booking TEST-ARRIVAL · Current room 203 · Standard')).toBeVisible();
+ await historyPanel.getByRole('button',{name:'Previous',exact:true}).click();
+ await expect(historyPanel.getByText('Booking LINKED-ROOM · Current room 204 · Standard')).toBeVisible();
+});

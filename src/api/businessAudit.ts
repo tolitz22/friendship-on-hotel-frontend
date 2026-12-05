@@ -1,7 +1,7 @@
 import {useInfiniteQuery} from '@tanstack/react-query';
 import {z} from 'zod';
 import {getJson} from './http';
-import {hotelPath} from './session';
+import {hotelPath,readSession} from './session';
 
 export const auditCategories=['bookings','housekeeping','maintenance','staff','catalog','payments','cashier','expenses','finance'] as const;
 export type AuditCategory=typeof auditCategories[number];
@@ -25,9 +25,12 @@ export function useBusinessAudit(hotelId:string,category:AuditCategory|'all',day
   queryKey:['live','business-audit',hotelId,category,days],
   enabled:!!hotelId,
   initialPageParam:null as string|null,
-  queryFn:({pageParam})=>getJson<unknown>(hotelPath('/business-audit'),{
-   category:category==='all'?undefined:category,days,per_page:25,cursor:pageParam??undefined,
-  }).then(value=>parseBusinessAudit(value,hotelId,category,days)),
+  queryFn:async({pageParam})=>{
+   if(readSession().hotelId!==hotelId)throw new Error('Selected hotel changed.');
+   const value=await getJson<unknown>(hotelPath('/business-audit'),{category:category==='all'?undefined:category,days,per_page:25,cursor:pageParam??undefined});
+   if(readSession().hotelId!==hotelId)throw new Error('Selected hotel changed.');
+   return parseBusinessAudit(value,hotelId,category,days);
+  },
   getNextPageParam:last=>last.meta.nextCursor??undefined,
   retry:false,
  });

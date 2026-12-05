@@ -110,4 +110,14 @@ describe('Phase 32 room assignment and lifecycle contracts',()=>{
   expect(()=>parseHistory({...history,data:[{...history.data[0],reservationId:'99'}]},'4','33'))
    .toThrow(/another hotel or booking/);
  });
+ it('accepts only explicitly scoped linked-room events and preserves current room metadata',()=>{
+  const linked={...history,data:[...history.data,{...history.data[0],id:'16',reservationId:'34',bookingReference:'BK-SECOND',currentRoomNumber:'203'}],meta:{...history.meta,total:2,groupId:'7',memberBookingIds:['33','34']}};
+  expect(parseHistory(linked,'4','33').data[1].currentRoomNumber).toBe('203');
+  expect(()=>parseHistory({...linked,meta:{...linked.meta,memberBookingIds:['33']}},'4','33')).toThrow();
+  expect(()=>parseHistory({...linked,meta:{...linked.meta,groupId:null}},'4','33')).toThrow();
+  expect(()=>parseHistory({...linked,meta:{...linked.meta,memberBookingIds:['34']}},'4','33')).toThrow();
+  expect(()=>parseHistory({...linked,meta:{...linked.meta,memberBookingIds:['33','34','34']}},'4','33')).toThrow();
+  expect(()=>parseHistory({...linked,data:[linked.data[0],linked.data[0]]},'4','33')).toThrow();
+ });
+
 });

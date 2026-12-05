@@ -135,3 +135,9 @@ Assess the checkout action section. Map the existing departure checklist, early 
 ## Room type catalog pricing
 
 Add/Edit Room Type shares `src/features/rooms/RoomTypeFields.tsx`. The catalog API accepts `roomKind`, `baseOccupancy`, `maxOccupancy`, and `baseNightlyMinor` in minor units. Existing rate edits include `baseRateId` and `expectedNightlyMinor` for conflict protection. Pricing remains in existing rate plans; room kind is descriptive, not shared-bed inventory. No bathroom type, virtual inventory or occupancy-based pricing is introduced. The backend additive metadata migration must be deployed first. Local verification unavailable; post-commit CI authorized by owner. Browser and booking regression coverage added; results pending.
+
+### Booking history and audit trail — candidate; verification pending
+
+- Reservation history owns a feature-scoped API parser and presentation components. Explicit linked-booking IDs permit multi-room activity while rejecting unrelated rows; current room labels are not historic snapshots. Pagination, permission checks, staff attribution, status transitions and stale-property response checks are retained or strengthened.
+- The business audit timeline is feature-owned; its old import remains compatible. The backend extracts read-only reservation and business audit services, preserving source ranks, cursor ordering, missing-source warnings and access controls. No new audit writes or migrations.
+- Tests authored for linked-room scopes, wrong member IDs, pagination/retry and revoked history access. Existing source-specific financial and special-request records remain separate; this is not exhaustive audit coverage. Full local and exact-commit CI verification pending. Guest module remains a separate candidate; reconcile overlapping page and roadmap changes before integrating both.

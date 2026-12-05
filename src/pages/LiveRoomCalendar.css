@@ -314,3 +314,14 @@
 }
 .lrc-block-dialog .lrc-block-dates label{margin:6px 0}
 @media(max-width:380px){.lrc-block-dates{grid-template-columns:1fr}}
+
+/* Shared calendar actions: compact desktop menu, touch-friendly mobile sheet. */
+.lrc-context-heading{display:grid;gap:3px;padding:8px 10px;border-bottom:1px solid var(--border)}
+.lrc-context-heading small{color:var(--muted);font-size:12px}
+.lrc-context-menu>.btn-inline{justify-content:flex-start;text-align:left;min-height:36px;width:100%}
+@media(max-width:760px), (pointer:coarse){
+ .lrc-context-menu{left:8px!important;right:8px!important;top:auto!important;bottom:max(8px,env(safe-area-inset-bottom))!important;width:auto!important;max-width:480px!important;margin-inline:auto;max-height:calc(100dvh - 32px)!important;border-radius:14px!important;padding:10px!important}
+ .lrc-context-menu>.btn-inline{min-height:44px;padding:10px 12px}
+ .live-room-calendar .lrc-day-card .btn-inline,.live-room-calendar .lrc-day-card .btn-primary{min-height:44px}
+ .live-room-calendar .lrc-day-action{display:flex;align-items:center;justify-content:flex-start;gap:8px}
+}

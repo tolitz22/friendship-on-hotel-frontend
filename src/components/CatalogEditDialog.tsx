@@ -1,8 +1,9 @@
+import {RoomTypeFields,validateRoomTypeFields,parseNightlyMinor} from '../features/rooms/RoomTypeFields';
 import {useEffect,useState,type FormEvent} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {History,Pencil,X} from 'lucide-react';
 import {ApiError} from '../api/http';
-import {getCatalogAudit,getLiveRooms,updateLiveRoom,updateLiveRoomType,type LiveRoom,type LiveRoomType} from '../api/liveCatalog';
+import {getCatalogAudit,getLiveRooms,updateLiveRoom,updateLiveRoomType,type LiveRoom,type LiveRoomType,type RoomKind} from '../api/liveCatalog';
 import {useHotelAuth} from './AuthProvider';
 import {RoomTypePhotoPicker} from './RoomTypePhoto';
 import {listHotelStaff} from '../api/liveStaff';
@@ -20,6 +21,8 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const staff=useQuery({queryKey:['hotel-staff',hotelId],queryFn:listHotelStaff,enabled:admin&&!!hotelId});
  const queryClient=useQueryClient();
  const [name,setName]=useState(target.kind==='room_type'?target.record.name:'');
+ const [roomKind,setRoomKind]=useState<RoomKind>(target.kind==='room_type'?target.record.roomKind??'private':'private');
+ const [baseOccupancy,setBaseOccupancy]=useState(target.kind==='room_type'?String(target.record.baseOccupancy??target.record.maxOccupancy):'');
  const [basePrice,setBasePrice]=useState(target.kind==='room_type'&&target.record.baseNightlyMinor!=null?(target.record.baseNightlyMinor/100).toFixed(2):'');
  const canEditRate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('rates.base_update')===true));
  const canInitializeRate=admin&&target.kind==='room_type'&&target.record.baseRateId===null;
@@ -52,10 +55,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
-   if((canInitializeRate||(canEditRate&&target.record.baseRateId))&&(!/^\d+(?:\.\d{1,2})?$/.test(basePrice.trim())||Number(basePrice)>1000000000))errors.baseNightlyMinor=['Enter a valid nightly price with up to two decimal places.'];
-   if(name.trim().length===0||name.trim().length>120)errors.name=['Enter a name of up to 120 characters.'];
-   if(!Number.isInteger(Number(capacity))||Number(capacity)<1||Number(capacity)>65535)
-    errors.maxOccupancy=['Capacity must be a whole number between 1 and 65,535.'];
+   Object.assign(errors,validateRoomTypeFields({name,roomKind,baseOccupancy,maxOccupancy:capacity,basePrice},Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))));
   }else{
    if(number.trim().length===0||number.trim().length>32)errors.number=['Enter a room number of up to 32 characters.'];
    if(!roomTypes.some(t=>t.id===roomTypeId))errors.roomTypeId=['Select a room type in this hotel.'];
@@ -70,8 +70,10 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
     await updateLiveRoomType(target.record.id,{
      ...(name.trim()!==target.record.name?{name:name.trim()}:{}),
      ...(Number(capacity)!==target.record.maxOccupancy?{maxOccupancy:Number(capacity)}:{}),
-     ...(canInitializeRate?{baseNightlyMinor:Math.round(Number(basePrice)*100)}:{}),
-     ...(canEditRate&&target.record.baseRateId&&target.record.baseNightlyMinor!=null&&Math.round(Number(basePrice)*100)!==target.record.baseNightlyMinor?{baseRateId:target.record.baseRateId,baseNightlyMinor:Math.round(Number(basePrice)*100),expectedNightlyMinor:target.record.baseNightlyMinor}:{}),
+     ...(roomKind!==(target.record.roomKind??'private')?{roomKind}:{}),
+     ...(Number(baseOccupancy)!==(target.record.baseOccupancy??target.record.maxOccupancy)?{baseOccupancy:Number(baseOccupancy)}:{}),
+     ...(canInitializeRate?{baseNightlyMinor:parseNightlyMinor(basePrice)}:{}),
+     ...(canEditRate&&target.record.baseRateId&&target.record.baseNightlyMinor!=null&&parseNightlyMinor(basePrice)!==target.record.baseNightlyMinor?{baseRateId:target.record.baseRateId,baseNightlyMinor:parseNightlyMinor(basePrice),expectedNightlyMinor:target.record.baseNightlyMinor}:{}),
      ...(photo!==undefined?{photo}:{}),
     });
    }else{
@@ -104,15 +106,11 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   <div className="catalog-modal-heading"><h3 id="catalog-edit-title">{target.kind==='room_type'?'Edit room type':'Edit room'}</h3>
    <button className="icon-btn" type="button" disabled={saving} onClick={onClose} aria-label="Close edit form"><X size={19}/></button>
   </div>
-  <p>{target.kind==='room_type'?'Update the name, maximum occupants or picture without changing existing reservation records.':'Update room details. Changing a physical room’s type may be restricted by existing reservations or blocks.'} All saved changes are recorded in the change history.</p>
+  <p>{target.kind==='room_type'?'Update room details and future rates without changing existing reservation records.':'Update room details. Changing a physical room’s type may be restricted by existing reservations or blocks.'} All saved changes are recorded in the change history.</p>
   <form onSubmit={e=>void save(e)}>
    <div className="guest-fields">
     {target.kind==='room_type'?<>
-     <h4 style={{gridColumn:"1 / -1"}}>Room Details</h4>
-     <label style={{gridColumn:"1 / -1"}}>Room type name<input required maxLength={120} value={name} onChange={e=>setName(e.target.value)} disabled={saving}/></label>
-     <h4 style={{gridColumn:"1 / -1"}}>Pricing &amp; Occupancy</h4>
-     {(canInitializeRate||(canEditRate&&target.record.baseRateId))&&<label>Base price per night (PHP)<input inputMode="decimal" required value={basePrice} onChange={e=>setBasePrice(e.target.value)} disabled={saving}/></label>}
-     <label>Max occupants<input type="number" required min={1} max={65535} value={capacity} onChange={e=>setCapacity(e.target.value)} disabled={saving}/></label>
+     <RoomTypeFields name={name} onName={setName} roomKind={roomKind} onRoomKind={setRoomKind} baseOccupancy={baseOccupancy} onBaseOccupancy={setBaseOccupancy} maxOccupancy={capacity} onMaxOccupancy={setCapacity} basePrice={basePrice} onBasePrice={setBasePrice} showPrice={Boolean(canInitializeRate||(canEditRate&&target.record.baseRateId))} disabled={saving}/>
     </>:<>
      <label>Room number<input required maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={saving}/></label>
      <label className="room-meta-full">Room type<select value={roomTypeId} disabled={saving} onChange={e=>setRoomTypeId(e.target.value)}>

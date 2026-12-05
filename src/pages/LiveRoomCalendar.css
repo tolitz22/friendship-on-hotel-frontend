@@ -280,3 +280,6 @@
 @media(max-width:760px){
  .lrc-move-dialog .lrc-booking-actions>button{flex:1;min-height:44px}
 }
+
+/* Room identification is independent of booking status. */
+.lrc-room-color { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(100,100,100,.45); margin-inline-end: 6px; vertical-align: 1px; flex: none; }

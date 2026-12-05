@@ -22,6 +22,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const [name,setName]=useState(target.kind==='room_type'?target.record.name:'');
  const [basePrice,setBasePrice]=useState(target.kind==='room_type'&&target.record.baseNightlyMinor!=null?(target.record.baseNightlyMinor/100).toFixed(2):'');
  const canEditRate=!!user?.hotels.some(h=>h.id===hotelId&&(h.role==='admin'||h.permissions?.includes('rates.base_update')===true));
+ const canInitializeRate=admin&&target.kind==='room_type'&&target.record.baseRateId===null;
  const [capacity,setCapacity]=useState(target.kind==='room_type'?String(target.record.maxOccupancy):'');
  const [number,setNumber]=useState(target.kind==='room'?target.record.number:'');
  const [floor,setFloor]=useState(target.kind==='room'?(target.record.floor?.toString()??''):'');
@@ -51,7 +52,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   setError('');setFieldErrors({});
   const errors:Record<string,string[]>={};
   if(target.kind==='room_type'){
-   if(canEditRate&&target.record.baseRateId&&(!/^\d+(?:\.\d{1,2})?$/.test(basePrice.trim())||Number(basePrice)>1000000000))errors.baseNightlyMinor=['Enter a valid nightly price with up to two decimal places.'];
+   if((canInitializeRate||(canEditRate&&target.record.baseRateId))&&(!/^\d+(?:\.\d{1,2})?$/.test(basePrice.trim())||Number(basePrice)>1000000000))errors.baseNightlyMinor=['Enter a valid nightly price with up to two decimal places.'];
    if(name.trim().length===0||name.trim().length>120)errors.name=['Enter a name of up to 120 characters.'];
    if(!Number.isInteger(Number(capacity))||Number(capacity)<1||Number(capacity)>65535)
     errors.maxOccupancy=['Capacity must be a whole number between 1 and 65,535.'];
@@ -69,6 +70,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
     await updateLiveRoomType(target.record.id,{
      ...(name.trim()!==target.record.name?{name:name.trim()}:{}),
      ...(Number(capacity)!==target.record.maxOccupancy?{maxOccupancy:Number(capacity)}:{}),
+     ...(canInitializeRate?{baseNightlyMinor:Math.round(Number(basePrice)*100)}:{}),
      ...(canEditRate&&target.record.baseRateId&&target.record.baseNightlyMinor!=null&&Math.round(Number(basePrice)*100)!==target.record.baseNightlyMinor?{baseRateId:target.record.baseRateId,baseNightlyMinor:Math.round(Number(basePrice)*100),expectedNightlyMinor:target.record.baseNightlyMinor}:{}),
      ...(photo!==undefined?{photo}:{}),
     });
@@ -109,7 +111,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
      <h4 style={{gridColumn:"1 / -1"}}>Room Details</h4>
      <label style={{gridColumn:"1 / -1"}}>Room type name<input required maxLength={120} value={name} onChange={e=>setName(e.target.value)} disabled={saving}/></label>
      <h4 style={{gridColumn:"1 / -1"}}>Pricing &amp; Occupancy</h4>
-     {canEditRate&&target.record.baseRateId&&<label>Base price per night (PHP)<input inputMode="decimal" required value={basePrice} onChange={e=>setBasePrice(e.target.value)} disabled={saving}/></label>}
+     {(canInitializeRate||(canEditRate&&target.record.baseRateId))&&<label>Base price per night (PHP)<input inputMode="decimal" required value={basePrice} onChange={e=>setBasePrice(e.target.value)} disabled={saving}/></label>}
      <label>Max occupants<input type="number" required min={1} max={65535} value={capacity} onChange={e=>setCapacity(e.target.value)} disabled={saving}/></label>
     </>:<>
      <label>Room number<input required maxLength={32} value={number} onChange={e=>setNumber(e.target.value)} disabled={saving}/></label>

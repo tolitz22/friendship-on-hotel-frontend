@@ -131,3 +131,7 @@ Assess the checkout action section. Map the existing departure checklist, early 
 - The pending consolidated attempt is frozen against form edits and can retry its original receipt instead of selecting a different payment path after a refresh. This is an in-dialog safeguard; durable recovery after closing the dialog still requires further verification.
 - Read, collect and incidental permissions use a shared effective-grant helper. The API remains authoritative, including explicit review policy and external verification, signed statements, refunds and no-show exceptions.
 - Tests authored: permission helper and delegated reception bank transfer/partial balance/replay/revocation coverage. Local and candidate CI execution pending; no completion claim.
+
+## Room type catalog pricing
+
+Add/Edit Room Type shares `src/features/rooms/RoomTypeFields.tsx`. The catalog API accepts `roomKind`, `baseOccupancy`, `maxOccupancy`, and `baseNightlyMinor` in minor units. Existing rate edits include `baseRateId` and `expectedNightlyMinor` for conflict protection. Pricing remains in existing rate plans; room kind is descriptive, not shared-bed inventory. No bathroom type, virtual inventory or occupancy-based pricing is introduced. The backend additive metadata migration must be deployed first. Local verification unavailable; post-commit CI authorized by owner. Browser and booking regression coverage added; results pending.

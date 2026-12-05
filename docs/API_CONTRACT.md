@@ -14,3 +14,7 @@ Implemented source of truth: backend routes/api.php and routes/api/ domain files
 - Verify frontend/backward compatibility and test both sides for changed API shape. A staff payment record is not independent bank verification.
 
 See [backend API contracts](https://github.com/tolitz22/friendship-on-hotel-backend/blob/main/docs/API_CONTRACTS.md).
+
+## Room type catalog pricing
+
+Add/Edit Room Type shares `src/features/rooms/RoomTypeFields.tsx`. The catalog API accepts `roomKind`, `baseOccupancy`, `maxOccupancy`, and `baseNightlyMinor` in minor units. Existing rate edits include `baseRateId` and `expectedNightlyMinor` for conflict protection. Pricing remains in existing rate plans; room kind is descriptive, not shared-bed inventory. No bathroom type, virtual inventory or occupancy-based pricing is introduced. The backend additive metadata migration must be deployed first. Local verification unavailable; post-commit CI authorized by owner. Browser and booking regression coverage added; results pending.

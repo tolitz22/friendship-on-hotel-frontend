@@ -79,6 +79,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
    }
    await Promise.all([
     queryClient.invalidateQueries({queryKey:['live-catalog']}),
+    queryClient.invalidateQueries({queryKey:['live','room-calendar',hotelId]}),
     queryClient.invalidateQueries({queryKey:['live-room-types']}),
     queryClient.invalidateQueries({queryKey:['live','room-types',hotelId]}),
 

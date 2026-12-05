@@ -25,10 +25,11 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
  const [floor,setFloor]=useState(target.kind==='room'?(target.record.floor?.toString()??''):'');
  const [roomTypeId,setRoomTypeId]=useState(target.kind==='room'?target.record.roomTypeId:'');
  const details=useQuery({queryKey:['live-rooms','edit-details',hotelId,target.record.id],queryFn:()=>getLiveRooms({search:target.kind==='room'?target.record.number:'',perPage:100}),enabled:canEdit&&target.kind==='room'&&!!hotelId});
- const existing=target.kind==='room'?details.data?.data.find(room=>room.id===target.record.id):undefined;
+ const existing=target.kind==='room'?details.data?.data.find(room=>room.id===target.record.id&&room.hotelId===hotelId):undefined;
  const [metadataDraft,setMetadataDraft]=useState<RoomMetadataDraft|null>(null);
+ const [bedsTouched,setBedsTouched]=useState(false);
  const metadata:RoomMetadataDraft=metadataDraft??{notes:existing?.notes??'',area:existing?.areaSqm?.toString()??'',color:existing?.color??'',strategy:existing?.bedNamingStrategy??'numbers',count:String(existing?.bedNames?.length??1),custom:existing?.bedNames?.join(', ')??''};
- const changeMetadata=(patch:Partial<RoomMetadataDraft>)=>setMetadataDraft({...metadata,...patch});
+ const changeMetadata=(patch:Partial<RoomMetadataDraft>)=>{setMetadataDraft(previous=>({...metadata,...previous,...patch}));if('count' in patch||'strategy' in patch||'custom' in patch)setBedsTouched(true);};
  const bedNames=roomBedNames(metadata);
  const [saving,setSaving]=useState(false);
  const [photo,setPhoto]=useState<string|null|undefined>(undefined);
@@ -41,7 +42,7 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
   queryFn:()=>getCatalogAudit(target.kind,target.record.id),
   enabled:admin&&showHistory,
  });
- useEffect(()=>{setError('');setFieldErrors({});setShowHistory(false);setMetadataDraft(null);},[hotelId,target.record.id,target.kind]);
+ useEffect(()=>{setError('');setFieldErrors({});setShowHistory(false);setMetadataDraft(null);setBedsTouched(false);},[hotelId,target.record.id,target.kind]);
 
  async function save(e:FormEvent<HTMLFormElement>){
   e.preventDefault();if(!canEdit||saving||photoBusy||(target.kind==='room'&&!existing))return;
@@ -69,8 +70,10 @@ export function CatalogEditDialog({target,roomTypes,onClose,onSaved}:Props){
     });
    }else{
     await updateLiveRoom(target.record.id,{
-     number:number.trim(),roomTypeId,floor:floor.trim()===''?null:Number(floor),
-     ...(metadataDraft?{notes:metadata.notes.trim()||null,areaSqm:metadata.area===''?null:Number(metadata.area),color:metadata.color||null,...(existing?.bedNames||metadata.count!=='1'||metadata.strategy!=='numbers'||metadata.custom?{bedNamingStrategy:metadata.strategy,bedNames}:{})}:{}),
+     ...(number.trim()!==target.record.number?{number:number.trim()}:{}),
+     ...(roomTypeId!==target.record.roomTypeId?{roomTypeId}:{}),
+     ...((floor.trim()===''?null:Number(floor))!==target.record.floor?{floor:floor.trim()===''?null:Number(floor)}:{}),
+     ...(metadataDraft?{notes:metadata.notes.trim()||null,areaSqm:metadata.area===''?null:Number(metadata.area),color:metadata.color||null,...(bedsTouched?{bedNamingStrategy:metadata.strategy,bedNames}:{})}:{}),
     });
    }
    await Promise.all([

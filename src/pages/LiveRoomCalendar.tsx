@@ -6,6 +6,8 @@ import {Link,useSearch} from '@tanstack/react-router';
 import {useQueryClient} from '@tanstack/react-query';
 import {CalendarDays,ChevronLeft,ChevronRight,ChevronDown,RotateCw,Search,X,ArrowUpRight,Info,BedDouble,AlertTriangle} from 'lucide-react';
 import {useRoomCalendar,type RoomCalendarData} from '../api/liveRoomCalendar';
+import {previewStayAmendment,savePricedAmendment,canSavePricedAmendment,type AmendmentPreview} from '../api/stayAmendmentPreview';
+import {readSession} from '../api/session';
 import {useLiveReservationDetail} from '../api/liveReservations';
 import {useLiveFolioLedger} from '../api/liveFinance';
 import {useLiveRoomTypes,useLiveProperty} from '../api/liveCatalogQueries';
@@ -47,7 +49,14 @@ const dayText=(day:string,options:Intl.DateTimeFormatOptions)=>
  new Intl.DateTimeFormat('en-PH',{timeZone:'UTC',...options}).format(parse(day));
 
 export function LiveRoomCalendar(){
- const {hotelId}=useHotelAuth();
+ const {hotelId,user}=useHotelAuth();
+ const membership=user?.hotels.find(h=>h.id===hotelId);
+ const canMoveDates=!!hotelId&&!user?.impersonation&&(membership?.isOwner===true||membership?.role==='admin');
+ const moving=useRef<{id:string;roomId:string;checkIn:string;checkOut:string;hotelId:string}|null>(null);
+ const [move,setMove]=useState<{hotelId:string;id:string;checkIn:string;checkOut:string;review:AmendmentPreview|null}|null>(null);
+ const [moveBusy,setMoveBusy]=useState(false);
+ const [moveError,setMoveError]=useState('');
+ const moveLock=useRef(false);
  const focus=useSearch({from:'/room-calendar'});
  const contextMatches=!focus.hotel||focus.hotel===hotelId;
  const focusGroupId=contextMatches?focus.group:undefined;
@@ -152,6 +161,26 @@ export function LiveRoomCalendar(){
  const reservation=useLiveReservationDetail(selected?.bookingId??(selectedBookings.length===1?selectedBookings[0].id:null));
  const folio=useLiveFolioLedger(selectedBookings.length===1?selectedBookings[0].id:'');
  const meta=calendar.data?.meta;
+ async function reviewMove(roomId:string,day:string){
+  const origin=moving.current;moving.current=null;
+  if(!origin||!canMoveDates||!hotelId||origin.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
+  if(origin.roomId!==roomId){setMoveError('Room reassignment is not available through drag and drop yet.');return;}
+  if(origin.checkIn===day)return;
+  const checkOut=shift(day,(parse(origin.checkOut).getTime()-parse(origin.checkIn).getTime())/86400000);
+  if(!data||roomHasConflict(roomId,day,checkOut,data.bookings.filter(b=>b.id!==origin.id&& !['cancelled','checked_out','no_show'].includes(b.status??'')),data.blocks)){setMoveError('The destination dates overlap another booking or room block.');return;}
+  moveLock.current=true;setMoveBusy(true);setMoveError('');setMove({hotelId,id:origin.id,checkIn:day,checkOut,review:null});
+  try{const review=await previewStayAmendment(hotelId,origin.id,day,checkOut);if(readSession().hotelId===hotelId)setMove({hotelId,id:origin.id,checkIn:day,checkOut,review});}
+  catch(error){if(readSession().hotelId===hotelId)setMoveError(error instanceof Error?error.message:'Unable to review the move.');}
+  finally{moveLock.current=false;setMoveBusy(false);}
+ }
+ async function confirmMove(){
+  if(!move?.review||!canMoveDates||move.hotelId!==hotelId||readSession().hotelId!==hotelId||moveLock.current)return;
+  moveLock.current=true;setMoveBusy(true);setMoveError('');
+  try{await savePricedAmendment(move.hotelId,move.id,move.checkIn,move.checkOut,move.review);setMove(null);}
+  catch(error){setMove(null);setMoveError(error instanceof Error?error.message:'Move not confirmed. Refresh the calendar before retrying.');}
+  finally{moveLock.current=false;setMoveBusy(false);await client.invalidateQueries({predicate:q=>q.queryKey[0]==='live'&&q.queryKey.includes(move.hotelId)});}
+ }
+ useEffect(()=>{moving.current=null;setMove(null);setMoveError('');},[hotelId]);
  const rangeValid=!!selected&&validRoomStay(selected.day,departure);
  const rangeConflict=!!selected&&rangeValid&&!!data&&roomHasConflict(
   selected.room.id,selected.day,departure,data.bookings,data.blocks
@@ -162,6 +191,8 @@ export function LiveRoomCalendar(){
   ?dayText(dates.start,{month:'short',day:'numeric',year:'numeric'})+' – '+dayText(shift(dates.end,-1),{month:'short',day:'numeric',year:'numeric'})
   :dayText(dates.start,{month:'long',year:'numeric'});
  return <>
+  {moveError&&(!move||move.hotelId!==hotelId)&&<p role="alert" className="lrc-modal-warning">{moveError} <button type="button" className="btn-inline" onClick={()=>setMoveError('')}>Dismiss</button></p>}
+  {move&&move.hotelId===hotelId&&createPortal(<div className="lrc-modal-backdrop" style={{position:'fixed',inset:0,zIndex:9999,display:'grid',placeItems:'center',background:'rgba(0,0,0,.45)'}}><section role="dialog" aria-modal="true" aria-label="Move booking" className="lrc-modal" style={{background:'var(--surface)',color:'var(--text)',padding:24,borderRadius:12,width:'min(420px, calc(100% - 32px))'}}><h2>Move booking?</h2><p>{move.checkIn} – {move.checkOut}</p>{moveBusy&&<p role="status">Checking booking…</p>}{move.review&&<><p>Original dates: {move.review.oldCheckIn} – {move.review.oldCheckOut}</p><p>Original room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.originalRoomSubtotalMinor/100)}</p><p>New room charges: {new Intl.NumberFormat('en-PH',{style:'currency',currency:move.review.currency}).format(move.review.proposedRoomSubtotalMinor/100)}</p>{!canSavePricedAmendment(move.review)&&<p role="alert">This change requires a separate financial correction or is not enabled.</p>}</>}{moveError&&<p role="alert">{moveError}</p>}<div className="lrc-booking-actions"><button type="button" className="btn-inline" disabled={moveBusy} onClick={()=>{setMove(null);setMoveError('');}}>Cancel</button><button type="button" className="btn-primary" disabled={moveBusy||!move.review||!canSavePricedAmendment(move.review)} onClick={()=>void confirmMove()}>Confirm move</button></div></section></div>,document.body)}
   <div className="lrc-page-heading"><Heading title="Calendar" description="View and manage room bookings across nights."/></div>
   {!contextMatches&&<div className="gb-workflow-notice" role="alert">
    The saved link belongs to a different property. Select the original hotel to view its group bookings.
@@ -358,6 +389,8 @@ export function LiveRoomCalendar(){
          style={{gridColumn:index+2,gridRow:1,minHeight:rowHeight}}
          title={occupied?'View room '+room.number+' schedule on '+day:'Choose room '+room.number+' on '+day}
          aria-label={'Room '+room.number+' on '+day+': '+(occupied?'assigned booking or maintenance block':'no assigned booking')+'. View details'}
+         onDragOver={event=>{if(moving.current){event.preventDefault();event.dataTransfer.dropEffect='move';}}}
+         onDrop={event=>{if(moving.current){event.preventDefault();void reviewMove(room.id,day);}}}
          onPointerDown={event=>{
           if(event.pointerType==='mouse'&&event.button===0&&day>=today&&!occupied){
            dragOrigin.current={roomId:room.id,day};setDragPreview({roomId:room.id,start:day,end:day});
@@ -401,6 +434,9 @@ export function LiveRoomCalendar(){
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
          style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}
+         draggable={canMoveDates&&booking&&!filtered&&!bar.overlap&&!bar.clippedStart&&!bar.item.groupId&&bar.item.status==='confirmed'}
+         onDragStart={event=>{if(!canMoveDates||!hotelId||!booking||bar.item.groupId||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
+         onDragEnd={()=>{moving.current=null;}}
          title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
          onClick={event=>{

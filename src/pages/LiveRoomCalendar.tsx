@@ -172,6 +172,9 @@ export function LiveRoomCalendar(){
   const source=data?.rooms.find(r=>r.id===origin.roomId),target=data?.rooms.find(r=>r.id===roomId);
   if(!source||!target||source.roomTypeId!==target.roomTypeId){setMoveError('Choose a room in the same room category.');return;}
   const roomOnly=origin.checkIn===day;
+  const sourceBooking=data?.bookings.find(b=>b.id===origin.id&&b.roomId===origin.roomId);
+  if(!sourceBooking||sourceBooking.status!=='confirmed'||sourceBooking.checkIn!==origin.checkIn||sourceBooking.checkOut!==origin.checkOut){setMoveError('The booking changed. Refresh the calendar before moving it.');return;}
+  if(sourceBooking.groupId&&!roomOnly){setMoveError('Move linked booking dates together. For now, only individual room reassignment is available.');return;}
   if(roomOnly&&day<today){setMoveError('Historical room-only changes are not supported.');return;}
   const checkOut=shift(day,(parse(origin.checkOut).getTime()-parse(origin.checkIn).getTime())/86400000);
   if(!data||roomHasConflict(roomId,day,checkOut,data.bookings.filter(b=>b.id!==origin.id&& !['cancelled','checked_out','no_show'].includes(b.status??'')),data.blocks)){setMoveError('The destination dates overlap another booking or room block.');return;}
@@ -449,8 +452,8 @@ export function LiveRoomCalendar(){
           +(bar.overlap?' rack-bar-conflict':'')+(booking&&focusGroupId&&bar.item.groupId===focusGroupId?' rack-bar-group-focused':'')
           +(booking&&focusGroupId&&bar.item.groupId!==focusGroupId?' rack-bar-group-muted':'')}
          style={{gridColumn:bar.startColumn+' / span '+bar.span,gridRow:1,alignSelf:'start',marginTop:'calc(var(--rack-bar-inset, 5px) + '+bar.lane+' * var(--rack-lane-height, 29px))'}}
-         draggable={canMoveDates&&booking&&!filtered&&!bar.overlap&&!bar.clippedStart&&!bar.item.groupId&&bar.item.status==='confirmed'}
-         onDragStart={event=>{if(!canMoveDates||!hotelId||!booking||bar.item.groupId||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
+         draggable={canMoveDates&&booking&&!filtered&&!bar.overlap&&!bar.clippedStart&&bar.item.status==='confirmed'}
+         onDragStart={event=>{if(!canMoveDates||!hotelId||!booking||bar.item.status!=='confirmed'||bar.clippedStart){event.preventDefault();return;}moving.current={id:bar.item.id.slice(2),roomId:room.id,checkIn:bar.item.checkIn,checkOut:bar.item.checkOut,hotelId};event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',bar.item.id);}}
          onDragEnd={()=>{moving.current=null;}}
          title={label+' · '+bar.item.checkIn+' to '+bar.item.checkOut+(bar.overlap?' · Overlapping records!':'')}
          aria-label={(booking?'Open booking ':'Inspect maintenance ')+label+' in room '+room.number+' from '+bar.item.checkIn+' to '+bar.item.checkOut}
